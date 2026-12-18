@@ -1358,14 +1358,11 @@ button { -webkit-tap-highlight-color: transparent; }
 /* Occupancy bar animates to its new value. */
 .bar-fill { transition: width 0.5s var(--ease), background-color 0.5s ease; }
 
-/* ---- Map: load-in, station colors, selection ----
-   Load-in animations use fill-mode `backwards` (not `both`) so that once they finish
-   they stop overriding opacity — focus mode and hidden states rely on it. */
+/* ---- Map: station colors, selection ----
+   The map itself is there at once when the app opens. map-in is for what appears on it later,
+   with fill-mode `backwards` (not `both`) so that once it finishes it stops overriding opacity:
+   focus mode and hidden states rely on it. */
 @keyframes map-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes line-in { from { opacity: 0; } to { opacity: 1; } }
-.map .sea { animation: map-in 0.6s ease backwards; }
-.map .line { animation: line-in 0.7s ease backwards; animation-delay: calc(0.15s + var(--i, 0) * 0.035s); }
-.map .stations { animation: map-in 0.6s ease 0.55s backwards; }
 
 .map .station .dot { transition: fill 0.6s ease, stroke 0.2s ease, stroke-width 0.2s ease; }
 
@@ -1424,8 +1421,6 @@ button { -webkit-tap-highlight-color: transparent; }
   vector-effect: non-scaling-stroke;
   cursor: help;
 }
-
-.map .construction { animation: map-in 0.6s ease 0.4s backwards; }
 
 /* Dashed color swatch for construction rows in the Lines menu. */
 .legend .swatch.dashed {
@@ -1539,7 +1534,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .map-wrap.journey-play .map .line-badges { display: none; }
 
 /* ---- Place names ---- */
-.map .places { pointer-events: none; animation: map-in 0.8s ease backwards; }
+.map .places { pointer-events: none; }
 /* Districts: the quiet bottom tier, wide-spaced capitals under the lines, set off from the
    relief by a halo in the land's colour (the group's opacity takes both at once) and placed
    clear of the lines where they can be (mapRenderer.js placeDistricts; .off: no room). */
@@ -2537,8 +2532,7 @@ kbd {
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sunlight { mix-blend-mode: screen; opacity: calc(var(--warm) * 0.06); } }
 .train-canvas { z-index: 2; }
 
-/* Opening animation (js/ui/intro.js): lines appear in the order they opened. */
-.map.intro .line { animation: none; }
+/* The network's history (H, js/ui/intro.js): lines appear in the order they opened. */
 .map.intro .intro-hidden { opacity: 0; }
 .map.intro .stations, .map.intro .walk-links, .map.intro .names, .map.intro .crowd-labels { opacity: 0; }
 .map .stations, .map .names { transition: opacity 0.6s ease; }

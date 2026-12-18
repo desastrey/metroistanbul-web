@@ -1064,6 +1064,10 @@ export const TR = {
   ', {sim} simulated': ', {sim} simüle',
   'Boardings per hour at {name}: real and simulated': '{name} saatlik binişler: gerçek ve simüle',  // Route planner: bicycles, flights, other ways
   'airport bus fare': 'havalimanı otobüsü',
+  'free of charge': 'ücretsiz',
+  'last day {date}': 'son gün {date}',
+  'Free to ride for now; last day {date}.': 'Bu hat şimdilik ücretsiz; son gün {date}.',
+  '{lines} is counted at its usual fare.': '{lines} normal ücretiyle hesaplandı.',
   'Cycle to your destination': 'Varış noktasına bisikletle gidin',
   'Cycle to {name}': '{name} istasyonuna bisikletle gidin',
   'about {n} min, unlocking and locking the bike included': 'yaklaşık {n} dk, bisikleti açıp kilitlemek dahil',

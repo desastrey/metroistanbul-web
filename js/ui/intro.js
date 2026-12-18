@@ -1,6 +1,6 @@
-// Opening animation: the network drawn line by line in the order the lines opened, from
+// The network's history: drawn line by line in the order the lines opened, from
 // the Tünel funicular (1875) to today, with the year counting up in the corner.
-// Runs on a fresh visit (no link state) once per browser session, or on demand (H key).
+// Runs on demand (H key), not when the app opens.
 // Any click or key press skips to the end.
 
 import { lineLabel, textOn } from './labels.js';

@@ -22,7 +22,7 @@ import { END, START } from '../sim/planner.js';
 import { PEOPLE_COLORS } from '../render/journeyPlayer.js';
 import { FUEL_PRICE, PARK_HOURS, PARK_MINUTES, TAXI, TOLLS, bikeTrip, parkingAt, taxiTrip, transitCO2, walkTrip } from '../sim/car.js';
 import { lang, monthName, t, tn, tp, weekdayName, weekdayShort } from './i18n.js';
-import { fareBack, fareOf, monthCost } from '../sim/fares.js';
+import { fareBack, fareOf, isFree, monthCost } from '../sim/fares.js';
 import { demandFactor } from '../sim/demand.js';
 import { dayTypeOf } from '../sim/ridership.js';
 import { formatCount, formatEta, formatTL, incidentLabel, incidentPlace, lineLabel, textOn, transferLabel, uniqueByLabel, vehicleName, vehicleOf, vehiclesName } from './labels.js';
@@ -884,6 +884,7 @@ export function createSidePanel(root, ctx, handlers) {
           ),
         ),
         h('p', { className: 'p-note muted' }, serviceHoursText(patterns[0])),
+        isFree(line) ? h('p', { className: 'p-note' }, t('Free to ride for now; last day {date}.', { date: dayAndMonth(line.freeUntil) })) : null,
         line.stepFree ? null : h('p', { className: 'p-note muted' }, t('Not in step-free journeys: {why}', { why: t(line.stepFreeNote ?? 'not known whether it is step-free.') })),
       ),
       marey.el,
@@ -2642,9 +2643,12 @@ export function createSidePanel(root, ctx, handlers) {
   const tl0 = (x) => `${Math.round(x).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB')} TL`;
   function monthBox(plan) {
     if (!plan.fare || !plan.fare.legs.length) return null;
-    // (back: the same way the other way round, which can cost something else: fares.js)
-    const back = month.both ? fareBack(plan, fareCard) : null;
-    const m = monthCost(plan.fare, back, month.days, fareCard);
+    // (back: the same way the other way round, which can cost something else: fares.js; a line free
+    // for its first days at its usual fare)
+    const there = fareOf(plan, fareCard, null);
+    const back = month.both ? fareBack(plan, fareCard, null) : null;
+    const m = monthCost(there, back, month.days, fareCard);
+    const free = [...new Set(plan.fare.legs.filter((x) => x.kind === 'free').map((x) => lineLabel(x.code)))];
     const trips = m.trips;
     const days = h('input', {
       type: 'number', min: 1, max: 31, step: 1, value: month.days, className: 'month-days', ariaLabel: t('Days a month'),
@@ -2662,7 +2666,7 @@ export function createSidePanel(root, ctx, handlers) {
     const diff = Math.abs(m.payEach - m.pass);
     // From how many trips a month the pass pays.
     const breakEven = m.payEach > 0 ? Math.ceil(m.price / (m.payEach / m.trips)) : null;
-    const paid = [...plan.fare.legs, ...(back?.legs ?? [])];
+    const paid = [...there.legs, ...(back?.legs ?? [])];
     const notCovered = [...new Set(paid.filter((x) => x.limits == null).map((x) => lineLabel(x.code)))];
     // (boardings that take more than one of the pass's: by the distance, airport buses)
     const heavy = [...new Map(paid.filter((x) => x.limits > 1).map((x) => [`${x.code}:${x.limits}`, t('{line} counts as {n} boardings', { line: lineLabel(x.code), n: x.limits })])).values()];
@@ -2683,6 +2687,7 @@ export function createSidePanel(root, ctx, handlers) {
         heavy.length ? `${heavy.join('; ')}.` : null,
         m.extra ? t('The pass isn’t valid on {lines}: {x} a month on top.', { lines: notCovered.join(', '), x: tl0(m.extra) }) : null,
         back ? t('The way back is the same way the other way round: {fare}.', { fare: tl(back.total) }) : null,
+        free.length ? t('{lines} is counted at its usual fare.', { lines: free.join(', ') }) : null,
         t('Prices: İBB tariff of 20 July 2026.'),
       ].filter(Boolean).join(' ')),
     );
@@ -2694,10 +2699,13 @@ export function createSidePanel(root, ctx, handlers) {
     replan();
   }
 
-  const tl = formatTL;
+  const tl = (x) => (x === 0 ? t('free of charge') : formatTL(x));
+  // "31 December"
+  const dayAndMonth = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long' });
   // What one boarding costs, beside the leg it pays for.
   function fareChip(paid) {
     if (!paid) return null;
+    if (paid.kind === 'free') return h('span', { className: 'fare-chip' }, t('free of charge'), h('small', {}, ` · ${t('last day {date}', { date: dayAndMonth(paid.until) })}`));
     const what = paid.kind === 'transfer' ? t('transfer {n}', { n: paid.n }) : paid.kind === 'distance' ? tn(paid.n, '{n} stop', '{n} stops') : paid.kind === 'airport' ? t('airport bus fare') : fareCard === 'student' ? t('student fare') : t('full fare');
     return h('span', { className: 'fare-chip', title: what }, `${tl(paid.fare)}`, h('small', {}, ` · ${what}`));
   }

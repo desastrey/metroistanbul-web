@@ -242,8 +242,9 @@ export function buildNetwork(data) {
       tripBetween: line.tripBetween, // [fromId, toId] that tripMinutes is measured between
       speedFrom: line.speedFrom, // run at the speed of this line (what-if branches)
       capacity: line.capacity, // real passengers per train / vehicle (overrides the line type's default)
+      freeUntil: line.freeUntil, // "YYYY-MM-DD", the last day it is free to ride (sim/fares.js)
       demandWeight: line.demandWeight, // trips per station relative to a metro station
-      opened: line.opened, // year it (or its first section) opened, for the opening animation
+      opened: line.opened, // year it (or its first section) opened, for its history (ui/intro.js, history.js)
       // false: its vehicles or stops have steps, or aren't known not to (left out of step-free
       // journeys, sim/planner.js), stepFreeNote saying why.
       stepFree: line.stepFree !== false,

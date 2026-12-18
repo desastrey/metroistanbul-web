@@ -285,7 +285,6 @@ createThemeToggle(document.getElementById('theme-toggle'));
 })();
 
 async function main() {
-  const freshVisit = !location.hash; // opened without a shared view: show the opening animation
   const linkState = readLink();
   let raw;
   let coastline;
@@ -3582,16 +3581,8 @@ async function main() {
   });
   if (pastYear) timeline.open();
 
-  // Opening animation: once per browser session on a fresh visit; H plays it again.
+  // The network's history drawn line by line (ui/intro.js), on H.
   const intro = () => playIntro({ svg, wrap, map, lines: network.lines });
-  let introSeen = false;
-  try {
-    introSeen = sessionStorage.getItem('metroistanbul.intro') === '1';
-    sessionStorage.setItem('metroistanbul.intro', '1');
-  } catch {
-    // No session storage: show it on fresh visits.
-  }
-  if (freshVisit && !introSeen && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) intro();
   window.addEventListener('keydown', (e) => {
     if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) intro();
   });

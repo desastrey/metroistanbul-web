@@ -30,6 +30,11 @@
 // rail, bus and ferry runs between 00:30 and 05:30, the islands ferries' and the private
 // operators' own fares, the other discounted cards (teachers and over 60s, students over 30).
 // The student card has its own amounts for each of these (same page).
+//
+// A new line can be free for its first days (lines.json `freeUntil`, its last free day: M12 to the
+// end of 2026). How its gates count then isn't published. Here they are as if they weren't there:
+// a free boarding is no transfer and starts no window, so a journey can come out dearer here than
+// at the gates.
 
 export const FARES = {
   full: 46.2,
@@ -118,18 +123,23 @@ export function distanceFare(line) {
   return line.type === 'bus' ? 'metrobus' : line.type === 'marmaray' ? 'marmaray' : line.code === 'M11' ? 'm11' : null;
 }
 
+// Today in Istanbul, "YYYY-MM-DD".
+export const todayInIstanbul = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const isFree = (line, day = todayInIstanbul()) => Boolean(line?.freeUntil && day && day <= line.freeUntil);
+
 // The fare of a plan (planner.js): { total, legs: [{ index, last, code, fare, kind, n, limits,
 // … }] }:
 //   index, last: the first and the last leg in plan.legs it pays for (the same ride, or rides
 //   with no gate between them);
-//   kind: 'full' | 'transfer' | 'distance' | 'airport' (a fixed fare); n: the transfer's number
+//   kind: 'full' | 'transfer' | 'distance' | 'airport' (a fixed fare) | 'free' (until); n: the transfer's number
 //   (1 = the first) or the stops ridden for a distance fare;
 //   limits: the monthly pass's boardings it takes (null: not valid on it);
 //   noDiscount: a line that takes no transfer, boarded where another would have been one;
 //   a distance fare also has charged (what the gate takes), refund (what the refund reader gives
 //   back on the way out) and night (the Metrobüs between 01:00 and 06:00: no refund).
-// card: 'full' or 'student' (FARE_CARDS).
-export function fareOf(plan, card = 'full') {
+// card: 'full' or 'student' (FARE_CARDS). day: the date it is for (lines free for now), or null for
+// the usual fares.
+export function fareOf(plan, card = 'full', day = todayInIstanbul()) {
   const F = FARE_CARDS[card] ?? FARES;
   const out = [];
   let windowFrom = -Infinity;
@@ -160,6 +170,10 @@ export function fareOf(plan, card = 'full') {
     lastTo = leg.to;
     const at = leg.board;
     const name = leg.kind === 'bus' ? leg.code : leg.line.code;
+    if (leg.kind === 'ride' && isFree(leg.line, day)) {
+      out.push({ index, last: index, code: name, kind: 'free', n: 0, board: at, fare: 0, limits: 0, until: leg.line.freeUntil });
+      return;
+    }
     const fresh = at - windowFrom > F.window;
     // A line that takes no transfer: the same fare wherever it comes.
     const airport = leg.kind === 'bus' ? AIRPORT_BUSES[leg.code] : null;
@@ -190,7 +204,7 @@ export function fareOf(plan, card = 'full') {
 // The same way back: its legs the other way round, each as long before the end as it was after
 // the start (so the transfer window and the Metrobüs's night work out alike). It can cost
 // something else: which line comes first decides which boarding is a transfer.
-export function fareBack(plan, card = 'full') {
+export function fareBack(plan, card = 'full', day = todayInIstanbul()) {
   const mirror = plan.depart + plan.arrive;
   const legs = plan.legs
     .slice()
@@ -202,7 +216,7 @@ export function fareBack(plan, card = 'full') {
       ...(leg.board !== undefined && leg.arrive !== undefined ? { board: mirror - leg.arrive, arrive: mirror - leg.board } : {}),
       ...(leg.stops ? { stops: leg.stops.slice().reverse() } : {}),
     }));
-  return fareOf({ ...plan, legs }, card);
+  return fareOf({ ...plan, legs }, card, day);
 }
 
 // A distance-priced ride of n stops boarded at `at`: { fare (what it comes to, the refund

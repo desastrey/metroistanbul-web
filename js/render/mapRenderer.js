@@ -709,7 +709,6 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     // lines drawn earlier with a small gap.
     if (line.type !== 'bus' && line.type !== 'ferry') {
       const edge = el('polyline', { class: `line line-edge edge-${line.type}`, points, 'data-line': line.code });
-      edge.style.setProperty('--i', lineLayer.childElementCount); // appears with its line
       lineLayer.append(edge);
       els.push(edge);
     } else {
@@ -718,13 +717,11 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       els.push(casing);
     }
     const pl = el('polyline', { class: `line type-${line.type}`, points, stroke: line.color, 'data-line': line.code });
-    pl.style.setProperty('--i', lineLayer.childElementCount); // staggers the load-in animation
     lineLayer.append(pl);
     els.push(pl);
     // Close up: the gap between its two tracks (shown by css from ZOOM.splitTracks).
     if (SPLIT_TYPES.has(line.type)) {
       const mid = el('polyline', { class: `line line-mid mid-${line.type}`, points, 'data-line': line.code });
-      mid.style.setProperty('--i', lineLayer.childElementCount - 1);
       lineLayer.append(mid);
       els.push(mid);
     }
@@ -1306,7 +1303,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   }
 
   const api = {
-    // The SVG elements drawing a line (casing, stroke, click target), for the opening animation.
+    // The SVG elements drawing a line (casing, stroke, click target), for the history drawn (ui/intro.js).
     lineElements: (code) => lineEls.filter(({ d }) => d.line.code === code).flatMap(({ els }) => els),
 
     // Rings around `center` ({ x, y }): [{ r, label }] in world units; null clears.
