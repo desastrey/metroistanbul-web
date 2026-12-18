@@ -1,0 +1,1998 @@
+{
+  "meta": {
+    "version": 1,
+    "updated": "2026-11-29",
+    "sources": ["https://www.metro.istanbul/Content/assets/uploaded/%C4%B0stanbul%20Rayl%C4%B1%20Sistemler%20Haritas%C4%B1.pdf", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=M1A", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=M2", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=M5", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=M8", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=T3", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=M4", "https://en.wikipedia.org/wiki/M1_(Istanbul_Metro)", "https://en.wikipedia.org/wiki/M2_(Istanbul_Metro)", "https://en.wikipedia.org/wiki/M4_(Istanbul_Metro)", "https://en.wikipedia.org/wiki/Marmaray", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=M1B", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=M3", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=M6", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=M7", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=M9", "https://en.wikipedia.org/wiki/M11_(Istanbul_Metro)", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=T1", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=T4", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=T5", "https://en.wikipedia.org/wiki/T6_(Istanbul_Tram)", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=F1", "https://www.metro.istanbul/Hatlarimiz/HatDetay?hat=F4", "https://en.wikipedia.org/wiki/T%C3%BCnel", "https://en.wikipedia.org/wiki/Metrobus_(Istanbul)"],
+    "notes": [
+      "Coordinates (lat/lng) come from OpenStreetMap station/stop nodes (© OpenStreetMap contributors, ODbL), matched by name; GTÜ-Fatih and Gebze were set by hand from the same data.",
+      "Line colors were read from the legend and line strokes of the official Metro İstanbul 'İstanbul Raylı Sistemler Haritası' PDF (RGB).",
+      "Station status and transfers that the sources disagreed on were confirmed by the project owner on 2026-11-29.",
+      "transfers: rail lines in service plus Metrobüs, as listed officially — including lines not (yet) in the simulation, which are shown in the UI only. Ferries, high-speed rail (YHT) and planned/under-construction lines are excluded.",
+      "Lines sharing the same physical station use the same id (e.g. yenikapi, uskudar, kirazli, mahmutbey, ikitelli-sanayi, kagithane, halkali); that is how lines connect for routing. Stations with the same name that are physically separate have different ids (e.g. goztepe-m4 / goztepe).",
+      "If a station has \"unverified\": true, the reason is given in its 'note' field.",
+      "walkingTransfers: connections between nearby but separate stations (walking time in seconds). Loop lines (loop: true) run one way round, back to their first station.",
+      "opened: the year the line (or its first section) opened, approximate, for the opening animation and the timeline; a station that opened later than its line (an extension, or a station added between two others) has its own opened year on that line. Sources: Wikipedia line and station pages, metro.istanbul history, news of the openings; years are approximate (M11 Arnavutköy – Halkalı and M5 Samandıra – Sultanbeyli: 2026). Ferries use 1851, when the first scheduled Bosphorus steamers started. Running times follow the real track length between stations (tracks.json). tripMinutes is the official (or estimated) one-way time from leaving the first station to arriving at the last (or between the stations in tripBetween), 30 s dwell included; the speed is set so the timetable matches it. Lines without it run at their type's average speed (js/sim/config.js).",
+      "services: optional service patterns per line ({name, from, to, headway}) for trains/buses that run only part of a line; passengers take any vehicle going their way and change at its last stop if needed."
+    ]
+  },
+  "lines": [
+    {
+      "code": "M1A",
+      "opened": 1989,
+      "name": "Yenikapı – Atatürk Havalimanı",
+      "type": "metro",
+      "color": "#E2251D",
+      "stations": [
+        { "id": "yenikapi", "opened": 2014, "name": "Yenikapı", "lat": 41.00565, "lng": 28.95149, "transfers": [ "M1B", "M2", "T6", "MARMARAY" ] },
+        { "id": "aksaray", "name": "Aksaray", "lat": 41.012, "lng": 28.94814, "transfers": [ "T1" ] },
+        { "id": "emniyet-fatih", "name": "Emniyet-Fatih", "lat": 41.01742, "lng": 28.9396, "transfers": [ "M1B" ] },
+        { "id": "topkapi-ulubatli", "name": "Topkapı-Ulubatlı", "lat": 41.02391, "lng": 28.93056, "transfers": [ "M1B", "T4" ] },
+        { "id": "bayrampasa-maltepe", "name": "Bayrampaşa-Maltepe", "lat": 41.03411, "lng": 28.92026, "transfers": [ "M1B" ] },
+        { "id": "sagmalcilar", "name": "Sağmalcılar", "lat": 41.04086, "lng": 28.90722, "transfers": [ "M1B" ] },
+        { "id": "kocatepe", "name": "Kocatepe", "lat": 41.04844, "lng": 28.89549, "transfers": [ "M1B" ], "note": "Named 'Kocatepe' on the official map; the line page also uses 'Kartaltepe-Kocatepe' in one place." },
+        { "id": "otogar", "name": "Otogar", "lat": 41.04022, "lng": 28.8946, "transfers": [ "M1B" ], "note": "The shared M1A/M1B trunk ends here; M1B branches off to Kirazlı." },
+        { "id": "terazidere", "opened": 1994, "name": "Terazidere", "lat": 41.03046, "lng": 28.89787, "transfers": [] },
+        { "id": "davutpasa-ytu", "opened": 1994, "name": "Davutpaşa-YTÜ", "lat": 41.02022, "lng": 28.90038, "transfers": [] },
+        { "id": "merter", "opened": 1994, "name": "Merter", "lat": 41.00762, "lng": 28.89618, "transfers": [ "METROBUS" ] },
+        { "id": "zeytinburnu-m1", "opened": 1994, "name": "Zeytinburnu", "lat": 41.00172, "lng": 28.88997, "transfers": [ "T1", "METROBUS" ] },
+        { "id": "bakirkoy-incirli", "opened": 1994, "name": "Bakırköy-İncirli", "lat": 40.99662, "lng": 28.87536, "transfers": [ "M3", "METROBUS" ] },
+        { "id": "bahcelievler", "opened": 1995, "name": "Bahçelievler", "lat": 40.99548, "lng": 28.86331, "transfers": [ "METROBUS" ] },
+        { "id": "atakoy-sirinevler", "opened": 1995, "name": "Ataköy-Şirinevler", "lat": 40.99138, "lng": 28.84577, "transfers": [ "METROBUS" ] },
+        { "id": "yenibosna", "opened": 2002, "name": "Yenibosna", "lat": 40.9894, "lng": 28.83682, "transfers": [ "M9", "METROBUS" ] },
+        { "id": "dtm-fuar", "opened": 2002, "name": "DTM-İstanbul Fuar Merkezi", "lat": 40.9866, "lng": 28.82847, "transfers": [] },
+        { "id": "ataturk-havalimani", "opened": 2002, "name": "Atatürk Havalimanı", "lat": 40.97975, "lng": 28.82113, "transfers": [] }
+      ]
+    },
+    {
+      "code": "M1B",
+      "opened": 2012,
+      "name": "Yenikapı – Kirazlı",
+      "type": "metro",
+      "color": "#E2251D",
+      "headway": 240,
+      "tripMinutes": 24.0,
+      "tripBetween": ["yenikapi", "kirazli"],
+      "stations": [
+        { "id": "yenikapi", "opened": 2014, "name": "Yenikapı", "lat": 41.00565, "lng": 28.95149, "transfers": [] },
+        { "id": "aksaray", "name": "Aksaray", "lat": 41.012, "lng": 28.94814, "transfers": [] },
+        { "id": "emniyet-fatih", "name": "Emniyet-Fatih", "lat": 41.01742, "lng": 28.9396, "transfers": [] },
+        { "id": "topkapi-ulubatli", "name": "Topkapı-Ulubatlı", "lat": 41.02391, "lng": 28.93056, "transfers": [] },
+        { "id": "bayrampasa-maltepe", "name": "Bayrampaşa-Maltepe", "lat": 41.03411, "lng": 28.92026, "transfers": [] },
+        { "id": "sagmalcilar", "name": "Sağmalcılar", "lat": 41.04086, "lng": 28.90722, "transfers": [] },
+        { "id": "kocatepe", "name": "Kocatepe", "lat": 41.04844, "lng": 28.89549, "transfers": [] },
+        { "id": "otogar", "name": "Otogar", "lat": 41.04022, "lng": 28.8946, "transfers": [] },
+        { "id": "esenler", "name": "Esenler", "lat": 41.03757, "lng": 28.88859, "transfers": [] },
+        { "id": "menderes", "name": "Menderes", "lat": 41.04274, "lng": 28.8785, "transfers": [] },
+        { "id": "ucyuzlu", "name": "Üçyüzlü", "lat": 41.0367, "lng": 28.8707, "transfers": [] },
+        { "id": "bagcilar-meydan", "name": "Bağcılar Meydan", "lat": 41.03468, "lng": 28.85664, "transfers": [ "T1" ] },
+        { "id": "kirazli", "name": "Kirazlı-Bağcılar", "lat": 41.03199, "lng": 28.84298, "transfers": [ "M3" ] }
+      ]
+    },
+    {
+      "code": "M2",
+      "opened": 2000,
+      "name": "Yenikapı – Hacıosman",
+      "type": "metro",
+      "color": "#009A44",
+      "capacity": 2500,
+      "note": "Capacity: 8-car trains (two 4-car sets) on weekdays, ~310 a car (approximate).",
+      "stations": [
+        { "id": "yenikapi", "opened": 2014, "name": "Yenikapı", "lat": 41.00565, "lng": 28.95149, "transfers": [ "M1A", "M1B", "T6", "MARMARAY" ] },
+        { "id": "vezneciler", "opened": 2014, "name": "Vezneciler-İstanbul Ü.", "lat": 41.01225, "lng": 28.9597, "transfers": [ "T1" ] },
+        { "id": "halic", "opened": 2014, "name": "Haliç", "lat": 41.02269, "lng": 28.96668, "transfers": [ "T5" ] },
+        { "id": "sishane", "opened": 2009, "name": "Şişhane", "lat": 41.02827, "lng": 28.97272, "transfers": [ "T2", "F2" ] },
+        { "id": "taksim", "name": "Taksim", "lat": 41.03805, "lng": 28.98555, "transfers": [ "T2", "F1" ] },
+        { "id": "osmanbey", "name": "Osmanbey", "lat": 41.05278, "lng": 28.9874, "transfers": [] },
+        { "id": "sisli-mecidiyekoy", "name": "Şişli-Mecidiyeköy", "lat": 41.06451, "lng": 28.99277, "transfers": [ "M7", "METROBUS" ] },
+        { "id": "gayrettepe", "name": "Gayrettepe", "lat": 41.06903, "lng": 29.01112, "transfers": [ "M11", "METROBUS" ] },
+        { "id": "levent", "name": "Levent", "lat": 41.07689, "lng": 29.01379, "transfers": [ "M6" ] },
+        { "id": "4-levent", "name": "4.Levent", "lat": 41.08611, "lng": 29.00717, "transfers": [] },
+        { "id": "sanayi-mahallesi", "opened": 2009, "name": "Sanayi Mahallesi", "lat": 41.09421, "lng": 29.00518, "transfers": [], "note": "The Seyrantepe shuttle (line M2S, also signed M2) leaves from a separate platform here." },
+        { "id": "itu-ayazaga", "opened": 2009, "name": "İTÜ-Ayazağa", "lat": 41.10807, "lng": 29.02097, "transfers": [] },
+        { "id": "ataturk-oto-sanayi", "opened": 2009, "name": "Atatürk Oto Sanayi", "lat": 41.11805, "lng": 29.02418, "transfers": [] },
+        { "id": "darussafaka", "opened": 2010, "name": "Darüşşafaka", "lat": 41.12928, "lng": 29.02508, "transfers": [] },
+        { "id": "haciosman", "opened": 2011, "name": "Hacıosman", "lat": 41.13976, "lng": 29.03045, "transfers": [] }
+      ]
+    },
+    {
+      "code": "M2S",
+      "opened": 2011,
+      "name": "Sanayi Mahallesi – Seyrantepe",
+      "type": "metro",
+      "color": "#009A44",
+      "headway": 510,
+      "note": "Seyrantepe shuttle of M2 (shown as M2). Headway ~8.5 min per Metro İstanbul's M2 page.",
+      "stations": [
+        { "id": "sanayi-mahallesi", "name": "Sanayi Mahallesi", "lat": 41.09421, "lng": 29.00518, "transfers": [] },
+        { "id": "seyrantepe", "name": "Seyrantepe", "lat": 41.10119, "lng": 28.99573, "transfers": [ "F3" ] }
+      ]
+    },
+    {
+      "code": "M3",
+      "opened": 2013,
+      "name": "Bakırköy Sahil – Kayaşehir Merkez",
+      "type": "metro",
+      "color": "#00A8E2",
+      "headway": 420,
+      "tripMinutes": 43,
+      "tripBetween": ["bakirkoy-sahil", "kayasehir-merkez"],
+      "stations": [
+        { "id": "bakirkoy-sahil", "opened": 2024, "name": "Bakırköy Sahil", "lat": 40.97365, "lng": 28.86803, "transfers": [] },
+        { "id": "ozgurluk-meydani", "opened": 2024, "name": "Özgürlük Meydanı", "lat": 40.98163, "lng": 28.87405, "transfers": [ "MARMARAY" ] },
+        { "id": "bakirkoy-incirli", "opened": 2024, "name": "İncirli", "lat": 40.99662, "lng": 28.87536, "transfers": [ "M1A", "METROBUS" ] },
+        { "id": "haznedar", "opened": 2024, "name": "Haznedar", "lat": 41.00462, "lng": 28.87168, "transfers": [] },
+        { "id": "ilkyuva", "opened": 2024, "name": "İlkyuva", "lat": 41.01164, "lng": 28.86556, "transfers": [] },
+        { "id": "yildiztepe", "opened": 2024, "name": "Yıldıztepe", "lat": 41.01942, "lng": 28.85775, "transfers": [] },
+        { "id": "molla-gurani", "opened": 2024, "name": "Molla Gürani", "lat": 41.02594, "lng": 28.84796, "transfers": [] },
+        { "id": "kirazli", "name": "Kirazlı-Bağcılar", "lat": 41.03199, "lng": 28.84298, "transfers": [ "M1B" ] },
+        { "id": "yenimahalle-m3", "name": "Yenimahalle", "lat": 41.0404, "lng": 28.83599, "transfers": [] },
+        { "id": "mahmutbey", "name": "Mahmutbey", "lat": 41.05511, "lng": 28.83063, "transfers": [ "M7" ] },
+        { "id": "istoc", "name": "İSTOÇ", "lat": 41.06499, "lng": 28.82604, "transfers": [] },
+        { "id": "ikitelli-sanayi", "name": "İkitelli Sanayi", "lat": 41.07113, "lng": 28.8039, "transfers": [ "M9" ] },
+        { "id": "turgut-ozal", "name": "Turgut Özal", "lat": 41.0812, "lng": 28.79754, "transfers": [] },
+        { "id": "siteler", "name": "Siteler", "lat": 41.08823, "lng": 28.79656, "transfers": [] },
+        { "id": "basak-konutlari", "name": "Başak Konutları", "lat": 41.09781, "lng": 28.79135, "transfers": [] },
+        { "id": "basaksehir-metrokent", "name": "Başakşehir-Metrokent", "lat": 41.10815, "lng": 28.80149, "transfers": [] },
+        { "id": "onurkent", "opened": 2023, "name": "Onurkent", "lat": 41.1134, "lng": 28.7905, "transfers": [] },
+        { "id": "sehir-hastanesi", "opened": 2023, "name": "Şehir Hastanesi", "lat": 41.10323, "lng": 28.77723, "transfers": [] },
+        { "id": "toplu-konutlar", "opened": 2023, "name": "Toplu Konutlar", "lat": 41.10769, "lng": 28.76786, "transfers": [] },
+        { "id": "kayasehir-merkez", "opened": 2023, "name": "Kayaşehir Merkez", "lat": 41.11908, "lng": 28.76634, "transfers": [ "M11" ] }
+      ]
+    },
+    {
+      "code": "M4",
+      "opened": 2012,
+      "name": "Kadıköy – Sabiha Gökçen Havalimanı",
+      "type": "metro",
+      "color": "#E72176",
+      "stations": [
+        { "id": "kadikoy", "name": "Kadıköy", "lat": 40.99059, "lng": 29.02204, "transfers": [ "T3" ] },
+        { "id": "ayrilikcesmesi", "name": "Ayrılık Çeşmesi", "lat": 41.00008, "lng": 29.03034, "transfers": [ "MARMARAY" ] },
+        { "id": "acibadem", "name": "Acıbadem", "lat": 41.00233, "lng": 29.0444, "transfers": [] },
+        { "id": "unalan", "name": "Ünalan", "lat": 40.99809, "lng": 29.06003, "transfers": [ "METROBUS" ] },
+        { "id": "goztepe-m4", "name": "Göztepe", "lat": 40.99409, "lng": 29.07061, "transfers": [] },
+        { "id": "yenisahra", "name": "Yenisahra", "lat": 40.98459, "lng": 29.09043, "transfers": [ "M12" ] },
+        { "id": "kozyatagi", "name": "Kozyatağı", "lat": 40.97539, "lng": 29.09968, "transfers": [ "M8" ] },
+        { "id": "bostanci-m4", "name": "Bostancı", "lat": 40.96469, "lng": 29.10538, "transfers": [] },
+        { "id": "kucukyali-m4", "name": "Küçükyalı", "lat": 40.94893, "lng": 29.122, "transfers": [] },
+        { "id": "maltepe-m4", "name": "Maltepe", "lat": 40.93587, "lng": 29.1395, "transfers": [] },
+        { "id": "huzurevi", "name": "Huzurevi", "lat": 40.92995, "lng": 29.14681, "transfers": [] },
+        { "id": "gulsuyu", "name": "Gülsuyu", "lat": 40.92387, "lng": 29.15471, "transfers": [] },
+        { "id": "esenkent", "name": "Esenkent", "lat": 40.92084, "lng": 29.16641, "transfers": [] },
+        { "id": "hastane-adliye", "name": "Hastane-Adliye", "lat": 40.91639, "lng": 29.1783, "transfers": [] },
+        { "id": "soganlik", "name": "Soğanlık", "lat": 40.91322, "lng": 29.19243, "transfers": [] },
+        { "id": "kartal-m4", "name": "Kartal", "lat": 40.90659, "lng": 29.21134, "transfers": [] },
+        { "id": "yakacik-adnan-kahveci", "opened": 2016, "name": "Yakacık-Adnan Kahveci", "lat": 40.89663, "lng": 29.22713, "transfers": [] },
+        { "id": "pendik-m4", "opened": 2016, "name": "Pendik", "lat": 40.88865, "lng": 29.23858, "transfers": [] },
+        { "id": "tavsantepe", "opened": 2016, "name": "Tavşantepe", "lat": 40.88216, "lng": 29.24883, "transfers": [] },
+        { "id": "fevzi-cakmak-hastane", "opened": 2022, "name": "Fevzi Çakmak-Hastane", "lat": 40.8888, "lng": 29.26245, "transfers": [], "note": "M10 is not open yet; add the transfer when it opens." },
+        { "id": "yayalar-seyhli", "opened": 2022, "name": "Yayalar-Şeyhli", "lat": 40.90402, "lng": 29.27571, "transfers": [], "note": "M10 is not open yet; add the transfer when it opens." },
+        { "id": "kurtkoy", "opened": 2022, "name": "Kurtköy", "lat": 40.90989, "lng": 29.29673, "transfers": [], "note": "M10 is not open yet; add the transfer when it opens." },
+        { "id": "sabiha-gokcen", "opened": 2022, "name": "Sabiha Gökçen Havalimanı", "lat": 40.90657, "lng": 29.31146, "transfers": [], "note": "M10 is not open yet; no M5 transfer." }
+      ]
+    },
+    {
+      "code": "M5",
+      "opened": 2017,
+      "name": "Üsküdar – Sultanbeyli",
+      "type": "metro",
+      "color": "#693064",
+      "tripMinutes": 50.1,
+      "tripBetween": ["uskudar", "sultanbeyli"],
+      "stations": [
+        { "id": "uskudar", "name": "Üsküdar", "lat": 41.02534, "lng": 29.01315, "transfers": [ "MARMARAY" ] },
+        { "id": "fistikagaci", "name": "Fıstıkağacı", "lat": 41.02815, "lng": 29.02836, "transfers": [] },
+        { "id": "baglarbasi", "name": "Bağlarbaşı", "lat": 41.02146, "lng": 29.03687, "transfers": [] },
+        { "id": "altunizade", "name": "Altunizade", "lat": 41.02191, "lng": 29.04831, "transfers": [ "METROBUS" ] },
+        { "id": "kisikli", "name": "Kısıklı", "lat": 41.02219, "lng": 29.06208, "transfers": [] },
+        { "id": "bulgurlu", "name": "Bulgurlu", "lat": 41.01629, "lng": 29.07626, "transfers": [] },
+        { "id": "umraniye", "name": "Ümraniye", "lat": 41.02461, "lng": 29.0848, "transfers": [] },
+        { "id": "carsi", "name": "Çarşı", "lat": 41.02594, "lng": 29.09739, "transfers": [ "M12" ] },
+        { "id": "yamanevler", "name": "Yamanevler", "lat": 41.0242, "lng": 29.10875, "transfers": [] },
+        { "id": "cakmak", "opened": 2018, "name": "Çakmak", "lat": 41.0216, "lng": 29.11863, "transfers": [] },
+        { "id": "ihlamurkuyu", "opened": 2018, "name": "Ihlamurkuyu", "lat": 41.01978, "lng": 29.13063, "transfers": [] },
+        { "id": "altinsehir", "opened": 2018, "name": "Altınşehir", "lat": 41.01667, "lng": 29.14003, "transfers": [] },
+        { "id": "imam-hatip-lisesi", "opened": 2018, "name": "İmam Hatip Lisesi", "lat": 41.01605, "lng": 29.15174, "transfers": [] },
+        { "id": "dudullu", "opened": 2018, "name": "Dudullu", "lat": 41.01537, "lng": 29.16319, "transfers": [ "M8" ] },
+        { "id": "necip-fazil", "opened": 2018, "name": "Necip Fazıl", "lat": 41.01601, "lng": 29.17943, "transfers": [] },
+        { "id": "cekmekoy", "opened": 2018, "name": "Çekmeköy", "lat": 41.01453, "lng": 29.18951, "transfers": [] },
+        { "id": "meclis", "opened": 2024, "name": "Meclis", "lat": 41.00966, "lng": 29.19888, "transfers": [] },
+        { "id": "sarigazi", "opened": 2024, "name": "Sarıgazi", "lat": 41.01006, "lng": 29.21244, "transfers": [] },
+        { "id": "sancaktepe-sehir-hastanesi", "opened": 2026, "name": "Sancaktepe Şehir Hastanesi", "lat": 41.00097, "lng": 29.21752, "transfers": [] },
+        { "id": "sancaktepe", "opened": 2024, "name": "Sancaktepe", "lat": 40.99206, "lng": 29.22901, "transfers": [] },
+        { "id": "samandira-merkez", "opened": 2024, "name": "Samandıra Merkez", "lat": 40.98368, "lng": 29.23141, "transfers": [] },
+        { "id": "veysel-karani", "opened": 2026, "name": "Veysel Karani", "lat": 40.96897, "lng": 29.24, "transfers": [] },
+        { "id": "hasanpasa", "opened": 2026, "name": "Hasanpaşa", "lat": 40.96871, "lng": 29.25515, "transfers": [] },
+        { "id": "sultanbeyli", "opened": 2026, "name": "Sultanbeyli", "lat": 40.96594, "lng": 29.27256, "transfers": [] }
+      ]
+    },
+    {
+      "code": "M6",
+      "opened": 2015,
+      "name": "Levent – Boğaziçi Ü./Hisarüstü",
+      "type": "metro",
+      "color": "#CBAA77",
+      "headway": 300,
+      "tripMinutes": 6,
+      "tripBetween": ["levent", "bogazici-hisarustu"],
+      "stations": [
+        { "id": "levent", "name": "Levent", "lat": 41.07689, "lng": 29.01379, "transfers": [ "M2" ] },
+        { "id": "nispetiye", "name": "Nispetiye", "lat": 41.07739, "lng": 29.024, "transfers": [] },
+        { "id": "etiler", "name": "Etiler", "lat": 41.08246, "lng": 29.0376, "transfers": [] },
+        { "id": "bogazici-hisarustu", "name": "Boğaziçi Ü.-Hisarüstü", "lat": 41.08513, "lng": 29.04564, "transfers": [ "F4" ] }
+      ]
+    },
+    {
+      "code": "M7",
+      "opened": 2020,
+      "name": "Yıldız – Mahmutbey",
+      "type": "metro",
+      "color": "#F39EC0",
+      "headway": 240,
+      "tripMinutes": 35.0,
+      "tripBetween": ["yildiz", "mahmutbey"],
+      "stations": [
+        { "id": "yildiz", "opened": 2023, "name": "Yıldız", "lat": 41.05407, "lng": 29.00967, "transfers": [] },
+        { "id": "fulya", "opened": 2023, "name": "Fulya", "lat": 41.06231, "lng": 29.00698, "transfers": [] },
+        { "id": "mecidiyekoy", "name": "Mecidiyeköy", "lat": 41.06518, "lng": 28.99552, "transfers": [ "M2", "METROBUS" ] },
+        { "id": "caglayan", "name": "Çağlayan", "lat": 41.07071, "lng": 28.98051, "transfers": [] },
+        { "id": "kagithane", "name": "Kağıthane", "lat": 41.07965, "lng": 28.97312, "transfers": [ "M11" ] },
+        { "id": "nurtepe", "name": "Nurtepe", "lat": 41.07986, "lng": 28.96348, "transfers": [] },
+        { "id": "alibeykoy", "name": "Alibeyköy", "lat": 41.07914, "lng": 28.94958, "transfers": [ "T5" ] },
+        { "id": "circir", "name": "Çırçır Mahallesi", "lat": 41.08013, "lng": 28.9363, "transfers": [] },
+        { "id": "veysel-karani-aksemsettin", "name": "Veysel Karani-Akşemsettin", "lat": 41.07958, "lng": 28.92813, "transfers": [] },
+        { "id": "yesilpinar", "name": "Yeşilpınar", "lat": 41.08229, "lng": 28.91829, "transfers": [] },
+        { "id": "kazim-karabekir", "name": "Kazım Karabekir", "lat": 41.08533, "lng": 28.90853, "transfers": [] },
+        { "id": "yenimahalle-m7", "name": "Yenimahalle", "lat": 41.08389, "lng": 28.89276, "transfers": [] },
+        { "id": "karadeniz-mahallesi", "name": "Karadeniz Mahallesi", "lat": 41.08125, "lng": 28.8751, "transfers": [ "T4" ] },
+        { "id": "giyimkent-tekstilkent", "name": "Giyimkent-Tekstilkent", "lat": 41.07129, "lng": 28.86678, "transfers": [] },
+        { "id": "oruc-reis", "name": "Oruç Reis", "lat": 41.06279, "lng": 28.85545, "transfers": [] },
+        { "id": "goztepe-mahallesi", "name": "Göztepe Mahallesi", "lat": 41.05683, "lng": 28.84798, "transfers": [] },
+        { "id": "mahmutbey", "name": "Mahmutbey", "lat": 41.05511, "lng": 28.83063, "transfers": [ "M3" ] }
+      ]
+    },
+    {
+      "code": "M8",
+      "opened": 2023,
+      "name": "Bostancı – Parseller",
+      "type": "metro",
+      "color": "#447ABE",
+      "tripMinutes": 25.1,
+      "tripBetween": ["bostanci", "parseller"],
+      "headway": 420,
+      "stations": [
+        { "id": "bostanci", "name": "Bostancı", "lat": 40.95171, "lng": 29.09672, "transfers": [ "MARMARAY" ] },
+        { "id": "emin-ali-pasa", "name": "Emin Ali Paşa", "lat": 40.96069, "lng": 29.09355, "transfers": [] },
+        { "id": "aysekadin", "name": "Ayşekadın", "lat": 40.96681, "lng": 29.08678, "transfers": [] },
+        { "id": "kozyatagi", "name": "Kozyatağı", "lat": 40.97539, "lng": 29.09968, "transfers": [ "M4" ] },
+        { "id": "kucukbakkalkoy", "name": "Küçükbakkalköy", "lat": 40.97893, "lng": 29.11187, "transfers": [] },
+        { "id": "icerenkoy", "name": "İçerenköy", "lat": 40.97896, "lng": 29.12621, "transfers": [] },
+        { "id": "kayisdagi", "name": "Kayışdağı", "lat": 40.98469, "lng": 29.13774, "transfers": [] },
+        { "id": "mevlana", "name": "Mevlana", "lat": 40.99216, "lng": 29.15338, "transfers": [] },
+        { "id": "imes", "name": "İMES", "lat": 41.00023, "lng": 29.15599, "transfers": [] },
+        { "id": "modoko-keyap", "name": "MODOKO-KEYAP", "lat": 41.0074, "lng": 29.16201, "transfers": [] },
+        { "id": "dudullu", "name": "Dudullu", "lat": 41.01537, "lng": 29.16319, "transfers": [ "M5" ] },
+        { "id": "huzur", "name": "Huzur", "lat": 41.0226, "lng": 29.15959, "transfers": [] },
+        { "id": "parseller", "name": "Parseller", "lat": 41.0312, "lng": 29.15273, "transfers": [] }
+      ]
+    },
+    {
+      "code": "M9",
+      "opened": 2021,
+      "name": "Ataköy – Olimpiyat",
+      "type": "metro",
+      "color": "#FFD300",
+      "headway": 540,
+      "tripMinutes": 25,
+      "tripBetween": ["atakoy", "olimpiyat"],
+      "stations": [
+        { "id": "atakoy", "opened": 2024, "name": "Ataköy", "lat": 40.98023, "lng": 28.85623, "transfers": [ "MARMARAY" ] },
+        { "id": "yenibosna", "opened": 2024, "name": "Yenibosna", "lat": 40.9894, "lng": 28.83682, "transfers": [ "M1A", "METROBUS" ] },
+        { "id": "cobancesme", "opened": 2024, "name": "Çobançeşme", "lat": 40.99974, "lng": 28.82261, "transfers": [] },
+        { "id": "29-ekim-cumhuriyet", "opened": 2024, "name": "29 Ekim Cumhuriyet", "lat": 41.00617, "lng": 28.81861, "transfers": [] },
+        { "id": "dogu-sanayi", "opened": 2024, "name": "Doğu Sanayi", "lat": 41.01494, "lng": 28.81792, "transfers": [] },
+        { "id": "mimar-sinan", "opened": 2024, "name": "Mimar Sinan", "lat": 41.02509, "lng": 28.81658, "transfers": [] },
+        { "id": "15-temmuz", "opened": 2024, "name": "15 Temmuz", "lat": 41.03689, "lng": 28.814, "transfers": [] },
+        { "id": "halkali-caddesi", "opened": 2024, "name": "Halkalı Caddesi", "lat": 41.04501, "lng": 28.80651, "transfers": [] },
+        { "id": "ataturk-mahallesi", "opened": 2024, "name": "Atatürk Mahallesi", "lat": 41.05222, "lng": 28.79873, "transfers": [] },
+        { "id": "bahariye-m9", "opened": 2024, "name": "Bahariye", "lat": 41.05847, "lng": 28.7993, "transfers": [] },
+        { "id": "masko", "opened": 2024, "name": "MASKO", "lat": 41.06411, "lng": 28.80414, "transfers": [] },
+        { "id": "ikitelli-sanayi", "opened": 2023, "name": "İkitelli Sanayi", "lat": 41.07113, "lng": 28.8039, "transfers": [ "M3" ] },
+        { "id": "ziya-gokalp-mahallesi", "name": "Ziya Gökalp Mahallesi", "lat": 41.07455, "lng": 28.78645, "transfers": [] },
+        { "id": "olimpiyat", "name": "Olimpiyat", "lat": 41.07957, "lng": 28.76724, "transfers": [ "M11" ] }
+      ]
+    },
+    {
+      "code": "M11",
+      "opened": 2023,
+      "name": "Gayrettepe – İstanbul Havalimanı – Halkalı",
+      "type": "metro",
+      "color": "#A75A95",
+      "headway": 600,
+      "tripMinutes": 59.0,
+      "tripBetween": ["gayrettepe", "halkali"],
+      "stations": [
+        { "id": "gayrettepe", "opened": 2024, "name": "Gayrettepe", "lat": 41.06903, "lng": 29.01112, "transfers": [ "M2", "METROBUS" ] },
+        { "id": "kagithane", "name": "Kağıthane", "lat": 41.07965, "lng": 28.97312, "transfers": [ "M7" ] },
+        { "id": "hasdal", "name": "Hasdal", "lat": 41.12122, "lng": 28.94684, "transfers": [] },
+        { "id": "kemerburgaz", "name": "Kemerburgaz", "lat": 41.15916, "lng": 28.91024, "transfers": [] },
+        { "id": "gokturk", "name": "Göktürk", "lat": 41.17701, "lng": 28.88366, "transfers": [] },
+        { "id": "ihsaniye", "name": "İhsaniye", "lat": 41.2429, "lng": 28.80894, "transfers": [] },
+        { "id": "istanbul-havalimani", "name": "İstanbul Havalimanı", "lat": 41.25593, "lng": 28.74256, "transfers": [] },
+        { "id": "kargo-terminali", "opened": 2024, "name": "Kargo Terminali", "lat": 41.25543, "lng": 28.7127, "transfers": [] },
+        { "id": "tasoluk", "opened": 2024, "name": "Taşoluk", "lat": 41.20707, "lng": 28.71589, "transfers": [] },
+        { "id": "arnavutkoy-hastane", "opened": 2024, "name": "Arnavutköy Hastane", "lat": 41.1791, "lng": 28.74768, "transfers": [] },
+        { "id": "ibn-haldun", "opened": 2026, "name": "İbn Haldun Üniversitesi", "lat": 41.13956, "lng": 28.7938, "transfers": [] },
+        { "id": "kayasehir", "opened": 2026, "name": "Kayaşehir", "lat": 41.11733, "lng": 28.76571, "transfers": [ "M3" ] },
+        { "id": "olimpiyatkoy", "opened": 2026, "name": "Olimpiyatköy", "lat": 41.07801, "lng": 28.76974, "transfers": [ "M9" ] },
+        { "id": "halkali-stadi", "opened": 2026, "name": "Halkalı Stadı", "lat": 41.05657, "lng": 28.77471, "transfers": [] },
+        { "id": "halkali", "opened": 2026, "name": "Halkalı", "lat": 41.01837, "lng": 28.76653, "transfers": [ "MARMARAY" ] }
+      ],
+      "note": "Metro İstanbul's M11 page was unavailable; stations from Wikipedia, checked against OpenStreetMap ('Terminal 2' left out: no station in OSM). Trip time (~60 min) from Wikipedia; 10-min headway is an estimate."
+    },
+    {
+      "code": "M12",
+      "opened": 2026,
+      "name": "60. Yıl Parkı – Kazım Karabekir",
+      "type": "metro",
+      "color": "#D1CB00",
+      "headway": 300,
+      "tripMinutes": 21,
+      "tripBetween": ["60-yil-parki", "kazim-karabekir-m12"],
+      "stations": [
+        { "id": "60-yil-parki", "name": "60. Yıl Parkı", "lat": 40.96958, "lng": 29.05676, "transfers": [] },
+        { "id": "tutuncu-mehmet-efendi", "name": "Tütüncü Mehmet Efendi", "lat": 40.9783, "lng": 29.06629, "transfers": [ "MARMARAY" ] },
+        { "id": "sahrayicedit", "name": "Sahrayıcedit", "lat": 40.97979, "lng": 29.07711, "transfers": [] },
+        { "id": "yenisahra", "name": "Yenisahra", "lat": 40.98459, "lng": 29.09043, "transfers": [ "M4" ] },
+        { "id": "atasehir", "name": "Ataşehir", "lat": 40.99051, "lng": 29.10417, "transfers": [] },
+        { "id": "finans-merkezi", "name": "Finans Merkezi", "lat": 40.99936, "lng": 29.10884, "transfers": [] },
+        { "id": "site", "name": "Site", "lat": 41.00829, "lng": 29.11263, "transfers": [] },
+        { "id": "atakent", "name": "Atakent", "lat": 41.01599, "lng": 29.10216, "transfers": [], "note": "not open yet (first half of 2027): trains pass without stopping (serviceChanges)" },
+        { "id": "carsi", "name": "Çarşı", "lat": 41.02594, "lng": 29.09739, "transfers": [ "M5" ] },
+        { "id": "sbu-hastanesi", "name": "SBÜ Hastanesi", "lat": 41.0306, "lng": 29.10201, "transfers": [], "note": "not open yet (first half of 2027): trains pass without stopping (serviceChanges)" },
+        { "id": "kazim-karabekir-m12", "name": "Kazım Karabekir", "lat": 41.04321, "lng": 29.09858, "transfers": [] }
+      ],
+      "note": "Opens on 19 December 2026 (İBB, Anka Haber 11.12.2026; Milli Gazete 12.12.2026) with 9 of its 11 stations: Atakent and SBÜ Hastanesi open in the first half of 2027; they are listed, and serviceChanges has trains pass them meanwhile. 13 km, driverless, ten 4-car trains. Trip time 21 min 60. Yıl Parkı – Kazım Karabekir as announced (for all 11 stations). The headway was not announced: 5 min is an estimate (ten trains on a ~50 min round trip). Colour as in OpenStreetMap. Coordinates from OpenStreetMap's stations under construction (tools/build_construction.py); the track was cut from its ways (tools/build_tracks.py keeps it). Yenisahra and Çarşı are M4's and M5's stations (connected); Tütüncü Mehmet Efendi is a walk from Marmaray's Göztepe."
+    },
+    {
+      "code": "T1",
+      "opened": 1992,
+      "name": "Kabataş – Bağcılar",
+      "type": "tram",
+      "color": "#004C7E",
+      "headway": 300,
+      "services": [
+        {"name": "Kabataş – Bağcılar", "from": "kabatas", "to": "bagcilar", "headway": 300},
+        {"name": "Eminönü – Cevizlibağ", "from": "eminonu", "to": "cevizlibag-aoy", "headway": 480}
+      ],
+      "tripMinutes": 64.1,
+      "tripBetween": ["kabatas", "bagcilar"],
+      "capacity": 600,
+      "demandWeight": 0.76,
+      "note": "Capacity per train estimated (not on the official page). demandWeight from official daily passengers per stop (M5 = 1).",
+      "stations": [
+        { "id": "kabatas", "opened": 2006, "name": "Kabataş", "lat": 41.03446, "lng": 28.99271, "transfers": [ "F1" ] },
+        { "id": "findikli-mimar-sinan-u", "opened": 2005, "name": "Fındıklı-Mimar Sinan Ü.", "lat": 41.03152, "lng": 28.98949, "transfers": [] },
+        { "id": "tophane", "opened": 2005, "name": "Tophane", "lat": 41.02679, "lng": 28.98034, "transfers": [] },
+        { "id": "karakoy", "opened": 2005, "name": "Karaköy", "lat": 41.0221, "lng": 28.97468, "transfers": [ "F2" ] },
+        { "id": "eminonu", "opened": 1996, "name": "Eminönü", "lat": 41.01749, "lng": 28.97321, "transfers": [ "T5" ] },
+        { "id": "sirkeci-t1", "name": "Sirkeci", "lat": 41.01514, "lng": 28.97586, "transfers": [ "T6", "MARMARAY" ] },
+        { "id": "gulhane", "name": "Gülhane", "lat": 41.01193, "lng": 28.97837, "transfers": [] },
+        { "id": "sultanahmet", "name": "Sultanahmet", "lat": 41.0081, "lng": 28.97553, "transfers": [] },
+        { "id": "cemberlitas", "name": "Çemberlitaş", "lat": 41.00844, "lng": 28.97114, "transfers": [] },
+        { "id": "beyazit-kapalicarsi", "name": "Beyazıt-Kapalıçarşı", "lat": 41.00904, "lng": 28.96663, "transfers": [] },
+        { "id": "laleli-istanbul-u", "name": "Laleli-İstanbul Ü.", "lat": 41.0096, "lng": 28.95972, "transfers": [ "M2" ] },
+        { "id": "aksaray-t1", "name": "Aksaray", "lat": 41.0096, "lng": 28.95388, "transfers": [ "M2", "MARMARAY" ] },
+        { "id": "yusufpasa", "name": "Yusufpaşa", "lat": 41.01008, "lng": 28.94665, "transfers": [ "M1A", "M1B" ] },
+        { "id": "haseki", "name": "Haseki", "lat": 41.01099, "lng": 28.94313, "transfers": [] },
+        { "id": "findikzade", "name": "Fındıkzade", "lat": 41.0118, "lng": 28.94043, "transfers": [] },
+        { "id": "capa-sehremini", "name": "Çapa-Şehremini", "lat": 41.01524, "lng": 28.93333, "transfers": [] },
+        { "id": "pazartekke", "name": "Pazartekke", "lat": 41.01832, "lng": 28.927, "transfers": [] },
+        { "id": "topkapi", "name": "Topkapı", "lat": 41.01924, "lng": 28.91946, "transfers": [ "T4", "METROBUS" ] },
+        { "id": "cevizlibag-aoy", "opened": 1994, "name": "Cevizlibağ-AÖY", "lat": 41.016, "lng": 28.91164, "transfers": [ "METROBUS" ] },
+        { "id": "merkezefendi", "opened": 1994, "name": "Merkezefendi", "lat": 41.01036, "lng": 28.90948, "transfers": [] },
+        { "id": "seyitnizam-aksemsettin", "opened": 1994, "name": "Seyitnizam-Akşemsettin", "lat": 41.00419, "lng": 28.90736, "transfers": [] },
+        { "id": "mithatpasa", "opened": 1994, "name": "Mithatpaşa", "lat": 41.00359, "lng": 28.90251, "transfers": [] },
+        { "id": "zeytinburnu-t1", "opened": 1994, "name": "Zeytinburnu", "lat": 41.00148, "lng": 28.89031, "transfers": [ "M1A", "METROBUS" ] },
+        { "id": "mehmet-akif", "opened": 2006, "name": "Mehmet Akif", "lat": 41.0058, "lng": 28.88167, "transfers": [] },
+        { "id": "merter-tekstil-merkezi", "opened": 2006, "name": "Merter Tekstil Merkezi", "lat": 41.01146, "lng": 28.8808, "transfers": [] },
+        { "id": "gungoren", "opened": 2006, "name": "Güngören", "lat": 41.01526, "lng": 28.87751, "transfers": [] },
+        { "id": "akincilar", "opened": 2006, "name": "Akıncılar", "lat": 41.0171, "lng": 28.87146, "transfers": [] },
+        { "id": "soganli", "opened": 2006, "name": "Soğanlı", "lat": 41.02057, "lng": 28.86758, "transfers": [] },
+        { "id": "yavuzselim", "opened": 2006, "name": "Yavuzselim", "lat": 41.02356, "lng": 28.86401, "transfers": [] },
+        { "id": "gunestepe", "opened": 2006, "name": "Güneştepe", "lat": 41.02897, "lng": 28.86098, "transfers": [] },
+        { "id": "bagcilar", "opened": 2006, "name": "Bağcılar", "lat": 41.03313, "lng": 28.86074, "transfers": [ "M1B" ] }
+      ]
+    },
+    {
+      "code": "T2",
+      "opened": 1990,
+      "name": "Taksim – Tünel (heritage)",
+      "type": "tram",
+      "stepFree": false,
+      "stepFreeNote": "Heritage trams, boarded up steps from the street.",
+      "color": "#92ABA0",
+      "headway": 900,
+      "tripMinutes": 11.0,
+      "tripBetween": ["taksim-t2", "tunel"],
+      "capacity": 50,
+      "demandWeight": 0.02,
+      "note": "İETT heritage tram; no official Metro İstanbul page. Stops from OpenStreetMap (network T2); headway, speed, capacity estimated.",
+      "stations": [
+        { "id": "taksim-t2", "name": "Taksim", "lat": 41.03648, "lng": 28.98477, "transfers": [ "M2", "F1" ] },
+        { "id": "huseyin-aga-camii", "name": "Hüseyin Ağa Camii", "lat": 41.03487, "lng": 28.98065, "transfers": [] },
+        { "id": "galatasaray-lisesi", "name": "Galatasaray Lisesi", "lat": 41.03365, "lng": 28.9776, "transfers": [] },
+        { "id": "odakule", "name": "Odakule", "lat": 41.03163, "lng": 28.97609, "transfers": [] },
+        { "id": "tunel", "name": "Tünel", "lat": 41.02884, "lng": 28.97477, "transfers": [ "F2", "M2" ] }
+      ]
+    },
+    {
+      "code": "T3",
+      "opened": 2003,
+      "name": "Kadıköy – Moda",
+      "type": "tram",
+      "stepFree": false,
+      "stepFreeNote": "Heritage trams, boarded up steps from the street.",
+      "color": "#9D562A",
+      "loop": true,
+      "hours": ["07:10", "21:00"],
+      "headway": 600,
+      "tripMinutes": 19.0,
+      "stations": [
+        { "id": "kadikoy-ido", "name": "Kadıköy İDO", "lat": 40.98998, "lng": 29.02212, "transfers": [] },
+        { "id": "iskele-camii", "name": "İskele Camii", "lat": 40.99065, "lng": 29.02318, "transfers": [ "M4" ] },
+        { "id": "carsi-kadikoy", "name": "Çarşı", "lat": 40.99115, "lng": 29.02552, "transfers": [] },
+        { "id": "altiyol", "name": "Altıyol", "lat": 40.98938, "lng": 29.02884, "transfers": [] },
+        { "id": "bahariye", "name": "Bahariye", "lat": 40.98767, "lng": 29.02855, "transfers": [] },
+        { "id": "kilise", "name": "Kilise", "lat": 40.98598, "lng": 29.02792, "transfers": [] },
+        { "id": "moda-ilkokulu", "name": "Moda İlkokulu", "lat": 40.98409, "lng": 29.0267, "transfers": [] },
+        { "id": "moda", "name": "Moda", "lat": 40.98406, "lng": 29.02438, "transfers": [] },
+        { "id": "rizapasa", "name": "Rızapaşa", "lat": 40.98467, "lng": 29.02272, "transfers": [] },
+        { "id": "muhurdar", "name": "Mühürdar", "lat": 40.98549, "lng": 29.02111, "transfers": [] },
+        { "id": "damga-sokak", "name": "Damga Sokak", "lat": 40.98885, "lng": 29.02056, "transfers": [] }
+      ]
+    },
+    {
+      "code": "T4",
+      "opened": 2007,
+      "name": "Topkapı – Mescid-i Selam",
+      "type": "tram",
+      "color": "#EF7C48",
+      "headway": 240,
+      "tripMinutes": 44.0,
+      "tripBetween": ["topkapi-t4", "mescid-i-selam"],
+      "capacity": 660,
+      "demandWeight": 0.55,
+      "note": "Trains of three vehicles (karar.com, 2026); ~220 people a vehicle is an estimate (not on the official page), with which the busiest stretch is ~90 % full at the weekday peak by the official timetable. demandWeight from official daily passengers per stop (M5 = 1).",
+      "stations": [
+        { "id": "topkapi-t4", "name": "Topkapı", "lat": 41.01972, "lng": 28.92057, "transfers": [ "T1", "METROBUS" ] },
+        { "id": "fetihkapi", "name": "Fetihkapı", "lat": 41.02153, "lng": 28.92503, "transfers": [] },
+        { "id": "vatan", "name": "Vatan", "lat": 41.02556, "lng": 28.92926, "transfers": [ "M1A", "M1B" ] },
+        { "id": "edirnekapi", "name": "Edirnekapı", "lat": 41.03122, "lng": 28.93415, "transfers": [] },
+        { "id": "sehitlik", "name": "Şehitlik", "lat": 41.03415, "lng": 28.92834, "transfers": [ "METROBUS" ] },
+        { "id": "demirkapi", "name": "Demirkapı", "lat": 41.037, "lng": 28.92338, "transfers": [] },
+        { "id": "topcular", "name": "Topçular", "lat": 41.04164, "lng": 28.91956, "transfers": [] },
+        { "id": "rami", "name": "Rami", "lat": 41.04659, "lng": 28.91556, "transfers": [] },
+        { "id": "uluyol-berec", "name": "Uluyol Bereç", "lat": 41.05413, "lng": 28.91024, "transfers": [] },
+        { "id": "sagmalcilar-t4", "name": "Sağmalcılar", "lat": 41.05739, "lng": 28.9068, "transfers": [] },
+        { "id": "bosna-cukurcesme", "name": "Bosna Çukurçeşme", "lat": 41.06181, "lng": 28.9021, "transfers": [] },
+        { "id": "ali-fuat-basgil", "name": "Ali Fuat Başgil", "lat": 41.06847, "lng": 28.89563, "transfers": [] },
+        { "id": "taskopru", "name": "Taşköprü", "lat": 41.0726, "lng": 28.88771, "transfers": [] },
+        { "id": "karadeniz", "name": "Karadeniz", "lat": 41.0752, "lng": 28.88247, "transfers": [] },
+        { "id": "kiptas-venezia", "name": "Kiptaş-Venezia", "lat": 41.08126, "lng": 28.87467, "transfers": [ "M7" ] },
+        { "id": "cumhuriyet-mahallesi", "name": "Cumhuriyet Mahallesi", "lat": 41.08373, "lng": 28.87243, "transfers": [] },
+        { "id": "50-yil-bastabya", "name": "50.Yıl-Baştabya", "lat": 41.08779, "lng": 28.8669, "transfers": [] },
+        { "id": "haci-sukru", "name": "Hacı Şükrü", "lat": 41.09283, "lng": 28.864, "transfers": [] },
+        { "id": "yenimahalle-t4", "name": "Yenimahalle", "lat": 41.09979, "lng": 28.86296, "transfers": [] },
+        { "id": "sultanciftligi", "name": "Sultançiftliği", "lat": 41.10635, "lng": 28.86052, "transfers": [] },
+        { "id": "cebeci", "name": "Cebeci", "lat": 41.1119, "lng": 28.8578, "transfers": [] },
+        { "id": "mescid-i-selam", "name": "Mescid-i Selam", "lat": 41.11626, "lng": 28.85117, "transfers": [] }
+      ]
+    },
+    {
+      "code": "T5",
+      "opened": 2021,
+      "name": "Eminönü – Alibeyköy Cep Otogarı",
+      "type": "tram",
+      "color": "#7B71B2",
+      "headway": 300,
+      "tripMinutes": 30.9,
+      "tripBetween": ["eminonu-t5", "alibeykoy-cep-otogari"],
+      "capacity": 350,
+      "demandWeight": 0.09,
+      "note": "Capacity per train estimated (not on the official page). demandWeight from official daily passengers per stop (M5 = 1).",
+      "stations": [
+        { "id": "eminonu-t5", "opened": 2023, "name": "Eminönü", "lat": 41.01821, "lng": 28.96999, "transfers": [ "T1" ] },
+        { "id": "kucukpazar", "opened": 2023, "name": "Küçükpazar", "lat": 41.02094, "lng": 28.9633, "transfers": [ "M2" ] },
+        { "id": "cibali", "name": "Cibali", "lat": 41.02424, "lng": 28.96033, "transfers": [] },
+        { "id": "fener", "name": "Fener", "lat": 41.02863, "lng": 28.95447, "transfers": [] },
+        { "id": "balat", "name": "Balat", "lat": 41.03403, "lng": 28.94805, "transfers": [] },
+        { "id": "ayvansaray", "name": "Ayvansaray", "lat": 41.03956, "lng": 28.94395, "transfers": [] },
+        { "id": "feshane", "name": "Feshane", "lat": 41.04554, "lng": 28.93797, "transfers": [] },
+        { "id": "eyupsultan-teleferik", "name": "Eyüpsultan Teleferik", "lat": 41.05056, "lng": 28.93521, "transfers": [ "TF2" ] },
+        { "id": "eyupsultan-devlet-hastanesi", "name": "Eyüpsultan Devlet Hastanesi", "lat": 41.05675, "lng": 28.94113, "transfers": [] },
+        { "id": "silahtaraga-mahallesi", "name": "Silahtarağa Mahallesi", "lat": 41.06485, "lng": 28.94295, "transfers": [] },
+        { "id": "universite", "name": "Üniversite", "lat": 41.0699, "lng": 28.94285, "transfers": [] },
+        { "id": "alibeykoy-merkez", "name": "Alibeyköy Merkez", "lat": 41.0737, "lng": 28.94598, "transfers": [] },
+        { "id": "alibeykoy-metro", "name": "Alibeyköy Metro", "lat": 41.07843, "lng": 28.94944, "transfers": [ "M7" ] },
+        { "id": "alibeykoy-cep-otogari", "name": "Alibeyköy Cep Otogarı", "lat": 41.08688, "lng": 28.94392, "transfers": [] }
+      ]
+    },
+    {
+      "code": "T6",
+      "opened": 2024,
+      "name": "Sirkeci – Kazlıçeşme",
+      "type": "tram",
+      "color": "#E57B7B",
+      "headway": 600,
+      "tripMinutes": 15.4,
+      "tripBetween": ["sirkeci-t6", "kazlicesme-t6"],
+      "capacity": 800,
+      "demandWeight": 0.1,
+      "note": "Run by TCDD (E32000 trains). Stops from Wikipedia, checked against OpenStreetMap; headway, speed and capacity estimated.",
+      "stations": [
+        { "id": "sirkeci-t6", "name": "Sirkeci", "lat": 41.01514, "lng": 28.97591, "transfers": [ "MARMARAY", "T1" ] },
+        { "id": "cankurtaran", "name": "Cankurtaran", "lat": 41.00554, "lng": 28.98301, "transfers": [] },
+        { "id": "kumkapi", "name": "Kumkapı", "lat": 41.00337, "lng": 28.9629, "transfers": [] },
+        { "id": "yenikapi-t6", "name": "Yenikapı", "lat": 41.00476, "lng": 28.9524, "transfers": [ "MARMARAY", "M1A", "M1B", "M2" ] },
+        { "id": "cerrahpasa", "name": "Cerrahpaşa", "lat": 41.00281, "lng": 28.94024, "transfers": [] },
+        { "id": "kocamustafapasa", "name": "Kocamustafapaşa", "lat": 40.99993, "lng": 28.93318, "transfers": [] },
+        { "id": "yedikule", "name": "Yedikule", "lat": 40.99353, "lng": 28.92692, "transfers": [] },
+        { "id": "kazlicesme-t6", "name": "Kazlıçeşme", "lat": 40.99267, "lng": 28.91689, "transfers": [ "MARMARAY" ] }
+      ]
+    },
+    {
+      "code": "F1",
+      "opened": 2006,
+      "name": "Taksim – Kabataş",
+      "type": "funicular",
+      "color": "#7C7257",
+      "headway": 300,
+      "tripMinutes": 2.5,
+      "tripBetween": ["taksim", "kabatas-f1"],
+      "capacity": 375,
+      "demandWeight": 1.1,
+      "note": "Official page: 2.5 min, every 5 min, 35,000 passengers/day. Taksim is in the same complex as M2 Taksim. Capacity estimated.",
+      "stations": [
+        { "id": "taksim", "name": "Taksim", "lat": 41.03805, "lng": 28.98555, "transfers": [ "M2", "T2" ] },
+        { "id": "kabatas-f1", "name": "Kabataş", "lat": 41.03394, "lng": 28.99226, "transfers": [ "T1" ] }
+      ]
+    },
+    {
+      "code": "F2",
+      "opened": 1875,
+      "name": "Karaköy – Beyoğlu (Tünel)",
+      "type": "funicular",
+      "color": "#7C7257",
+      "headway": 300,
+      "tripMinutes": 1.5,
+      "tripBetween": ["karakoy-f2", "beyoglu-f2"],
+      "capacity": 170,
+      "demandWeight": 0.3,
+      "note": "İETT historic funicular. Wikipedia: 1.5 min trip, 170 passengers per car. Headway and demand estimated.",
+      "stations": [
+        { "id": "karakoy-f2", "name": "Karaköy", "lat": 41.02286, "lng": 28.97404, "transfers": [ "T1" ] },
+        { "id": "beyoglu-f2", "name": "Beyoğlu", "lat": 41.02834, "lng": 28.97399, "transfers": [ "M2", "T2" ] }
+      ]
+    },
+    {
+      "code": "F3",
+      "opened": 2017,
+      "name": "Seyrantepe – Vadistanbul",
+      "type": "funicular",
+      "color": "#7C7257",
+      "headway": 300,
+      "tripMinutes": 2,
+      "tripBetween": ["seyrantepe-f3", "vadistanbul"],
+      "capacity": 150,
+      "demandWeight": 0.1,
+      "note": "Official page unavailable; stations from OpenStreetMap. Trip time, headway, capacity and demand estimated.",
+      "stations": [
+        { "id": "seyrantepe-f3", "name": "Seyrantepe", "lat": 41.10317, "lng": 28.99451, "transfers": [ "M2S" ] },
+        { "id": "vadistanbul", "name": "Vadistanbul", "lat": 41.10756, "lng": 28.98843, "transfers": [] }
+      ]
+    },
+    {
+      "code": "F4",
+      "opened": 2022,
+      "name": "Boğaziçi Ü./Hisarüstü – Aşiyan",
+      "type": "funicular",
+      "color": "#7C7257",
+      "headway": 300,
+      "tripMinutes": 2.5,
+      "tripBetween": ["bogazici-hisarustu", "asiyan"],
+      "capacity": 150,
+      "demandWeight": 0.1,
+      "note": "Official page: 2.5 min trip, 3,000 passengers/day. Hisarüstü is shared with M6. Capacity estimated.",
+      "stations": [
+        { "id": "bogazici-hisarustu", "name": "Boğaziçi Ü.-Hisarüstü", "lat": 41.08513, "lng": 29.04564, "transfers": [ "M6" ] },
+        { "id": "asiyan", "name": "Aşiyan", "lat": 41.08138, "lng": 29.055, "transfers": [] }
+      ]
+    },
+    {
+      "code": "METROBUS",
+      "opened": 2007,
+      "name": "Beylikdüzü – Söğütlüçeşme",
+      "type": "bus",
+      "color": "#DDD599",
+      "headway": 60,
+      "tripMinutes": 99.2,
+      "tripBetween": ["mb-beylikduzu-sondurak", "mb-sogutlucesme"],
+      "capacity": 190,
+      "demandWeight": 1.45,
+      "note": "İETT bus rapid transit. Routes and endpoints from OpenStreetMap / Wikipedia (34, 34AS, 34B, 34BZ, 34C, 34G, 34Z); frequencies not published in a source found — estimated, so that the busiest stretch has a bus every 20–30 s at the peaks, as news reports give it (2023). Capacity: a Mercedes-Benz CapaCity articulated bus, 193 (İBB). Stops from OpenStreetMap; ~100 min end to end. demandWeight from 1,000,000 passengers/day.",
+      "stations": [
+        { "id": "mb-beylikduzu-sondurak", "opened": 2012, "name": "Beylikdüzü Sondurak", "lat": 41.02179, "lng": 28.62542, "transfers": [] },
+        { "id": "mb-beykent", "opened": 2012, "name": "Beykent", "lat": 41.01954, "lng": 28.63088, "transfers": [] },
+        { "id": "mb-cumhuriyet-mahallesi", "opened": 2012, "name": "Cumhuriyet Mahallesi", "lat": 41.01531, "lng": 28.64184, "transfers": [] },
+        { "id": "mb-beylikduzu-belediye", "opened": 2012, "name": "Beylikdüzü Belediye", "lat": 41.01251, "lng": 28.64922, "transfers": [] },
+        { "id": "mb-beylikduzu", "opened": 2012, "name": "Beylikdüzü", "lat": 41.00969, "lng": 28.65675, "transfers": [] },
+        { "id": "mb-guzelyurt", "opened": 2012, "name": "Güzelyurt", "lat": 41.00656, "lng": 28.66536, "transfers": [] },
+        { "id": "mb-haramidere", "opened": 2012, "name": "Haramidere", "lat": 41.00598, "lng": 28.67316, "transfers": [] },
+        { "id": "mb-haramidere-sanayi", "opened": 2012, "name": "Haramidere Sanayi", "lat": 41.0045, "lng": 28.68481, "transfers": [] },
+        { "id": "mb-saadetdere-mahallesi", "opened": 2012, "name": "Saadetdere Mahallesi", "lat": 40.99978, "lng": 28.69262, "transfers": [] },
+        { "id": "mb-mustafa-kemalpasa", "opened": 2012, "name": "Mustafa Kemalpaşa", "lat": 40.99492, "lng": 28.70626, "transfers": [] },
+        { "id": "mb-cihangir-universite-mahallesi", "opened": 2012, "name": "Cihangir-Üniversite Mahallesi", "lat": 40.99069, "lng": 28.71367, "transfers": [] },
+        { "id": "mb-avcilar-merkez-universite-kampusu", "name": "Avcılar Merkez-Üniversite Kampüsü", "lat": 40.98332, "lng": 28.72639, "transfers": [] },
+        { "id": "mb-sukrubey", "name": "Şükrübey", "lat": 40.97992, "lng": 28.73214, "transfers": [] },
+        { "id": "mb-ibb-sosyal-tesisler", "name": "İBB Sosyal Tesisler", "lat": 40.97797, "lng": 28.74498, "transfers": [] },
+        { "id": "mb-kucukcekmece", "name": "Küçükçekmece", "lat": 40.98643, "lng": 28.76986, "transfers": [ "MARMARAY" ] },
+        { "id": "mb-cennet-mahallesi", "name": "Cennet Mahallesi", "lat": 40.98536, "lng": 28.78292, "transfers": [] },
+        { "id": "mb-florya", "name": "Florya", "lat": 40.98664, "lng": 28.7884, "transfers": [] },
+        { "id": "mb-besyol", "name": "Beşyol", "lat": 40.99421, "lng": 28.79485, "transfers": [] },
+        { "id": "mb-sefakoy", "name": "Sefaköy", "lat": 40.99846, "lng": 28.7983, "transfers": [] },
+        { "id": "mb-yenibosna", "name": "Yenibosna", "lat": 40.99247, "lng": 28.83274, "transfers": [ "M1A", "M9" ] },
+        { "id": "mb-sirinevler", "name": "Şirinevler", "lat": 40.99171, "lng": 28.84635, "transfers": [ "M1A" ] },
+        { "id": "mb-bahcelievler", "name": "Bahçelievler", "lat": 40.99508, "lng": 28.86357, "transfers": [ "M1A" ] },
+        { "id": "mb-incirli", "name": "İncirli", "lat": 40.99826, "lng": 28.87397, "transfers": [ "M1A", "M3" ] },
+        { "id": "mb-zeytinburnu", "name": "Zeytinburnu", "lat": 41.00344, "lng": 28.89096, "transfers": [ "M1A", "T1" ] },
+        { "id": "mb-merter", "name": "Merter", "lat": 41.00773, "lng": 28.89753, "transfers": [ "M1A" ] },
+        { "id": "mb-cevizlibag", "name": "Cevizlibağ", "lat": 41.01664, "lng": 28.91122, "transfers": [ "T1" ] },
+        { "id": "mb-topkapi-sehit-mustafa-cambaz", "name": "Topkapı - Şehit Mustafa Cambaz", "lat": 41.0202, "lng": 28.91714, "transfers": [ "T1", "T4" ] },
+        { "id": "mb-bayrampasa-maltepe-koc-universitesi-hastanesi", "opened": 2008, "name": "Bayrampaşa - Maltepe / Koç Üniversitesi Hastanesi", "lat": 41.02384, "lng": 28.9214, "transfers": [] },
+        { "id": "mb-edirnekapi", "opened": 2008, "name": "Edirnekapı", "lat": 41.03344, "lng": 28.92957, "transfers": [ "T4" ] },
+        { "id": "mb-ayvansaray-eyupsultan", "opened": 2008, "name": "Ayvansaray-Eyüpsultan", "lat": 41.03916, "lng": 28.93807, "transfers": [ "T5" ] },
+        { "id": "mb-halicioglu", "opened": 2008, "name": "Halıcıoğlu", "lat": 41.04879, "lng": 28.94633, "transfers": [] },
+        { "id": "mb-okmeydani", "opened": 2008, "name": "Okmeydanı", "lat": 41.05647, "lng": 28.96115, "transfers": [] },
+        { "id": "mb-darulaceze-perpa", "opened": 2008, "name": "Darülaceze - Perpa", "lat": 41.06209, "lng": 28.96752, "transfers": [] },
+        { "id": "mb-okmeydani-hastane", "opened": 2008, "name": "Okmeydanı Hastane", "lat": 41.06741, "lng": 28.97617, "transfers": [] },
+        { "id": "mb-caglayan", "opened": 2008, "name": "Çağlayan", "lat": 41.06735, "lng": 28.98104, "transfers": [ "M7" ] },
+        { "id": "mb-mecidiyekoy", "opened": 2008, "name": "Mecidiyeköy", "lat": 41.0669, "lng": 28.99146, "transfers": [ "M2", "M7" ] },
+        { "id": "mb-zincirlikuyu", "opened": 2008, "name": "Zincirlikuyu", "lat": 41.06617, "lng": 29.013, "transfers": [ "M2", "M11" ] },
+        { "id": "mb-15-temmuz-sehitler-koprusu", "opened": 2009, "name": "15 Temmuz Şehitler Köprüsü", "lat": 41.03603, "lng": 29.04354, "transfers": [] },
+        { "id": "mb-burhaniye", "opened": 2009, "name": "Burhaniye", "lat": 41.03217, "lng": 29.04705, "transfers": [] },
+        { "id": "mb-altunizade", "opened": 2009, "name": "Altunizade", "lat": 41.02196, "lng": 29.04831, "transfers": [ "M5" ] },
+        { "id": "mb-acibadem", "opened": 2009, "name": "Acıbadem", "lat": 41.01446, "lng": 29.05743, "transfers": [] },
+        { "id": "mb-uzuncayir", "opened": 2009, "name": "Uzunçayır", "lat": 40.99885, "lng": 29.05652, "transfers": [ "M4" ] },
+        { "id": "mb-fikirtepe", "opened": 2009, "name": "Fikirtepe", "lat": 40.99372, "lng": 29.04732, "transfers": [] },
+        { "id": "mb-sogutlucesme", "opened": 2009, "name": "Söğütlüçeşme", "lat": 40.9918, "lng": 29.03773, "transfers": [ "MARMARAY" ] }
+      ],
+      "services": [
+        {
+          "name": "34 Avcılar – Zincirlikuyu",
+          "from": "mb-avcilar-merkez-universite-kampusu",
+          "to": "mb-zincirlikuyu",
+          "headway": 60
+        },
+        {
+          "name": "34BZ Beylikdüzü – Zincirlikuyu",
+          "from": "mb-beylikduzu-sondurak",
+          "to": "mb-zincirlikuyu",
+          "headway": 90
+        },
+        {
+          "name": "34Z Zincirlikuyu – Söğütlüçeşme",
+          "from": "mb-zincirlikuyu",
+          "to": "mb-sogutlucesme",
+          "headway": 90
+        },
+        {
+          "name": "34AS Avcılar – Söğütlüçeşme",
+          "from": "mb-avcilar-merkez-universite-kampusu",
+          "to": "mb-sogutlucesme",
+          "headway": 120
+        },
+        {
+          "name": "34C Beylikdüzü – Cevizlibağ",
+          "from": "mb-beylikduzu-sondurak",
+          "to": "mb-cevizlibag",
+          "headway": 240
+        },
+        {
+          "name": "34B Beylikdüzü – Avcılar",
+          "from": "mb-beylikduzu-sondurak",
+          "to": "mb-avcilar-merkez-universite-kampusu",
+          "headway": 240
+        },
+        {
+          "name": "34G Beylikdüzü – Söğütlüçeşme",
+          "from": "mb-beylikduzu-sondurak",
+          "to": "mb-sogutlucesme",
+          "headway": 300
+        }
+      ]
+    },
+    {
+      "code": "MARMARAY",
+      "opened": 2013,
+      "name": "Halkalı – Gebze",
+      "type": "marmaray",
+      "color": "#64656A",
+      "headway": 480,
+      "tripMinutes": 70,
+      "tripBetween": ["yenikapi", "fatih-gtu"],
+      "hours": ["06:00", "23:00"],
+      "days": {"friday": ["06:00", "25:20"], "saturday": ["06:00", "25:20"]},
+      "note": "First trains ~06:00, last ~22:50–23:00 (Halkalı 05:58–22:58, Gebze 06:05–22:50), and on Friday and Saturday nights until ~01:20–01:30 (a secondary source, eleman.net, January 2026; TCDD's own timetable could not be read). Station names were checked against the official rail map. Yedikule, Kumkapı and Cankurtaran belong to the Sirkeci-Kazlıçeşme tram line (T6) on that map; they are not Marmaray stops. Kocamustafapaşa does not appear on the map. Service patterns: Halkalı–Gebze every 15 min and Ataköy–Pendik every 8 min (confirmed by the project owner). A Zeytinburnu–Maltepe pattern was announced earlier but couldn't be confirmed. Capacity: a 10-car TCDD E32000 set, 3,056 (UIC); 5-car sets hold about half. tripMinutes: Yenikapı – Gebze Teknik Ü.-Fatih takes 70 min (as given by the project owner); the speed along the track follows from it.",
+      "stations": [
+        { "id": "halkali", "opened": 2019, "name": "Halkalı", "lat": 41.01837, "lng": 28.76653, "transfers": [ "M11" ] },
+        { "id": "mustafa-kemal", "opened": 2019, "name": "Mustafa Kemal", "lat": 41.00617, "lng": 28.77389, "transfers": [] },
+        { "id": "kucukcekmece", "opened": 2019, "name": "Küçükçekmece", "lat": 40.98854, "lng": 28.77296, "transfers": [ "METROBUS" ] },
+        { "id": "florya", "opened": 2019, "name": "Florya", "lat": 40.9729, "lng": 28.78761, "transfers": [] },
+        { "id": "florya-akvaryum", "opened": 2019, "name": "Florya Akvaryum", "lat": 40.96782, "lng": 28.79699, "transfers": [] },
+        { "id": "yesilkoy", "opened": 2019, "name": "Yeşilköy", "lat": 40.96265, "lng": 28.82487, "transfers": [] },
+        { "id": "yesilyurt", "opened": 2019, "name": "Yeşilyurt", "lat": 40.96545, "lng": 28.83733, "transfers": [] },
+        { "id": "atakoy", "opened": 2019, "name": "Ataköy", "lat": 40.98023, "lng": 28.85623, "transfers": [ "M9" ] },
+        { "id": "bakirkoy", "opened": 2019, "name": "Bakırköy", "lat": 40.98036, "lng": 28.87243, "transfers": [ "M3" ] },
+        { "id": "yenimahalle", "opened": 2019, "name": "Yenimahalle", "lat": 40.98172, "lng": 28.88104, "transfers": [] },
+        { "id": "zeytinburnu", "opened": 2019, "name": "Zeytinburnu", "lat": 40.98586, "lng": 28.90546, "transfers": [] },
+        { "id": "kazlicesme", "name": "Kazlıçeşme", "lat": 40.99267, "lng": 28.91689, "transfers": [ "T6" ] },
+        { "id": "yenikapi", "name": "Yenikapı", "lat": 41.00565, "lng": 28.95149, "transfers": [ "M1A", "M1B", "M2", "T6" ] },
+        { "id": "sirkeci", "name": "Sirkeci", "lat": 41.01502, "lng": 28.97796, "transfers": [ "T1", "T6" ] },
+        { "id": "uskudar", "name": "Üsküdar", "lat": 41.02534, "lng": 29.01315, "transfers": [ "M5" ] },
+        { "id": "ayrilikcesmesi", "name": "Ayrılık Çeşmesi", "lat": 41.00008, "lng": 29.03034, "transfers": [ "M4" ] },
+        { "id": "sogutlucesme", "opened": 2019, "name": "Söğütlüçeşme", "lat": 40.99065, "lng": 29.03791, "transfers": [ "METROBUS" ] },
+        { "id": "feneryolu", "opened": 2019, "name": "Feneryolu", "lat": 40.9788, "lng": 29.04883, "transfers": [] },
+        { "id": "goztepe", "opened": 2019, "name": "Göztepe", "lat": 40.97921, "lng": 29.06263, "transfers": [ "M12" ] },
+        { "id": "erenkoy", "opened": 2019, "name": "Erenköy", "lat": 40.97167, "lng": 29.07638, "transfers": [] },
+        { "id": "suadiye", "opened": 2019, "name": "Suadiye", "lat": 40.96048, "lng": 29.08441, "transfers": [] },
+        { "id": "bostanci", "opened": 2019, "name": "Bostancı", "lat": 40.95171, "lng": 29.09672, "transfers": [ "M8" ] },
+        { "id": "kucukyali", "opened": 2019, "name": "Küçükyalı", "lat": 40.94626, "lng": 29.10717, "transfers": [] },
+        { "id": "idealtepe", "opened": 2019, "name": "İdealtepe", "lat": 40.93784, "lng": 29.11423, "transfers": [] },
+        { "id": "sureyya-plaji", "opened": 2019, "name": "Süreyya Plajı", "lat": 40.92678, "lng": 29.12425, "transfers": [] },
+        { "id": "maltepe", "opened": 2019, "name": "Maltepe", "lat": 40.92081, "lng": 29.13329, "transfers": [] },
+        { "id": "cevizli", "opened": 2019, "name": "Cevizli", "lat": 40.91008, "lng": 29.15599, "transfers": [] },
+        { "id": "atalar", "opened": 2019, "name": "Atalar", "lat": 40.89879, "lng": 29.16919, "transfers": [] },
+        { "id": "basak", "opened": 2019, "name": "Başak", "lat": 40.89026, "lng": 29.1775, "transfers": [] },
+        { "id": "kartal", "opened": 2019, "name": "Kartal", "lat": 40.88869, "lng": 29.19108, "transfers": [] },
+        { "id": "yunus", "opened": 2019, "name": "Yunus", "lat": 40.88456, "lng": 29.21041, "transfers": [] },
+        { "id": "pendik", "opened": 2019, "name": "Pendik", "lat": 40.88024, "lng": 29.23165, "transfers": [], "note": "M10 is not open yet; add the transfer when it opens." },
+        { "id": "kaynarca", "opened": 2019, "name": "Kaynarca", "lat": 40.87137, "lng": 29.25596, "transfers": [] },
+        { "id": "tersane", "opened": 2019, "name": "Tersane", "lat": 40.86116, "lng": 29.27329, "transfers": [] },
+        { "id": "guzelyali", "opened": 2019, "name": "Güzelyalı", "lat": 40.85683, "lng": 29.28361, "transfers": [] },
+        { "id": "aydintepe", "opened": 2019, "name": "Aydıntepe", "lat": 40.85229, "lng": 29.2932, "transfers": [] },
+        { "id": "icmeler", "opened": 2019, "name": "İçmeler", "lat": 40.84569, "lng": 29.30004, "transfers": [] },
+        { "id": "tuzla", "opened": 2019, "name": "Tuzla", "lat": 40.82995, "lng": 29.32243, "transfers": [] },
+        { "id": "cayirova", "opened": 2019, "name": "Çayırova", "lat": 40.81053, "lng": 29.34737, "transfers": [] },
+        { "id": "fatih-gtu", "opened": 2019, "name": "Gebze Teknik Ü.-Fatih", "lat": 40.8076, "lng": 29.364, "transfers": [] },
+        { "id": "osmangazi", "opened": 2019, "name": "Osmangazi", "lat": 40.79924, "lng": 29.38012, "transfers": [] },
+        { "id": "darica", "opened": 2019, "name": "Darıca", "lat": 40.7914, "lng": 29.39191, "transfers": [] },
+        { "id": "gebze", "opened": 2019, "name": "Gebze", "lat": 40.7839, "lng": 29.4108, "transfers": [] }
+      ],
+      "services": [
+        {
+          "name": "Halkalı – Gebze",
+          "from": "halkali",
+          "to": "gebze",
+          "headway": 900
+        },
+        {
+          "name": "Ataköy – Pendik",
+          "from": "atakoy",
+          "to": "pendik",
+          "headway": 480
+        }
+      ],
+      "capacity": 3000
+    },
+    {
+      "code": "V1",
+      "opened": 1851,
+      "name": "Kadıköy – Eminönü",
+      "type": "ferry",
+      "color": "#0E7C86",
+      "headway": 1200,
+      "dwellTime": 60,
+      "tripMinutes": 20,
+      "tripBetween": ["kadikoy-iskele", "eminonu-iskele"],
+      "capacity": 1500,
+      "timetable": {
+        "0": {
+          "at": "kadikoy-iskele",
+          "weekday": ["06:10", "06:30", "06:45", "07:00", "07:20", "07:40", "08:00", "08:20", "08:40", "09:00", "09:20", "09:40", "10:00", "10:20", "10:40", "11:00", "11:20", "11:40", "12:00", "12:20", "12:40", "13:00", "13:20", "13:40", "14:00", "14:20", "14:40", "15:00", "15:20", "15:40", "16:00", "16:20", "16:40", "17:00", "17:20", "17:40", "18:00", "18:20", "18:40", "19:00", "19:20", "19:40", "20:00", "20:30"],
+          "saturday": ["06:30", "06:45", "07:00", "07:20", "07:40", "08:00", "08:20", "08:40", "09:00", "09:20", "09:40", "10:00", "10:20", "10:40", "11:00", "11:20", "11:40", "12:00", "12:20", "12:40", "13:00", "13:20", "13:40", "14:00", "14:20", "14:40", "15:00", "15:20", "15:40", "16:00", "16:20", "16:40", "17:00", "17:20", "17:40", "18:00", "18:20", "18:40", "19:00", "19:20", "19:40", "20:00", "20:30"],
+          "sunday": ["07:00", "07:20", "07:40", "08:00", "08:20", "08:40", "09:00", "09:20", "09:40", "10:00", "10:20", "10:40", "11:00", "11:20", "11:40", "12:00", "12:20", "12:40", "13:00", "13:20", "13:40", "14:00", "14:20", "14:40", "15:00", "15:20", "15:40", "16:00", "16:20", "16:40", "17:00", "17:20", "17:40", "18:00", "18:20", "18:40", "19:00", "19:20", "19:40", "20:00", "20:30"]
+        },
+        "1": {
+          "at": "eminonu-iskele",
+          "weekday": ["07:15", "07:30", "07:50", "08:10", "08:30", "08:50", "09:10", "09:35", "09:55", "10:15", "10:35", "10:55", "11:15", "11:35", "11:55", "12:15", "12:35", "12:55", "13:15", "13:35", "13:55", "14:15", "14:35", "14:55", "15:15", "15:35", "15:55", "16:15", "16:35", "16:55", "17:15", "17:35", "17:55", "18:15", "18:35", "18:55", "19:15", "19:35", "19:55", "20:15", "20:35", "21:05"],
+          "saturday": ["07:15", "07:30", "07:50", "08:10", "08:30", "08:50", "09:10", "09:35", "09:55", "10:15", "10:35", "10:55", "11:15", "11:35", "11:55", "12:15", "12:35", "12:55", "13:15", "13:35", "13:55", "14:15", "14:35", "14:55", "15:15", "15:35", "15:55", "16:15", "16:35", "16:55", "17:15", "17:35", "17:55", "18:15", "18:35", "18:55", "19:15", "19:35", "19:55", "20:15", "20:35", "21:05"],
+          "sunday": ["07:30", "07:50", "08:10", "08:30", "08:50", "09:10", "09:35", "09:55", "10:15", "10:35", "10:55", "11:15", "11:35", "11:55", "12:15", "12:35", "12:55", "13:15", "13:35", "13:55", "14:15", "14:35", "14:55", "15:15", "15:35", "15:55", "16:15", "16:35", "16:55", "17:15", "17:35", "17:55", "18:15", "18:35", "18:55", "19:15", "19:35", "19:55", "20:15", "20:35", "21:05"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "Crossing ~20 min, every 20 min. Şehir Hatları ferry. Piers and route from OpenStreetMap; crossing time, frequency, capacity and demand estimated (no official timetable used). The code is this app's own label, not an official route number.",
+      "stations": [
+        { "id": "kadikoy-iskele", "name": "Kadıköy İskelesi", "lat": 40.9925, "lng": 29.0223, "transfers": [ "M4", "T3" ] },
+        { "id": "eminonu-iskele", "name": "Eminönü İskelesi", "lat": 41.01835, "lng": 28.97316, "transfers": [ "T1", "T5", "MARMARAY" ] }
+      ]
+    },
+    {
+      "code": "V2",
+      "opened": 1851,
+      "name": "Üsküdar – Beşiktaş",
+      "type": "ferry",
+      "color": "#3F51B5",
+      "headway": 1200,
+      "dwellTime": 60,
+      "tripMinutes": 12,
+      "tripBetween": ["uskudar-iskele", "besiktas-iskele"],
+      "capacity": 800,
+      "demandWeight": 0.3,
+      "note": "Crossing ~12 min, every 20 min. Şehir Hatları ferry. Piers and route from OpenStreetMap; crossing time, frequency, capacity and demand estimated (no official timetable used). The code is this app's own label, not an official route number.",
+      "stations": [
+        { "id": "uskudar-iskele", "name": "Üsküdar İskelesi", "lat": 41.02814, "lng": 29.01529, "transfers": [ "M5", "MARMARAY" ] },
+        { "id": "besiktas-iskele", "name": "Beşiktaş İskelesi", "lat": 41.04006, "lng": 29.0054, "transfers": [] }
+      ]
+    },
+    {
+      "code": "V3",
+      "opened": 1851,
+      "name": "Kabataş – Kadıköy",
+      "type": "ferry",
+      "color": "#2A7AB8",
+      "headway": 1800,
+      "dwellTime": 60,
+      "tripMinutes": 22,
+      "tripBetween": ["kabatas-iskele", "kadikoy-iskele"],
+      "capacity": 1500,
+      "timetable": {
+        "0": {
+          "at": "kabatas-iskele",
+          "weekday": ["07:40", "08:10", "08:40", "09:10", "09:40", "10:10", "10:40", "11:10", "11:40", "12:10", "12:40", "13:10", "13:40", "14:10", "14:40", "15:10", "15:40", "16:10", "16:40", "17:10", "17:40", "18:10", "18:40", "19:10", "19:40", "20:10", "20:40", "21:10"],
+          "saturday": ["08:10", "08:40", "09:10", "09:40", "10:10", "10:40", "11:10", "11:40", "12:10", "12:40", "13:10", "13:40", "14:10", "14:40", "15:10", "15:40", "16:10", "16:40", "17:10", "17:40", "18:10", "18:40", "19:10", "19:40", "20:10", "21:15"],
+          "sunday": ["12:40", "13:10", "13:40", "14:10", "14:40", "15:10", "15:40", "16:10", "16:40", "17:10", "17:40", "18:10", "18:40", "19:10", "19:50", "20:10", "21:15"]
+        },
+        "1": {
+          "at": "kadikoy-iskele",
+          "weekday": ["07:10", "07:40", "08:10", "08:40", "09:10", "09:40", "10:10", "10:40", "11:10", "11:40", "12:10", "12:40", "13:10", "13:40", "14:10", "14:40", "15:10", "15:40", "16:10", "16:40", "17:10", "17:40", "18:10", "18:40", "19:10", "19:40", "20:10", "20:40"],
+          "saturday": ["07:40", "08:10", "08:40", "09:10", "09:40", "10:10", "10:40", "11:10", "11:40", "12:10", "12:40", "13:10", "13:40", "14:10", "14:40", "15:10", "15:40", "16:10", "16:40", "17:10", "17:40", "18:10", "18:40", "19:10", "19:40", "20:10"],
+          "sunday": ["12:10", "12:40", "13:10", "13:40", "14:10", "14:40", "15:10", "15:40", "16:10", "16:40", "17:10", "17:40", "18:10", "18:40", "19:10", "19:40", "20:20"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "Crossing ~22 min, every 30 min. Şehir Hatları ferry. Piers and route from OpenStreetMap; crossing time, frequency, capacity and demand estimated (no official timetable used). The code is this app's own label, not an official route number.",
+      "stations": [
+        { "id": "kabatas-iskele", "name": "Kabataş İskelesi", "lat": 41.03303, "lng": 28.99415, "transfers": [ "T1", "F1" ] },
+        { "id": "kadikoy-iskele", "name": "Kadıköy İskelesi", "lat": 40.9925, "lng": 29.0223, "transfers": [ "M4", "T3" ] }
+      ]
+    }
+,
+    {
+      "code": "TF1",
+      "opened": 1993,
+      "name": "Maçka – Taşkışla",
+      "type": "cablecar",
+      "stepFree": false,
+      "stepFreeNote": "Not known whether its cabins and stations are step-free.",
+      "color": "#C2185B",
+      "tripMinutes": 3,
+      "tripBetween": ["macka", "taskisla"],
+      "headway": 600,
+      "capacity": 16,
+      "demandWeight": 0.03,
+      "hours": ["08:00", "20:00"],
+      "note": "Cable car (teleferik), 333 m. Stations and line from OpenStreetMap (relation 9696513). Hours and departures from Metro İstanbul's timetable (data/timetables.json); trip time, people a departure and demand estimated; the colour is this app's choice.",
+      "stations": [
+        {"id": "macka", "name": "Maçka", "lat": 41.04476, "lng": 28.99398, "transfers": []},
+        {"id": "taskisla", "name": "Taşkışla", "lat": 41.0435, "lng": 28.99034, "transfers": []}
+      ]
+    },
+    {
+      "code": "TF2",
+      "opened": 2005,
+      "name": "Eyüp – Piyer Loti",
+      "type": "cablecar",
+      "stepFree": false,
+      "stepFreeNote": "Not known whether its cabins and stations are step-free (steps at Piyer Loti in OpenStreetMap).",
+      "color": "#8E24AA",
+      "tripMinutes": 2.5,
+      "tripBetween": ["eyup-teleferik", "piyer-loti"],
+      "headway": 600,
+      "capacity": 40,
+      "demandWeight": 0.05,
+      "hours": ["08:00", "22:00"],
+      "note": "Gondola cable car (teleferik), 384 m. Stations and line from OpenStreetMap (relation 20170893). Hours and departures from Metro İstanbul's timetable (data/timetables.json), every 10 min. Its 8-person cabins go two at a time (Leitner, GFR 2-2-8) and oftener than that when people wait: 200 trips a day each way against the timetable's 85, so a departure here stands for ~40 people (an estimate). Trip time and demand estimated; the colour is this app's choice.",
+      "stations": [
+        {"id": "eyup-teleferik", "name": "Eyüp", "lat": 41.04981, "lng": 28.9344, "transfers": ["T5"]},
+        {"id": "piyer-loti", "name": "Piyer Loti", "lat": 41.05335, "lng": 28.93342, "transfers": []}
+      ]
+    },
+    {
+      "code": "V4",
+      "opened": 1851,
+      "name": "Karaköy – Haydarpaşa – Kadıköy",
+      "type": "ferry",
+      "color": "#00838F",
+      "tripMinutes": 25,
+      "tripBetween": ["karakoy-iskele", "kadikoy-iskele"],
+      "headway": 1800,
+      "dwellTime": 60,
+      "capacity": 1500,
+      "demandWeight": 0.3,
+      "note": "Crossing ~25 min with the Haydarpaşa stop, every 30 min. Şehir Hatları ferry. Piers and route from OpenStreetMap; crossing time, frequency, capacity and demand estimated (no official timetable used). The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "karakoy-iskele", "name": "Karaköy İskelesi", "lat": 41.0211, "lng": 28.97681, "transfers": ["T1", "F2"]},
+        {"id": "haydarpasa-iskele", "name": "Haydarpaşa İskelesi", "lat": 40.99607, "lng": 29.01762, "transfers": []},
+        {"id": "kadikoy-iskele", "name": "Kadıköy İskelesi", "lat": 40.9925, "lng": 29.0223, "transfers": ["M4", "T3"]}
+      ]
+    },
+    {
+      "code": "V5",
+      "opened": 1851,
+      "name": "Beşiktaş – Kadıköy",
+      "type": "ferry",
+      "color": "#1565C0",
+      "tripMinutes": 25,
+      "tripBetween": ["besiktas-iskele", "kadikoy-iskele"],
+      "headway": 1800,
+      "dwellTime": 60,
+      "capacity": 1500,
+      "timetable": {
+        "0": {
+          "at": "besiktas-iskele",
+          "weekday": ["07:15", "07:45", "08:15", "08:45", "09:15", "09:45", "10:15", "10:45", "11:15", "11:45", "12:15", "12:45", "13:15", "13:45", "14:15", "14:45", "15:15", "15:45", "16:15", "16:45", "17:15", "17:45", "18:15", "18:45", "19:15", "19:45", "20:15", "20:45", "21:15", "21:45", "22:15", "22:45", "23:15", "23:45"],
+          "saturday": ["07:45", "08:15", "08:45", "09:15", "09:45", "10:15", "10:45", "11:15", "11:45", "12:15", "12:45", "13:15", "13:45", "14:15", "14:45", "15:15", "15:45", "16:15", "16:45", "17:15", "17:45", "18:15", "18:45", "19:15", "19:45", "20:15", "20:45", "21:15", "21:45", "22:15", "22:45", "23:15", "23:45"],
+          "sunday": ["08:15", "08:45", "09:15", "09:45", "10:15", "10:45", "11:15", "11:45", "12:15", "12:45", "13:15", "13:45", "14:15", "14:45", "15:15", "15:45", "16:15", "16:45", "17:15", "17:45", "18:15", "18:45", "19:15", "19:45", "20:15", "20:45", "21:15", "21:45", "22:15", "22:45", "23:15", "23:45"]
+        },
+        "1": {
+          "at": "kadikoy-iskele",
+          "weekday": ["06:45", "07:20", "07:45", "08:15", "08:45", "09:15", "09:45", "10:15", "10:45", "11:15", "11:45", "12:15", "12:45", "13:15", "13:45", "14:15", "14:45", "15:15", "15:45", "16:15", "16:45", "17:15", "17:45", "18:15", "18:45", "19:15", "19:45", "20:15", "20:45", "21:15", "21:45", "22:15", "22:45", "23:15"],
+          "saturday": ["07:20", "07:45", "08:15", "08:45", "09:15", "09:45", "10:15", "10:45", "11:15", "11:45", "12:15", "12:45", "13:15", "13:45", "14:15", "14:45", "15:15", "15:45", "16:15", "16:45", "17:15", "17:45", "18:15", "18:45", "19:15", "19:45", "20:15", "20:45", "21:15", "21:45", "22:15", "22:45", "23:15"],
+          "sunday": ["07:45", "08:15", "08:45", "09:15", "09:45", "10:15", "10:45", "11:15", "11:45", "12:15", "12:45", "13:15", "13:45", "14:15", "14:45", "15:15", "15:45", "16:15", "16:45", "17:15", "17:45", "18:15", "18:45", "19:15", "19:45", "20:15", "20:45", "21:15", "21:45", "22:15", "22:45", "23:15"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "Crossing ~25 min, every 30 min. Şehir Hatları ferry. Piers and route from OpenStreetMap; crossing time, frequency, capacity and demand estimated (no official timetable used). The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "besiktas-iskele", "name": "Beşiktaş İskelesi", "lat": 41.04006, "lng": 29.0054, "transfers": []},
+        {"id": "kadikoy-iskele", "name": "Kadıköy İskelesi", "lat": 40.9925, "lng": 29.0223, "transfers": ["M4", "T3"]}
+      ]
+    },
+    {
+      "code": "V6",
+      "opened": 1851,
+      "name": "Kabataş – Kadıköy – Adalar",
+      "type": "ferry",
+      "color": "#00695C",
+      "tripMinutes": 100,
+      "tripBetween": ["kabatas-iskele", "buyukada-iskele"],
+      "headway": 3600,
+      "dwellTime": 120,
+      "capacity": 2000,
+      "timetable": {
+        "0": {
+          "at": "kabatas-iskele",
+          "weekday": ["06:45", "08:00", "09:00", "10:05", "11:05", "12:00", "14:00", "16:30", "17:35", "18:25", "18:50", "19:20", "19:40", "21:40", "23:30"],
+          "saturday": ["06:45", "08:00", "09:00", "10:05", "11:05", "12:00", "14:00", "16:30", "17:35", "18:25", "18:50", "19:20", "19:40", "21:40", "23:30"],
+          "sunday": ["07:30", "08:30", "09:05", "10:05", "11:05", "12:05", "14:00", "16:30", "17:35", "18:25", "18:50", "19:20", "19:40", "21:40", "23:30"]
+        },
+        "1": {
+          "at": "buyukada-iskele",
+          "weekday": ["05:45", "06:35", "07:40", "07:55", "09:00", "10:35", "12:05", "13:30", "15:00", "16:30", "17:35", "18:30", "19:35", "20:35", "21:45"],
+          "saturday": ["05:45", "06:35", "07:40", "07:55", "09:00", "10:35", "12:05", "13:30", "15:00", "16:30", "17:35", "18:30", "19:35", "20:35", "21:45"],
+          "sunday": ["06:15", "07:00", "07:35", "08:15", "09:00", "11:00", "12:05", "13:30", "15:00", "16:30", "17:35", "18:30", "19:35", "20:35", "21:45"]
+        }
+      },
+      "demandWeight": 0.6,
+      "note": "Princes' Islands ferry: Kabataş – Büyükada ~100 min, about hourly. The islands have no other public transport in this app, so trips to and from them all use this ferry. Şehir Hatları ferry. Piers and route from OpenStreetMap; crossing time, frequency, capacity and demand estimated (no official timetable used). The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "kabatas-iskele", "name": "Kabataş İskelesi", "lat": 41.03303, "lng": 28.99415, "transfers": ["T1", "F1"]},
+        {"id": "kadikoy-iskele", "name": "Kadıköy İskelesi", "lat": 40.9925, "lng": 29.0223, "transfers": ["M4", "T3"]},
+        {"id": "kinaliada-iskele", "name": "Kınalıada", "lat": 40.91022, "lng": 29.05584, "transfers": []},
+        {"id": "burgazada-iskele", "name": "Burgazada", "lat": 40.88108, "lng": 29.0708, "transfers": []},
+        {"id": "heybeliada-iskele", "name": "Heybeliada", "lat": 40.87801, "lng": 29.10141, "transfers": []},
+        {"id": "buyukada-iskele", "name": "Büyükada", "lat": 40.87473, "lng": 29.12556, "transfers": []}
+      ]
+    },
+    {
+      "code": "V7",
+      "opened": 1851,
+      "name": "Boğaz Hattı: Eminönü – Anadolu Kavağı",
+      "type": "ferry",
+      "color": "#283593",
+      "tripMinutes": 120,
+      "tripBetween": ["eminonu-iskele", "anadolu-kavagi-iskele"],
+      "headway": 3600,
+      "dwellTime": 60,
+      "capacity": 1500,
+      "demandWeight": 0.3,
+      "hours": ["07:00", "19:30"],
+      "days": {"saturday": ["17:55", "18:10"], "sunday": ["18:20", "18:20"]},
+      "note": "Weekends: 2–3 boats each way on Saturdays and one on Sundays (here one each way in the evening). The Bosphorus line, zigzagging between the shores: 12 boats a weekday each way, ~2 h end to end. Stops, first and last boats and number of trips from Şehir Hatları's 2026–27 winter weekday timetable (as published on e-yasamrehberi.com; not every boat calls at every pier, here all do); boardings at the piers from İBB's İstanbulkart data, April 2024. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py). Capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "eminonu-iskele", "name": "Eminönü İskelesi", "lat": 41.01835, "lng": 28.97316, "transfers": ["T1", "T5", "MARMARAY"]},
+        {"id": "kabatas-iskele", "name": "Kabataş İskelesi", "lat": 41.03303, "lng": 28.99415, "transfers": ["T1", "F1"]},
+        {"id": "besiktas-iskele", "name": "Beşiktaş İskelesi", "lat": 41.04006, "lng": 29.0054, "transfers": []},
+        {"id": "ortakoy-iskele", "name": "Ortaköy", "lat": 41.04721, "lng": 29.02566, "transfers": []},
+        {"id": "uskudar-iskele", "name": "Üsküdar İskelesi", "lat": 41.02814, "lng": 29.01529, "transfers": ["M5", "MARMARAY"]},
+        {"id": "kuzguncuk-iskele", "name": "Kuzguncuk", "lat": 41.03687, "lng": 29.02977, "transfers": []},
+        {"id": "beylerbeyi-iskele", "name": "Beylerbeyi", "lat": 41.04497, "lng": 29.04462, "transfers": []},
+        {"id": "cengelkoy-iskele", "name": "Çengelköy", "lat": 41.05102, "lng": 29.05148, "transfers": []},
+        {"id": "arnavutkoy-iskele", "name": "Arnavutköy", "lat": 41.06678, "lng": 29.04338, "transfers": []},
+        {"id": "bebek-iskele", "name": "Bebek", "lat": 41.07632, "lng": 29.04444, "transfers": []},
+        {"id": "kandilli-iskele", "name": "Kandilli", "lat": 41.07463, "lng": 29.05816, "transfers": []},
+        {"id": "kucuksu-iskele", "name": "Küçüksu", "lat": 41.07962, "lng": 29.06539, "transfers": []},
+        {"id": "anadolu-hisari-iskele", "name": "Anadolu Hisarı", "lat": 41.08324, "lng": 29.06665, "transfers": []},
+        {"id": "kanlica-iskele", "name": "Kanlıca", "lat": 41.10028, "lng": 29.06522, "transfers": []},
+        {"id": "emirgan-iskele", "name": "Emirgan", "lat": 41.10305, "lng": 29.05609, "transfers": []},
+        {"id": "istinye-iskele", "name": "İstinye", "lat": 41.11325, "lng": 29.06117, "transfers": []},
+        {"id": "cubuklu-iskele", "name": "Çubuklu", "lat": 41.10744, "lng": 29.08045, "transfers": []},
+        {"id": "pasabahce-iskele", "name": "Paşabahçe", "lat": 41.11668, "lng": 29.09325, "transfers": []},
+        {"id": "beykoz-iskele", "name": "Beykoz", "lat": 41.13434, "lng": 29.09024, "transfers": []},
+        {"id": "sariyer-iskele", "name": "Sarıyer", "lat": 41.16628, "lng": 29.05759, "transfers": []},
+        {"id": "rumeli-kavagi-iskele", "name": "Rumeli Kavağı", "lat": 41.18164, "lng": 29.0752, "transfers": []},
+        {"id": "anadolu-kavagi-iskele", "name": "Anadolu Kavağı", "lat": 41.17343, "lng": 29.08787, "transfers": []}
+      ]
+    },
+    {
+      "code": "V8",
+      "opened": 1851,
+      "name": "Üsküdar – Eminönü",
+      "type": "ferry",
+      "color": "#0277BD",
+      "tripMinutes": 15,
+      "tripBetween": ["uskudar-iskele", "eminonu-iskele"],
+      "headway": 900,
+      "dwellTime": 60,
+      "capacity": 1500,
+      "demandWeight": 0.3,
+      "hours": ["06:30", "22:00"],
+      "note": "Üsküdar – Eminönü, ~15 min, every 15 min. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py), not taken from a published route. Stops, and the first and last boats, from İBB's İstanbulkart data (the gates and hours of lines USKUDAR-EMN and EMINONU-USK, weekdays of April 2024); crossing time, frequency (Şehir Hatları and private boats together) and capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "uskudar-iskele", "name": "Üsküdar İskelesi", "lat": 41.02814, "lng": 29.01529, "transfers": ["M5", "MARMARAY"]},
+        {"id": "eminonu-iskele", "name": "Eminönü İskelesi", "lat": 41.01835, "lng": 28.97316, "transfers": ["T1", "T5", "MARMARAY"]}
+      ]
+    },
+    {
+      "code": "V9",
+      "name": "Üsküdar – Karaköy",
+      "type": "ferry",
+      "stepFree": false,
+      "stepFreeNote": "Turyol motorboats, boarded over the side.",
+      "color": "#00796B",
+      "tripMinutes": 15,
+      "tripBetween": ["uskudar-iskele", "karakoy-iskele"],
+      "headway": 1200,
+      "dwellTime": 60,
+      "capacity": 700,
+      "demandWeight": 0.3,
+      "hours": ["07:00", "21:00"],
+      "note": "Turyol motorboats (Turyol piers in OpenStreetMap at both ends). Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py), not taken from a published route. Stops, and the first and last boats, from İBB's İstanbulkart data (the gates and hours of line KARAKOY-USK, weekdays of April 2024); crossing time, frequency and capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "uskudar-iskele", "name": "Üsküdar İskelesi", "lat": 41.02814, "lng": 29.01529, "transfers": ["M5", "MARMARAY"]},
+        {"id": "karakoy-iskele", "name": "Karaköy İskelesi", "lat": 41.0211, "lng": 28.97681, "transfers": ["T1", "F2"]}
+      ]
+    },
+    {
+      "code": "V10",
+      "name": "Üsküdar – Kabataş",
+      "type": "ferry",
+      "stepFree": false,
+      "stepFreeNote": "Dentur Avrasya motorboats, boarded over the side (OpenStreetMap: its Üsküdar pier wheelchair=no).",
+      "color": "#303F9F",
+      "tripMinutes": 12,
+      "tripBetween": ["uskudar-iskele", "kabatas-iskele"],
+      "headway": 900,
+      "dwellTime": 60,
+      "capacity": 700,
+      "demandWeight": 0.3,
+      "hours": ["06:30", "23:00"],
+      "note": "Dentur Avrasya motorboats (Dentur piers in OpenStreetMap at both ends). Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py), not taken from a published route. Stops, and the first and last boats, from İBB's İstanbulkart data (the gates and hours of lines USKUDAR-KBT and KABATAS-USK, weekdays of April 2024); crossing time, frequency and capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "uskudar-iskele", "name": "Üsküdar İskelesi", "lat": 41.02814, "lng": 29.01529, "transfers": ["M5", "MARMARAY"]},
+        {"id": "kabatas-iskele", "name": "Kabataş İskelesi", "lat": 41.03303, "lng": 28.99415, "transfers": ["T1", "F1"]}
+      ]
+    },
+    {
+      "code": "V11",
+      "opened": 1851,
+      "name": "Haliç Hattı: Üsküdar – Eyüp",
+      "type": "ferry",
+      "color": "#4527A0",
+      "headway": 3600,
+      "dwellTime": 60,
+      "capacity": 1000,
+      "timetable": {
+        "0": {
+          "at": "uskudar-iskele",
+          "weekday": ["07:30", "08:30", "09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:40", "17:40", "18:40", "19:45"],
+          "saturday": ["07:30", "08:30", "09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:40", "17:40", "18:40", "19:45"],
+          "sunday": ["10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:40", "17:40", "18:40", "19:45"]
+        },
+        "1": {
+          "at": "eyup-iskele",
+          "weekday": ["07:30", "08:30", "09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:40", "17:40", "18:40", "19:45"],
+          "saturday": ["07:30", "08:30", "09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:40", "17:40", "18:40", "19:45"],
+          "sunday": ["10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:40", "17:40", "18:40", "19:45", "20:45"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "Golden Horn line, zigzagging between its shores. Şehir Hatları ferry. (Some trips also call at Beşiktaş, left out.) Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py), not taken from a published route. Stops, and the first and last boats, from İBB's İstanbulkart data (the gates and hours of line HALIC, weekdays of April 2024); stop order along the Golden Horn; speed the ferry default, frequency and capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "uskudar-iskele", "name": "Üsküdar İskelesi", "lat": 41.02814, "lng": 29.01529, "transfers": ["M5", "MARMARAY"]},
+        {"id": "karakoy-iskele", "name": "Karaköy İskelesi", "lat": 41.0211, "lng": 28.97681, "transfers": ["T1", "F2"]},
+        {"id": "kasimpasa-iskele", "name": "Kasımpaşa", "lat": 41.03042, "lng": 28.96624, "transfers": ["M2", "F2"]},
+        {"id": "fener-iskele", "name": "Fener İskelesi", "lat": 41.03095, "lng": 28.95262, "transfers": ["T5"]},
+        {"id": "balat-iskele", "name": "Balat İskelesi", "lat": 41.03482, "lng": 28.94921, "transfers": ["T5"]},
+        {"id": "haskoy-iskele", "name": "Hasköy", "lat": 41.04055, "lng": 28.94906, "transfers": []},
+        {"id": "ayvansaray-iskele", "name": "Ayvansaray İskelesi", "lat": 41.04081, "lng": 28.94485, "transfers": ["T5", "METROBUS"]},
+        {"id": "sutluce-iskele", "name": "Sütlüce", "lat": 41.04667, "lng": 28.94069, "transfers": ["METROBUS"]},
+        {"id": "eyup-iskele", "name": "Eyüp İskelesi", "lat": 41.04725, "lng": 28.9378, "transfers": ["T5", "TF2"]}
+      ]
+    },
+    {
+      "code": "V12",
+      "name": "Bostancı – Adalar",
+      "type": "ferry",
+      "stepFree": false,
+      "stepFreeNote": "Motorboats, boarded over the side.",
+      "color": "#00897B",
+      "headway": 1800,
+      "dwellTime": 60,
+      "capacity": 700,
+      "demandWeight": 0.3,
+      "hours": ["06:30", "23:00"],
+      "note": "Motorboats from Bostancı to the Princes' Islands (Mavi Marmara and others; Mavi Marmara piers in OpenStreetMap). Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py), not taken from a published route. Stops, and the first and last boats, from İBB's İstanbulkart data (the gates and hours of lines MT-ADA, ADALAR-BST and BOSTANCI-ADA, weekdays of April 2024); speed the ferry default, frequency and capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "bostanci-iskele", "name": "Bostancı İskelesi", "lat": 40.95185, "lng": 29.09426, "transfers": ["M8", "MARMARAY"]},
+        {"id": "kinaliada-iskele", "name": "Kınalıada", "lat": 40.91022, "lng": 29.05584, "transfers": []},
+        {"id": "burgazada-iskele", "name": "Burgazada", "lat": 40.88108, "lng": 29.0708, "transfers": []},
+        {"id": "heybeliada-iskele", "name": "Heybeliada", "lat": 40.87801, "lng": 29.10141, "transfers": []},
+        {"id": "buyukada-iskele", "name": "Büyükada", "lat": 40.87473, "lng": 29.12556, "transfers": []}
+      ]
+    },
+    {
+      "code": "V13",
+      "name": "Kartal – Adalar",
+      "type": "ferry",
+      "stepFree": false,
+      "stepFreeNote": "Prenstur motorboats, boarded over the side.",
+      "color": "#006064",
+      "headway": 3600,
+      "dwellTime": 60,
+      "capacity": 500,
+      "demandWeight": 0.3,
+      "hours": ["06:30", "21:00"],
+      "note": "Motorboats from Kartal to Büyükada and Heybeliada (Prenstur pier in OpenStreetMap). Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py), not taken from a published route. Stops, and the first and last boats, from İBB's İstanbulkart data (the gates and hours of line PT-ADA, weekdays of April 2024); speed the ferry default, frequency and capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "kartal-iskele", "name": "Kartal İskelesi", "lat": 40.88667, "lng": 29.18693, "transfers": ["MARMARAY"]},
+        {"id": "buyukada-iskele", "name": "Büyükada", "lat": 40.87473, "lng": 29.12556, "transfers": []},
+        {"id": "heybeliada-iskele", "name": "Heybeliada", "lat": 40.87801, "lng": 29.10141, "transfers": []}
+      ]
+    },
+    {
+      "code": "V14",
+      "opened": 1851,
+      "name": "Çengelköy – İstinye (ring)",
+      "type": "ferry",
+      "color": "#1A237E",
+      "tripMinutes": 55,
+      "tripBetween": ["cengelkoy-iskele", "istinye-iskele"],
+      "headway": 7200,
+      "dwellTime": 60,
+      "capacity": 1000,
+      "timetable": {
+        "0": {
+          "at": "bebek-iskele",
+          "weekday": ["07:45", "09:45", "12:45", "15:40", "17:05", "19:10"],
+          "saturday": ["07:45", "09:45", "12:45", "15:40", "17:05", "19:10"],
+          "sunday": []
+        },
+        "1": {
+          "at": "kanlica-iskele",
+          "weekday": ["08:30", "10:30", "13:35", "16:20", "17:55", "19:50"],
+          "saturday": ["08:30", "10:30", "13:35", "16:20", "17:55"],
+          "sunday": []
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "Zigzagging up the Bosphorus: 6 boats a weekday each way, ~55 min; none on Sundays. Stops, first and last boats and number of trips from Şehir Hatları's 2026–27 winter weekday timetable (as published on e-yasamrehberi.com; not every boat calls at every pier, here all do); boardings at the piers from İBB's İstanbulkart data, April 2024. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py). Capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "cengelkoy-iskele", "name": "Çengelköy", "lat": 41.05102, "lng": 29.05148, "transfers": []},
+        {"id": "arnavutkoy-iskele", "name": "Arnavutköy", "lat": 41.06678, "lng": 29.04338, "transfers": []},
+        {"id": "bebek-iskele", "name": "Bebek", "lat": 41.07632, "lng": 29.04444, "transfers": []},
+        {"id": "kandilli-iskele", "name": "Kandilli", "lat": 41.07463, "lng": 29.05816, "transfers": []},
+        {"id": "anadolu-hisari-iskele", "name": "Anadolu Hisarı", "lat": 41.08324, "lng": 29.06665, "transfers": []},
+        {"id": "kanlica-iskele", "name": "Kanlıca", "lat": 41.10028, "lng": 29.06522, "transfers": []},
+        {"id": "emirgan-iskele", "name": "Emirgan", "lat": 41.10305, "lng": 29.05609, "transfers": []},
+        {"id": "istinye-iskele", "name": "İstinye", "lat": 41.11325, "lng": 29.06117, "transfers": []}
+      ]
+    },
+    {
+      "code": "V15",
+      "opened": 1851,
+      "name": "Üsküdar – Anadolu Kavağı",
+      "type": "ferry",
+      "color": "#01579B",
+      "tripMinutes": 90,
+      "tripBetween": ["uskudar-iskele", "anadolu-kavagi-iskele"],
+      "headway": 9000,
+      "dwellTime": 60,
+      "capacity": 1000,
+      "timetable": {
+        "0": {
+          "at": "uskudar-iskele",
+          "weekday": ["11:35", "13:45", "16:15", "17:50", "19:10"],
+          "saturday": ["11:35", "13:45", "16:15", "17:50", "19:10"],
+          "sunday": ["11:35", "13:45", "16:15", "17:50", "19:10"]
+        },
+        "1": {
+          "at": "beykoz-iskele",
+          "weekday": ["07:00", "07:50", "14:50", "16:20", "17:45"],
+          "saturday": ["07:00", "07:50", "14:50", "16:20", "17:45"],
+          "sunday": ["07:00", "07:50", "14:50", "16:20", "17:45"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "Along the Asian shore: 5 boats a day each way (some only to Beykoz, here all go on), ~1 h 20–1 h 40. Stops, first and last boats and number of trips from Şehir Hatları's 2026–27 winter weekday timetable (as published on e-yasamrehberi.com; not every boat calls at every pier, here all do); boardings at the piers from İBB's İstanbulkart data, April 2024. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py). Capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "uskudar-iskele", "name": "Üsküdar İskelesi", "lat": 41.02814, "lng": 29.01529, "transfers": ["M5", "MARMARAY"]},
+        {"id": "beylerbeyi-iskele", "name": "Beylerbeyi", "lat": 41.04497, "lng": 29.04462, "transfers": []},
+        {"id": "cengelkoy-iskele", "name": "Çengelköy", "lat": 41.05102, "lng": 29.05148, "transfers": []},
+        {"id": "anadolu-hisari-iskele", "name": "Anadolu Hisarı", "lat": 41.08324, "lng": 29.06665, "transfers": []},
+        {"id": "kanlica-iskele", "name": "Kanlıca", "lat": 41.10028, "lng": 29.06522, "transfers": []},
+        {"id": "cubuklu-iskele", "name": "Çubuklu", "lat": 41.10744, "lng": 29.08045, "transfers": []},
+        {"id": "pasabahce-iskele", "name": "Paşabahçe", "lat": 41.11668, "lng": 29.09325, "transfers": []},
+        {"id": "beykoz-iskele", "name": "Beykoz", "lat": 41.13434, "lng": 29.09024, "transfers": []},
+        {"id": "anadolu-kavagi-iskele", "name": "Anadolu Kavağı", "lat": 41.17343, "lng": 29.08787, "transfers": []}
+      ]
+    },
+    {
+      "code": "V16",
+      "name": "İstinye – Çubuklu",
+      "type": "ferry",
+      "color": "#37474F",
+      "tripMinutes": 10,
+      "tripBetween": ["istinye-iskele", "cubuklu-iskele"],
+      "headway": 1200,
+      "dwellTime": 60,
+      "capacity": 500,
+      "timetable": {
+        "0": {
+          "at": "istinye-iskele",
+          "weekday": ["07:20", "07:40", "08:00", "08:15", "08:30", "08:45", "09:00", "09:15", "09:30", "09:45", "10:00", "10:20", "10:40", "11:00", "11:15", "11:45", "12:15", "12:45", "13:15", "13:45", "14:15", "14:40", "15:00", "15:20", "15:40", "16:00", "16:15", "16:30", "16:45", "17:00", "17:15", "17:30", "17:45", "18:00", "18:15", "18:30", "18:45", "19:00", "19:15", "19:30", "19:45", "20:00", "20:15", "20:30", "20:45", "21:00"],
+          "saturday": ["07:15", "07:45", "08:15", "08:45", "09:15", "09:45", "10:15", "10:45", "11:15", "11:45", "12:15", "12:45", "13:15", "13:45", "14:15", "14:45", "15:15", "15:45", "16:15", "16:45", "17:15", "17:45", "18:15", "18:45", "19:15", "19:45", "20:15", "20:45"],
+          "sunday": ["09:15", "09:45", "10:15", "10:45", "11:15", "11:45", "12:15", "12:45", "13:15", "13:45", "14:15", "14:45", "15:15", "15:45", "16:15", "16:45", "17:15", "17:45", "18:15", "18:45", "19:15", "19:45", "20:15", "20:45"]
+        },
+        "1": {
+          "at": "cubuklu-iskele",
+          "weekday": ["07:00", "07:20", "07:40", "08:00", "08:15", "08:30", "08:45", "09:00", "09:15", "09:30", "09:45", "10:00", "10:20", "10:40", "11:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "14:20", "14:40", "15:00", "15:20", "15:40", "16:00", "16:15", "16:30", "16:45", "17:00", "17:15", "17:30", "17:45", "18:00", "18:15", "18:30", "18:45", "19:00", "19:15", "19:30", "19:45", "20:00", "20:15", "20:30", "20:45"],
+          "saturday": ["07:00", "07:30", "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00", "20:30"],
+          "sunday": ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00", "20:30"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "Car ferry across the upper Bosphorus. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py), not taken from a published route. Stops, and the first and last boats, from İBB's İstanbulkart data (the gates and hours of lines ISTINYE-CBK and CUBUKLU-IST, weekdays of April 2024); crossing time, frequency and capacity (people, not cars) estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "istinye-iskele", "name": "İstinye", "lat": 41.11325, "lng": 29.06117, "transfers": []},
+        {"id": "cubuklu-iskele", "name": "Çubuklu", "lat": 41.10744, "lng": 29.08045, "transfers": []}
+      ]
+    },
+    {
+      "code": "V17",
+      "name": "Yeniköy – Beykoz",
+      "type": "ferry",
+      "stepFree": false,
+      "stepFreeNote": "Motorboats, boarded over the side.",
+      "color": "#0D47A1",
+      "tripMinutes": 10,
+      "tripBetween": ["yenikoy-iskele", "beykoz-iskele"],
+      "headway": 1800,
+      "dwellTime": 60,
+      "capacity": 300,
+      "demandWeight": 0.3,
+      "hours": ["06:30", "23:00"],
+      "note": "Motorboats across the upper Bosphorus (DENKOP pier in OpenStreetMap). Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py), not taken from a published route. Stops, and the first and last boats, from İBB's İstanbulkart data (the gates and hours of lines YENIKOY-BKZ and BEYKOZ-YKY, weekdays of April 2024); crossing time, frequency and capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "yenikoy-iskele", "name": "Yeniköy", "lat": 41.12171, "lng": 29.07119, "transfers": []},
+        {"id": "beykoz-iskele", "name": "Beykoz", "lat": 41.13434, "lng": 29.09024, "transfers": []}
+      ]
+    },
+    {
+      "code": "V18",
+      "name": "Sirkeci – Harem",
+      "type": "ferry",
+      "color": "#455A64",
+      "tripMinutes": 20,
+      "tripBetween": ["sirkeci-iskele", "harem-iskele"],
+      "headway": 1800,
+      "dwellTime": 60,
+      "capacity": 600,
+      "demandWeight": 0.3,
+      "hours": ["06:00", "20:00"],
+      "note": "İDO car ferry. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py), not taken from a published route. Stops, and the first and last boats, from İBB's İstanbulkart data (the gates and hours of line İDO-İST2, weekdays of April 2024); crossing time, frequency and capacity (people, not cars) estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "sirkeci-iskele", "name": "Sirkeci Arabalı Vapur İskelesi", "lat": 41.01682, "lng": 28.97656, "transfers": ["T1", "T5", "T6", "MARMARAY"]},
+        {"id": "harem-iskele", "name": "Harem", "lat": 41.01083, "lng": 29.00992, "transfers": []}
+      ]
+    },
+    {
+      "code": "V19",
+      "name": "Bostancı – Moda – Kadıköy – Kabataş",
+      "type": "ferry",
+      "color": "#0097A7",
+      "headway": 3600,
+      "dwellTime": 60,
+      "capacity": 700,
+      "timetable": {
+        "0": {
+          "at": "bostanci-iskele",
+          "weekday": ["06:50", "07:55", "08:50", "09:45", "13:35", "16:05", "18:35", "19:30"],
+          "saturday": ["10:35", "13:35", "16:25", "19:10"],
+          "sunday": ["10:35", "13:35", "16:25", "19:10"]
+        },
+        "1": {
+          "at": "kabatas-iskele",
+          "weekday": ["12:00", "15:00", "17:30", "18:10", "19:20", "20:35"],
+          "saturday": ["12:00", "15:00", "17:50", "20:25"],
+          "sunday": ["12:00", "15:00", "17:50", "20:25"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "From Bostancı along the Asian shore by Moda to Kadıköy and across to Kabataş (Moda from Şehir Hatları's 2026–27 timetable). Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py), not taken from a published route. Stops, and the first and last boats, from İBB's İstanbulkart data (the gates and hours of line BST-KBT-BST, weekdays of April 2024); speed the ferry default, frequency and capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "bostanci-iskele", "name": "Bostancı İskelesi", "lat": 40.95185, "lng": 29.09426, "transfers": ["M8", "MARMARAY"]},
+        {"id": "moda-iskele", "name": "Moda İskelesi", "lat": 40.97893, "lng": 29.02519, "transfers": ["T3"]},
+        {"id": "kadikoy-iskele", "name": "Kadıköy İskelesi", "lat": 40.9925, "lng": 29.0223, "transfers": ["M4", "T3"]},
+        {"id": "kabatas-iskele", "name": "Kabataş İskelesi", "lat": 41.03303, "lng": 28.99415, "transfers": ["T1", "F1"]}
+      ]
+    },
+    {
+      "code": "V20",
+      "name": "Çengelköy – Kabataş",
+      "type": "ferry",
+      "color": "#3949AB",
+      "tripMinutes": 25,
+      "tripBetween": ["cengelkoy-iskele", "kabatas-iskele"],
+      "headway": 3600,
+      "dwellTime": 60,
+      "capacity": 1000,
+      "timetable": {
+        "0": {
+          "at": "cengelkoy-iskele",
+          "weekday": ["07:00", "07:50", "08:40", "10:00", "11:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"],
+          "saturday": ["07:00", "07:50", "08:40", "10:00", "11:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"],
+          "sunday": ["10:00", "11:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"]
+        },
+        "1": {
+          "at": "kabatas-iskele",
+          "weekday": ["07:25", "08:15", "09:30", "10:30", "13:30", "14:30", "15:30", "16:30", "17:30", "18:30", "19:30", "20:30"],
+          "saturday": ["07:25", "08:15", "09:30", "10:30", "13:30", "14:30", "15:30", "16:30", "17:30", "18:30", "19:30", "20:30"],
+          "sunday": ["10:30", "13:30", "14:30", "15:30", "16:30", "17:30", "18:30", "19:30", "20:30"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "12 boats a weekday each way, ~25 min (Kuzguncuk and Beşiktaş on some of them, here all); none on Sundays. Stops, first and last boats and number of trips from Şehir Hatları's 2026–27 winter weekday timetable (as published on e-yasamrehberi.com; not every boat calls at every pier, here all do); boardings at the piers from İBB's İstanbulkart data, April 2024. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py). Capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "cengelkoy-iskele", "name": "Çengelköy", "lat": 41.05102, "lng": 29.05148, "transfers": []},
+        {"id": "kuzguncuk-iskele", "name": "Kuzguncuk", "lat": 41.03687, "lng": 29.02977, "transfers": []},
+        {"id": "besiktas-iskele", "name": "Beşiktaş İskelesi", "lat": 41.04006, "lng": 29.0054, "transfers": []},
+        {"id": "kabatas-iskele", "name": "Kabataş İskelesi", "lat": 41.03303, "lng": 28.99415, "transfers": ["T1", "F1"]}
+      ]
+    },
+    {
+      "code": "V21",
+      "name": "Beykoz – Sarıyer",
+      "type": "ferry",
+      "color": "#00838F",
+      "tripMinutes": 10,
+      "tripBetween": ["beykoz-iskele", "sariyer-iskele"],
+      "headway": 2400,
+      "dwellTime": 60,
+      "capacity": 700,
+      "timetable": {
+        "0": {
+          "at": "beykoz-iskele",
+          "weekday": ["06:45", "07:10", "07:35", "08:10", "08:35", "09:10", "09:35", "10:10", "10:45", "11:50", "12:45", "15:00", "15:45", "16:10", "16:40", "17:25", "17:55", "18:25", "18:55", "19:25"],
+          "saturday": ["06:45", "07:10", "07:35", "08:10", "08:35", "09:10", "09:35", "10:10", "10:45", "11:50", "12:45", "15:00", "15:45", "16:10", "16:40", "17:25", "17:55", "18:25", "18:55", "19:25"],
+          "sunday": ["07:35", "08:10", "08:35", "09:10", "09:35", "10:10", "10:45", "11:50", "12:45", "15:00", "15:45", "16:10", "16:40", "17:25", "17:55", "18:25", "18:55", "19:25", "20:00", "20:30"]
+        },
+        "1": {
+          "at": "sariyer-iskele",
+          "weekday": ["06:45", "07:10", "07:35", "08:10", "08:35", "09:10", "09:35", "10:10", "10:45", "11:50", "12:45", "15:00", "15:45", "16:10", "16:40", "17:20", "17:55", "18:25", "18:55", "19:25"],
+          "saturday": ["06:45", "07:10", "07:35", "08:10", "08:35", "09:10", "09:35", "10:10", "10:45", "11:50", "12:45", "15:00", "15:45", "16:10", "16:40", "17:20", "17:55", "18:25", "18:55", "19:25"],
+          "sunday": ["07:35", "08:10", "08:35", "09:10", "09:35", "10:10", "10:45", "11:50", "12:45", "15:00", "15:45", "16:10", "16:40", "17:20", "17:55", "18:25", "18:55", "19:25", "20:00", "20:30"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "A shuttle across the upper Bosphorus: ~20 boats a day each way, ~10 min; on Sundays later, 07:35–20:30. Stops, first and last boats and number of trips from Şehir Hatları's 2026–27 winter weekday timetable (as published on e-yasamrehberi.com; not every boat calls at every pier, here all do); boardings at the piers from İBB's İstanbulkart data, April 2024. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py). Capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "beykoz-iskele", "name": "Beykoz", "lat": 41.13434, "lng": 29.09024, "transfers": []},
+        {"id": "sariyer-iskele", "name": "Sarıyer", "lat": 41.16628, "lng": 29.05759, "transfers": []}
+      ]
+    },
+    {
+      "code": "V22",
+      "opened": 1851,
+      "name": "Eminönü – Rumeli Kavağı",
+      "type": "ferry",
+      "color": "#1A237E",
+      "tripMinutes": 105,
+      "tripBetween": ["eminonu-iskele", "rumeli-kavagi-iskele"],
+      "headway": 3600,
+      "dwellTime": 60,
+      "capacity": 1000,
+      "timetable": {
+        "0": {
+          "at": "eminonu-iskele",
+          "weekday": ["09:35", "10:15", "11:10", "12:15", "13:35", "14:10", "15:10", "16:10", "17:25", "18:05", "18:55", "20:20"],
+          "saturday": ["09:35", "10:15", "11:10", "12:15", "13:35", "14:10", "15:10", "16:10", "17:25", "18:05", "18:55", "20:20"],
+          "sunday": ["09:35", "10:15", "11:10", "12:15", "13:35", "14:10", "15:10", "16:10", "17:25", "18:05", "18:55", "20:20"]
+        },
+        "1": {
+          "at": "sariyer-iskele",
+          "weekday": ["07:30", "08:30", "09:30", "10:30", "11:45", "12:25", "13:25", "14:25", "15:45", "16:20", "17:20", "18:40"],
+          "saturday": ["07:30", "08:30", "09:30", "10:30", "11:45", "12:25", "13:25", "14:25", "15:45", "16:20", "17:20", "18:40"],
+          "sunday": ["07:30", "08:30", "09:30", "10:30", "11:45", "12:25", "13:25", "14:25", "15:45", "16:20", "17:20", "18:40"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "Along the European shore: 12 boats a weekday each way, ~1 h 40–1 h 50 (some start or end at Sarıyer; the page gives both \"every day\" and \"five weekdays\": weekdays here). Stops, first and last boats and number of boats from Şehir Hatları's 2026–27 winter timetable (as published on e-yasamrehberi.com); not every boat calls at every pier, here all do. Piers from OpenStreetMap (Büyükdere: the shore by its beacon, no pier mapped); the route is computed over the sea (tools/build_tracks.py). Capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "eminonu-iskele", "name": "Eminönü İskelesi", "lat": 41.01835, "lng": 28.97316, "transfers": ["T1", "T5", "MARMARAY"]},
+        {"id": "besiktas-iskele", "name": "Beşiktaş İskelesi", "lat": 41.04006, "lng": 29.0054, "transfers": []},
+        {"id": "ortakoy-iskele", "name": "Ortaköy", "lat": 41.04721, "lng": 29.02566, "transfers": []},
+        {"id": "arnavutkoy-iskele", "name": "Arnavutköy", "lat": 41.06678, "lng": 29.04338, "transfers": []},
+        {"id": "bebek-iskele", "name": "Bebek", "lat": 41.07632, "lng": 29.04444, "transfers": []},
+        {"id": "emirgan-iskele", "name": "Emirgan", "lat": 41.10305, "lng": 29.05609, "transfers": []},
+        {"id": "istinye-iskele", "name": "İstinye", "lat": 41.11325, "lng": 29.06117, "transfers": []},
+        {"id": "buyukdere-iskele", "name": "Büyükdere", "lat": 41.16251, "lng": 29.04803, "transfers": []},
+        {"id": "sariyer-iskele", "name": "Sarıyer", "lat": 41.16628, "lng": 29.05759, "transfers": []},
+        {"id": "rumeli-kavagi-iskele", "name": "Rumeli Kavağı", "lat": 41.18164, "lng": 29.0752, "transfers": []}
+      ]
+    },
+    {
+      "code": "V23",
+      "opened": 1851,
+      "name": "Aşiyan – Anadolu Hisarı – Küçüksu",
+      "type": "ferry",
+      "color": "#283593",
+      "tripMinutes": 15,
+      "tripBetween": ["asiyan-iskele", "kucuksu-iskele"],
+      "headway": 1800,
+      "dwellTime": 60,
+      "capacity": 300,
+      "demandWeight": 0.3,
+      "hours": ["06:55", "23:00"],
+      "note": "A ring across the Bosphorus, Aşiyan – Anadolu Hisarı – Küçüksu – Aşiyan, ~25 min, 37 a day; here a line back and forth every 30 min. Stops, first and last boats and number of boats from Şehir Hatları's 2026–27 winter timetable (as published on e-yasamrehberi.com); not every boat calls at every pier, here all do. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py). Capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "asiyan-iskele", "name": "Aşiyan İskelesi", "lat": 41.08114, "lng": 29.05486, "transfers": ["F4"]},
+        {"id": "anadolu-hisari-iskele", "name": "Anadolu Hisarı", "lat": 41.08324, "lng": 29.06665, "transfers": []},
+        {"id": "kucuksu-iskele", "name": "Küçüksu", "lat": 41.07962, "lng": 29.06539, "transfers": []}
+      ]
+    },
+    {
+      "code": "V24",
+      "opened": 1851,
+      "name": "Sarıyer – Anadolu Kavağı – Poyraz",
+      "type": "ferry",
+      "color": "#1565C0",
+      "headway": 3600,
+      "dwellTime": 60,
+      "capacity": 500,
+      "timetable": {
+        "0": {
+          "at": "sariyer-iskele",
+          "weekday": ["07:15", "08:00", "09:00", "10:35", "13:30", "14:00", "15:20", "15:40", "17:00", "17:45", "18:45", "19:45", "20:35", "21:55", "23:00"],
+          "saturday": ["07:15", "08:00", "09:00", "10:35", "13:30", "14:00", "15:20", "15:40", "17:00", "17:45", "18:45", "19:45", "20:35", "21:55", "23:00"],
+          "sunday": ["07:15", "08:00", "09:00", "10:35", "13:30", "14:00", "15:20", "15:40", "17:00", "17:45", "18:45", "19:45", "20:35", "21:55", "23:00"]
+        },
+        "1": {
+          "at": "anadolu-kavagi-iskele",
+          "weekday": ["06:40", "07:30", "08:30", "10:05", "12:00", "14:00", "14:15", "15:35", "16:00", "17:15", "18:10", "19:10", "20:10", "21:15", "22:45"],
+          "saturday": ["06:40", "07:30", "08:30", "10:05", "12:00", "14:00", "14:15", "15:35", "16:00", "17:15", "18:10", "19:10", "20:10", "21:15", "22:45"],
+          "sunday": ["06:55", "07:30", "08:30", "10:05", "12:00", "14:00", "14:15", "15:35", "16:00", "17:15", "18:10", "19:10", "20:10", "21:15", "22:45"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "Across the mouth of the Bosphorus: 16–17 boats a day each way (some skip Poyraz or Rumeli Kavağı). Stops, first and last boats and number of boats from Şehir Hatları's 2026–27 winter timetable (as published on e-yasamrehberi.com); not every boat calls at every pier, here all do. Piers from OpenStreetMap (Poyraz: the shore by Poyrazköy harbour, no pier mapped); the route is computed over the sea (tools/build_tracks.py). Capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "sariyer-iskele", "name": "Sarıyer", "lat": 41.16628, "lng": 29.05759, "transfers": []},
+        {"id": "rumeli-kavagi-iskele", "name": "Rumeli Kavağı", "lat": 41.18164, "lng": 29.0752, "transfers": []},
+        {"id": "anadolu-kavagi-iskele", "name": "Anadolu Kavağı", "lat": 41.17343, "lng": 29.08787, "transfers": []},
+        {"id": "poyraz-iskele", "name": "Poyraz", "lat": 41.2065, "lng": 29.12839, "transfers": []}
+      ]
+    },
+    {
+      "code": "V25",
+      "opened": 1851,
+      "name": "Bebek – Emirgan (pazar)",
+      "type": "ferry",
+      "color": "#3F51B5",
+      "tripMinutes": 25,
+      "tripBetween": ["bebek-iskele", "emirgan-iskele"],
+      "headway": 3600,
+      "dwellTime": 60,
+      "capacity": 500,
+      "timetable": {
+        "0": {
+          "at": "bebek-iskele",
+          "weekday": [],
+          "saturday": [],
+          "sunday": ["10:30", "12:00", "13:30", "14:55", "16:25", "18:05", "19:30"]
+        },
+        "1": {
+          "at": "emirgan-iskele",
+          "weekday": [],
+          "saturday": [],
+          "sunday": ["10:00", "11:00", "12:25", "14:00", "15:30", "17:10", "18:30", "20:00"]
+        }
+      },
+      "demandWeight": 0.3,
+      "note": "Sundays and holidays only: 7–8 boats each way, ~25 min. Stops, first and last boats and number of boats from Şehir Hatları's 2026–27 winter timetable (as published on e-yasamrehberi.com); not every boat calls at every pier, here all do. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py). Capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "bebek-iskele", "name": "Bebek", "lat": 41.07632, "lng": 29.04444, "transfers": []},
+        {"id": "anadolu-hisari-iskele", "name": "Anadolu Hisarı", "lat": 41.08324, "lng": 29.06665, "transfers": []},
+        {"id": "kanlica-iskele", "name": "Kanlıca", "lat": 41.10028, "lng": 29.06522, "transfers": []},
+        {"id": "emirgan-iskele", "name": "Emirgan", "lat": 41.10305, "lng": 29.05609, "transfers": []}
+      ]
+    },
+    {
+      "code": "V26",
+      "opened": 1851,
+      "name": "Maltepe – Kınalıada",
+      "type": "ferry",
+      "color": "#00695C",
+      "tripMinutes": 35,
+      "tripBetween": ["maltepe-iskele", "kinaliada-iskele"],
+      "headway": 3600,
+      "dwellTime": 60,
+      "capacity": 500,
+      "demandWeight": 0.3,
+      "hours": ["07:05", "17:10"],
+      "note": "10 boats a day, ~35 min (whether each way or in all is not given; hourly here). The İBB line validated on board (Maltepe – Adalar). Stops, first and last boats and number of boats from Şehir Hatları's 2026–27 winter timetable (as published on e-yasamrehberi.com and feribotseferleri.com.tr); not every boat calls at every pier, here all do. Piers from OpenStreetMap; the route is computed over the sea (tools/build_tracks.py). Capacity estimated. The code is this app's own label, not an official route number.",
+      "stations": [
+        {"id": "maltepe-iskele", "name": "Maltepe İskelesi", "lat": 40.9182, "lng": 29.12844, "transfers": ["MARMARAY"]},
+        {"id": "kinaliada-iskele", "name": "Kınalıada", "lat": 40.91022, "lng": 29.05584, "transfers": []}
+      ]
+    }
+  ],
+  "changeTimes": [
+    {"station": "gayrettepe", "between": [["M2"], ["M11"]], "seconds": 480, "note": "M11's station is a separate deep station ~350 m from M2's, reached partly at street level; estimated"},
+    {"station": "kagithane", "between": [["M7"], ["M11"]], "seconds": 300, "note": "two deep stations joined by a passage; estimated"},
+    {"station": "yenikapi", "between": [["M1A", "M1B", "M2"], ["MARMARAY"]], "seconds": 300, "note": "Marmaray's platforms lie deep under the transfer hall; estimated"},
+    {"station": "uskudar", "between": [["M5"], ["MARMARAY"]], "seconds": 300, "note": "Marmaray's Üsküdar platforms are ~60 m below ground; estimated"},
+    {"station": "ayrilikcesmesi", "between": [["M4"], ["MARMARAY"]], "seconds": 240, "note": "estimated"},
+    {"station": "halkali", "between": [["M11"], ["MARMARAY"]], "seconds": 240, "note": "estimated"},
+    {"station": "yenisahra", "between": [["M4"], ["M12"]], "seconds": 240, "note": "M12's platforms are ~150 m from M4's; estimated"},
+    {"station": "carsi", "between": [["M5"], ["M12"]], "seconds": 180, "note": "M12's platforms are ~120 m from M5's; estimated"}
+  ],
+  "walkingTransfers": [
+    {
+      "between": ["goztepe", "tutuncu-mehmet-efendi"],
+      "seconds": 330,
+      "note": "official transfer: MARMARAY Göztepe ↔ M12 Tütüncü Mehmet Efendi; ~320 m apart, time estimated"
+    },
+    {
+      "between": ["iskele-camii", "kadikoy"],
+      "seconds": 120,
+      "note": "T3 İskele Camii ↔ M4 Kadıköy (official integration point); walking time estimated"
+    },
+    {
+      "between": ["ozgurluk-meydani", "bakirkoy"],
+      "seconds": 220,
+      "note": "official transfer; 196 m apart, time estimated"
+    },
+    {
+      "between": ["mecidiyekoy", "sisli-mecidiyekoy"],
+      "seconds": 260,
+      "note": "official transfer; 242 m apart, time estimated"
+    },
+    {
+      "between": ["olimpiyat", "olimpiyatkoy"],
+      "seconds": 290,
+      "note": "official transfer; 272 m apart, time estimated"
+    },
+    {
+      "between": ["kayasehir", "kayasehir-merkez"],
+      "seconds": 230,
+      "note": "official transfer; 202 m apart, time estimated"
+    },
+    {
+      "between": ["yenikapi", "yenikapi-t6"],
+      "seconds": 160,
+      "note": "official transfer; 125 m apart, time estimated"
+    },
+    {
+      "between": ["zeytinburnu-m1", "zeytinburnu-t1"],
+      "seconds": 90,
+      "note": "official transfer; 39 m apart, time estimated"
+    },
+    {
+      "between": ["bagcilar-meydan", "bagcilar"],
+      "seconds": 380,
+      "note": "official transfer; 385 m apart, time estimated"
+    },
+    {
+      "between": ["vezneciler", "laleli-istanbul-u"],
+      "seconds": 310,
+      "note": "official transfer; 295 m apart, time estimated"
+    },
+    {
+      "between": ["halic", "kucukpazar"],
+      "seconds": 350,
+      "note": "official transfer; 344 m apart, time estimated"
+    },
+    {
+      "between": ["sishane", "tunel"],
+      "seconds": 210,
+      "note": "official transfer; 183 m apart, time estimated"
+    },
+    {
+      "between": ["taksim", "taksim-t2"],
+      "seconds": 220,
+      "note": "official transfer; 186 m apart, time estimated"
+    },
+    {
+      "between": ["alibeykoy", "alibeykoy-metro"],
+      "seconds": 130,
+      "note": "official transfer; 80 m apart, time estimated"
+    },
+    {
+      "between": ["karadeniz-mahallesi", "kiptas-venezia"],
+      "seconds": 90,
+      "note": "official transfer; 36 m apart, time estimated"
+    },
+    {
+      "between": ["eminonu", "eminonu-t5"],
+      "seconds": 290,
+      "note": "official transfer; 282 m apart, time estimated"
+    },
+    {
+      "between": ["sirkeci-t1", "sirkeci-t6"],
+      "seconds": 60,
+      "note": "official transfer; 4 m apart, time estimated"
+    },
+    {
+      "between": ["sirkeci-t1", "sirkeci"],
+      "seconds": 210,
+      "note": "official transfer; 177 m apart, time estimated"
+    },
+    {
+      "between": ["aksaray-t1", "yenikapi"],
+      "seconds": 460,
+      "note": "official transfer; 483 m apart, time estimated"
+    },
+    {
+      "between": ["yusufpasa", "aksaray"],
+      "seconds": 270,
+      "note": "official transfer; 247 m apart, time estimated"
+    },
+    {
+      "between": ["topkapi", "topkapi-t4"],
+      "seconds": 150,
+      "note": "official transfer; 107 m apart, time estimated"
+    },
+    {
+      "between": ["vatan", "topkapi-ulubatli"],
+      "seconds": 240,
+      "note": "official transfer; 213 m apart, time estimated"
+    },
+    {
+      "between": ["sirkeci-t6", "sirkeci"],
+      "seconds": 200,
+      "note": "official transfer; 173 m apart, time estimated"
+    },
+    {
+      "between": ["kazlicesme-t6", "kazlicesme"],
+      "seconds": 60,
+      "note": "official transfer; 0 m apart, time estimated"
+    },
+    {
+      "between": ["merter", "mb-merter"],
+      "seconds": 150,
+      "note": "official transfer; 114 m apart, time estimated"
+    },
+    {
+      "between": ["zeytinburnu-m1", "mb-zeytinburnu"],
+      "seconds": 230,
+      "note": "official transfer; 209 m apart, time estimated"
+    },
+    {
+      "between": ["bakirkoy-incirli", "mb-incirli"],
+      "seconds": 240,
+      "note": "official transfer; 216 m apart, time estimated"
+    },
+    {
+      "between": ["bahcelievler", "mb-bahcelievler"],
+      "seconds": 100,
+      "note": "official transfer; 50 m apart, time estimated"
+    },
+    {
+      "between": ["atakoy-sirinevler", "mb-sirinevler"],
+      "seconds": 110,
+      "note": "official transfer; 61 m apart, time estimated"
+    },
+    {
+      "between": ["yenibosna", "mb-yenibosna"],
+      "seconds": 460,
+      "note": "official transfer; 484 m apart, time estimated"
+    },
+    {
+      "between": ["sishane", "beyoglu-f2"],
+      "seconds": 150,
+      "note": "official transfer; 107 m apart, time estimated"
+    },
+    {
+      "between": ["sisli-mecidiyekoy", "mb-mecidiyekoy"],
+      "seconds": 300,
+      "note": "official transfer; 288 m apart, time estimated"
+    },
+    {
+      "between": ["gayrettepe", "mb-zincirlikuyu"],
+      "seconds": 360,
+      "note": "official transfer; 355 m apart, time estimated"
+    },
+    {
+      "between": ["seyrantepe", "seyrantepe-f3"],
+      "seconds": 260,
+      "note": "official transfer; 243 m apart, time estimated"
+    },
+    {
+      "between": ["unalan", "mb-uzuncayir"],
+      "seconds": 320,
+      "note": "official transfer; 306 m apart, time estimated"
+    },
+    {
+      "between": ["altunizade", "mb-altunizade"],
+      "seconds": 60,
+      "note": "official transfer; 6 m apart, time estimated"
+    },
+    {
+      "between": ["mecidiyekoy", "mb-mecidiyekoy"],
+      "seconds": 390,
+      "note": "official transfer; 390 m apart, time estimated"
+    },
+    {
+      "between": ["kabatas", "kabatas-f1"],
+      "seconds": 120,
+      "note": "official transfer; 69 m apart, time estimated"
+    },
+    {
+      "between": ["karakoy", "karakoy-f2"],
+      "seconds": 140,
+      "note": "official transfer; 100 m apart, time estimated"
+    },
+    {
+      "between": ["topkapi", "mb-topkapi-sehit-mustafa-cambaz"],
+      "seconds": 240,
+      "note": "official transfer; 222 m apart, time estimated"
+    },
+    {
+      "between": ["cevizlibag-aoy", "mb-cevizlibag"],
+      "seconds": 130,
+      "note": "official transfer; 79 m apart, time estimated"
+    },
+    {
+      "between": ["zeytinburnu-t1", "mb-zeytinburnu"],
+      "seconds": 250,
+      "note": "official transfer; 225 m apart, time estimated"
+    },
+    {
+      "between": ["tunel", "beyoglu-f2"],
+      "seconds": 130,
+      "note": "official transfer; 86 m apart, time estimated"
+    },
+    {
+      "between": ["topkapi-t4", "mb-topkapi-sehit-mustafa-cambaz"],
+      "seconds": 300,
+      "note": "official transfer; 293 m apart, time estimated"
+    },
+    {
+      "between": ["sehitlik", "mb-edirnekapi"],
+      "seconds": 170,
+      "note": "official transfer; 130 m apart, time estimated"
+    },
+    {
+      "between": ["mb-kucukcekmece", "kucukcekmece"],
+      "seconds": 350,
+      "note": "official transfer; 350 m apart, time estimated"
+    },
+    {
+      "between": ["mb-ayvansaray-eyupsultan", "ayvansaray"],
+      "seconds": 470,
+      "note": "official transfer; 495 m apart, time estimated"
+    },
+    {
+      "between": ["mb-caglayan", "caglayan"],
+      "seconds": 370,
+      "note": "official transfer; 376 m apart, time estimated"
+    },
+    {
+      "between": ["mb-sogutlucesme", "sogutlucesme"],
+      "seconds": 170,
+      "note": "official transfer; 129 m apart, time estimated"
+    },
+    {
+      "between": ["kadikoy-iskele", "kadikoy"],
+      "seconds": 240,
+      "note": "ferry pier ↔ M4 Kadıköy; 214 m apart, time estimated"
+    },
+    {
+      "between": ["kadikoy-iskele", "iskele-camii"],
+      "seconds": 240,
+      "note": "ferry pier ↔ T3 İskele Camii; 219 m apart, time estimated"
+    },
+    {
+      "between": ["eminonu-iskele", "eminonu"],
+      "seconds": 120,
+      "note": "ferry pier ↔ T1 Eminönü; 96 m apart, time estimated"
+    },
+    {
+      "between": ["eminonu-iskele", "eminonu-t5"],
+      "seconds": 290,
+      "note": "ferry pier ↔ T5 Eminönü; 266 m apart, time estimated"
+    },
+    {
+      "between": ["eminonu-iskele", "sirkeci"],
+      "seconds": 560,
+      "note": "ferry pier ↔ Marmaray Sirkeci; 547 m apart, time estimated"
+    },
+    {
+      "between": ["kabatas-iskele", "kabatas"],
+      "seconds": 220,
+      "note": "ferry pier ↔ T1 Kabataş; 200 m apart, time estimated"
+    },
+    {
+      "between": ["kabatas-iskele", "kabatas-f1"],
+      "seconds": 210,
+      "note": "ferry pier ↔ F1 Kabataş; 188 m apart, time estimated"
+    },
+    {
+      "between": ["uskudar-iskele", "uskudar"],
+      "seconds": 380,
+      "note": "ferry pier ↔ Marmaray / M5 Üsküdar; 359 m apart, time estimated"
+    },
+    {
+      "between": ["taskisla", "taksim"],
+      "seconds": 600,
+      "note": "TF1 Taşkışla ↔ M2 / F1 Taksim; 727 m apart through Gezi Park, time estimated"
+    },
+    {
+      "between": ["eyup-teleferik", "eyupsultan-teleferik"],
+      "seconds": 120,
+      "note": "TF2 Eyüp ↔ T5 Eyüpsultan Teleferik; 108 m apart, time estimated"
+    },
+    {
+      "between": ["karakoy-iskele", "karakoy"],
+      "seconds": 240,
+      "note": "ferry pier ↔ T1 Karaköy; 210 m apart, time estimated"
+    },
+    {
+      "between": ["karakoy-iskele", "karakoy-f2"],
+      "seconds": 330,
+      "note": "ferry pier ↔ F2 Karaköy (Tünel); 304 m apart, time estimated"
+    },
+    {
+      "between": ["bostanci-iskele", "bostanci"],
+      "seconds": 230,
+      "note": "ferry pier ↔ M8/MARMARAY Bostancı; 207 m apart, time estimated"
+    },
+    {
+      "between": ["kartal-iskele", "kartal"],
+      "seconds": 440,
+      "note": "ferry pier ↔ MARMARAY Kartal; 415 m apart, time estimated"
+    },
+    {
+      "between": ["kasimpasa-iskele", "sishane"],
+      "seconds": 620,
+      "note": "ferry pier ↔ M2 Şişhane; 594 m apart, time estimated"
+    },
+    {
+      "between": ["kasimpasa-iskele", "beyoglu-f2"],
+      "seconds": 720,
+      "note": "ferry pier ↔ F2 Beyoğlu; 690 m apart, time estimated"
+    },
+    {
+      "between": ["fener-iskele", "fener"],
+      "seconds": 370,
+      "note": "ferry pier ↔ T5 Fener; 350 m apart, time estimated"
+    },
+    {
+      "between": ["fener-iskele", "balat"],
+      "seconds": 680,
+      "note": "ferry pier ↔ T5 Balat; 657 m apart, time estimated"
+    },
+    {
+      "between": ["balat-iskele", "balat"],
+      "seconds": 160,
+      "note": "ferry pier ↔ T5 Balat; 131 m apart, time estimated"
+    },
+    {
+      "between": ["balat-iskele", "ayvansaray"],
+      "seconds": 720,
+      "note": "ferry pier ↔ T5 Ayvansaray; 699 m apart, time estimated"
+    },
+    {
+      "between": ["ayvansaray-iskele", "ayvansaray"],
+      "seconds": 180,
+      "note": "ferry pier ↔ T5 Ayvansaray; 158 m apart, time estimated"
+    },
+    {
+      "between": ["ayvansaray-iskele", "mb-ayvansaray-eyupsultan"],
+      "seconds": 620,
+      "note": "ferry pier ↔ Metrobüs Ayvansaray-Eyüpsultan; 598 m apart, time estimated"
+    },
+    {
+      "between": ["sutluce-iskele", "mb-halicioglu"],
+      "seconds": 550,
+      "note": "ferry pier ↔ Metrobüs Halıcıoğlu; 528 m apart, time estimated"
+    },
+    {
+      "between": ["eyup-iskele", "feshane"],
+      "seconds": 210,
+      "note": "ferry pier ↔ T5 Feshane; 190 m apart, time estimated"
+    },
+    {
+      "between": ["eyup-iskele", "eyup-teleferik"],
+      "seconds": 430,
+      "note": "ferry pier ↔ TF2 Eyüp; 410 m apart, time estimated"
+    },
+    {
+      "between": ["sirkeci-iskele", "sirkeci-t6"],
+      "seconds": 220,
+      "note": "ferry pier ↔ T6 Sirkeci; 194 m apart, time estimated"
+    },
+    {
+      "between": ["sirkeci-iskele", "sirkeci-t1"],
+      "seconds": 220,
+      "note": "ferry pier ↔ T1 Sirkeci; 195 m apart, time estimated"
+    },
+    {
+      "between": ["sirkeci-iskele", "sirkeci"],
+      "seconds": 260,
+      "note": "ferry pier ↔ MARMARAY Sirkeci; 231 m apart, time estimated"
+    },
+    {
+      "between": ["sirkeci-iskele", "eminonu"],
+      "seconds": 320,
+      "note": "ferry pier ↔ T1 Eminönü; 291 m apart, time estimated"
+    },
+    {
+      "between": ["sirkeci-iskele", "eminonu-iskele"],
+      "seconds": 360,
+      "note": "ferry pier ↔ ferry pier; 338 m apart, time estimated"
+    },
+    {
+      "between": ["sirkeci-iskele", "gulhane"],
+      "seconds": 590,
+      "note": "ferry pier ↔ T1 Gülhane; 562 m apart, time estimated"
+    },
+    {
+      "between": ["sirkeci-iskele", "eminonu-t5"],
+      "seconds": 600,
+      "note": "ferry pier ↔ T5 Eminönü; 573 m apart, time estimated"
+    },
+    {
+      "between": ["moda-iskele", "moda"],
+      "seconds": 600,
+      "note": "ferry pier ↔ T3 Moda; 571 m apart, time estimated"
+    },
+    {
+      "between": ["asiyan-iskele", "asiyan"],
+      "seconds": 50,
+      "note": "ferry pier ↔ F4 Aşiyan; 29 m apart, time estimated"
+    },
+    {
+      "between": ["maltepe-iskele", "maltepe"],
+      "seconds": 520,
+      "note": "ferry pier ↔ MARMARAY Maltepe; 500 m apart, time estimated"
+    }
+  ],
+  "serviceChanges": [
+    {"line": "T3", "passed": ["kilise", "moda-ilkokulu", "moda"], "replaced": true, "vehicle": "vehicle", "since": "2026-10-19", "why": "its track is being renewed", "note": "Metro İstanbul, 13 October 2026: no trams from 19 October while the track is renewed, back with the new line in the new year; İETT's electric vehicles run between the line's two ends, from Bahariye to Rızapaşa by Sakızgülü Sokak and Moda Caddesi (drawn here on the tram's track), without serving Kilise, Moda İlkokulu and Moda. How often they run isn't given: the tram's timetable is used. Take this out once the trams are back."},
+    {"line": "M12", "passed": ["atakent", "sbu-hastanesi"], "why": "they open in the first half of 2027", "note": "İBB, Anka Haber 11.12.2026; Milli Gazete 12.12.2026: the line opens on 19 December 2026 without these two stations. Take this out once they open."},
+    {"line": "M7", "closed": ["mecidiyekoy", "caglayan"], "since": "2026-04-27", "why": "groundwater damaged the track by the points, which is being repaired", "shuttle": {"from": "caglayan", "to": "nurtepe", "headway": 720}, "bus": {"code": "Ring", "stops": ["mecidiyekoy", "nurtepe"], "minutes": 15, "headway": 600}, "note": "Metro İstanbul, 26 April 2026; Milli Gazete 23.11.2026: Yıldız – Mecidiyeköy and Nurtepe – Mahmutbey run as usual, Çağlayan – Kağıthane – Nurtepe as a shuttle every 12 min (change at Nurtepe), free İETT ring buses Mecidiyeköy – Nurtepe (how often not given: 10 min and a 15 min ride are estimates). Reopening was aimed at the second week of December 2026 but no day had been announced; take this out once it reopens."}
+  ]
+}

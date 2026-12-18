@@ -1,0 +1,236 @@
+{
+ "attribution": "District centres © OpenStreetMap contributors, ODbL (admin_level 6 boundaries). Water label positions placed by hand.",
+ "districts": [
+  {
+   "name": "Adalar",
+   "lat": 40.8663,
+   "lng": 29.0587
+  },
+  {
+   "name": "Arnavutköy",
+   "lat": 41.2484,
+   "lng": 28.6554
+  },
+  {
+   "name": "Ataşehir",
+   "lat": 40.9843,
+   "lng": 29.1379
+  },
+  {
+   "name": "Avcılar",
+   "lat": 41.0375,
+   "lng": 28.7195
+  },
+  {
+   "name": "Bahçelievler",
+   "lat": 41.0098,
+   "lng": 28.8459
+  },
+  {
+   "name": "Bakırköy",
+   "lat": 40.9806,
+   "lng": 28.8347
+  },
+  {
+   "name": "Bayrampaşa",
+   "lat": 41.0508,
+   "lng": 28.9012
+  },
+  {
+   "name": "Bağcılar",
+   "lat": 41.045,
+   "lng": 28.8403
+  },
+  {
+   "name": "Başakşehir",
+   "lat": 41.1036,
+   "lng": 28.7451
+  },
+  {
+   "name": "Beykoz",
+   "lat": 41.1388,
+   "lng": 29.2148
+  },
+  {
+   "name": "Beylikdüzü",
+   "lat": 40.9879,
+   "lng": 28.6475
+  },
+  {
+   "name": "Beyoğlu",
+   "lat": 41.0428,
+   "lng": 28.9674
+  },
+  {
+   "name": "Beşiktaş",
+   "lat": 41.0717,
+   "lng": 29.0235
+  },
+  {
+   "name": "Büyükçekmece",
+   "lat": 41.0571,
+   "lng": 28.5125
+  },
+  {
+   "name": "Darıca",
+   "lat": 40.7793,
+   "lng": 29.3775
+  },
+  {
+   "name": "Esenler",
+   "lat": 41.0624,
+   "lng": 28.8672
+  },
+  {
+   "name": "Esenyurt",
+   "lat": 41.0489,
+   "lng": 28.6612
+  },
+  {
+   "name": "Eyüpsultan",
+   "lat": 41.1652,
+   "lng": 28.8732
+  },
+  {
+   "name": "Fatih",
+   "lat": 41.0142,
+   "lng": 28.954
+  },
+  {
+   "name": "Gaziosmanpaşa",
+   "lat": 41.0729,
+   "lng": 28.9068
+  },
+  {
+   "name": "Gebze",
+   "lat": 40.9045,
+   "lng": 29.5461
+  },
+  {
+   "name": "Güngören",
+   "lat": 41.0201,
+   "lng": 28.8808
+  },
+  {
+   "name": "Kadıköy",
+   "lat": 40.9811,
+   "lng": 29.063
+  },
+  {
+   "name": "Kartal",
+   "lat": 40.9156,
+   "lng": 29.1967
+  },
+  {
+   "name": "Kâğıthane",
+   "lat": 41.0798,
+   "lng": 28.9779
+  },
+  {
+   "name": "Küçükçekmece",
+   "lat": 41.0206,
+   "lng": 28.7796
+  },
+  {
+   "name": "Maltepe",
+   "lat": 40.944,
+   "lng": 29.1556
+  },
+  {
+   "name": "Pendik",
+   "lat": 40.9572,
+   "lng": 29.3611
+  },
+  {
+   "name": "Sancaktepe",
+   "lat": 40.9994,
+   "lng": 29.275
+  },
+  {
+   "name": "Sarıyer",
+   "lat": 41.1716,
+   "lng": 29.0244
+  },
+  {
+   "name": "Sultanbeyli",
+   "lat": 40.9683,
+   "lng": 29.2783
+  },
+  {
+   "name": "Sultangazi",
+   "lat": 41.1207,
+   "lng": 28.8728
+  },
+  {
+   "name": "Tuzla",
+   "lat": 40.8917,
+   "lng": 29.3557
+  },
+  {
+   "name": "Zeytinburnu",
+   "lat": 41.0052,
+   "lng": 28.9096
+  },
+  {
+   "name": "Çatalca",
+   "lat": 41.3195,
+   "lng": 28.3331
+  },
+  {
+   "name": "Çayırova",
+   "lat": 40.8458,
+   "lng": 29.3952
+  },
+  {
+   "name": "Çekmeköy",
+   "lat": 41.0728,
+   "lng": 29.2701
+  },
+  {
+   "name": "Ümraniye",
+   "lat": 41.0272,
+   "lng": 29.1375
+  },
+  {
+   "name": "Üsküdar",
+   "lat": 41.0352,
+   "lng": 29.049
+  },
+  {
+   "name": "Şile",
+   "lat": 41.0892,
+   "lng": 29.6399
+  },
+  {
+   "name": "Şişli",
+   "lat": 41.0665,
+   "lng": 28.9889
+  }
+ ],
+ "water": [
+  {
+   "name": "Boğaziçi",
+   "lat": 41.105,
+   "lng": 29.062,
+   "angle": -62
+  },
+  {
+   "name": "Haliç",
+   "lat": 41.04,
+   "lng": 28.952,
+   "angle": -40
+  },
+  {
+   "name": "Marmara Denizi",
+   "lat": 40.885,
+   "lng": 28.95,
+   "angle": 0
+  },
+  {
+   "name": "Karadeniz",
+   "lat": 41.26,
+   "lng": 29.12,
+   "angle": 0
+  }
+ ]
+}

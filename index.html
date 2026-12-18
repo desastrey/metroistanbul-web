@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MetroIstanbul</title>
+  <meta name="description" content="İstanbul raylı sistem simülasyonu: tarifeye göre çalışan trenler, rota planlayıcı, seyahat süreleri. Resmî uygulama değildir.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Start-up files asked for at once: without this, each level of imports was asked for only
+     once the one before had come, and the data (js/data/loader.js) only once every module had
+     run. The modules main.js imports, directly or not (not the workers); update with them. -->
+  <link rel="preload" href="data/lines.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/timetables.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/buses.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/coastline.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/lakes.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/ridership.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/traffic.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/tracks.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/construction.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/meetspots.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/places.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/demand.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/landmarks.json" as="fetch" crossorigin>
+  <link rel="modulepreload" href="js/main.js">
+  <link rel="modulepreload" href="js/data/closures.js">
+  <link rel="modulepreload" href="js/data/drawn.js">
+  <link rel="modulepreload" href="js/data/history.js">
+  <link rel="modulepreload" href="js/data/live.js">
+  <link rel="modulepreload" href="js/data/loader.js">
+  <link rel="modulepreload" href="js/data/scenario.js">
+  <link rel="modulepreload" href="js/data/timetables.js">
+  <link rel="modulepreload" href="js/model/path.js">
+  <link rel="modulepreload" href="js/model/train.js">
+  <link rel="modulepreload" href="js/render/basemap.js">
+  <link rel="modulepreload" href="js/render/streets.js">
+  <link rel="modulepreload" href="js/render/columns.js">
+  <link rel="modulepreload" href="js/render/extras.js">
+  <link rel="modulepreload" href="js/render/historyLayer.js">
+  <link rel="modulepreload" href="js/render/journeyPlayer.js">
+  <link rel="modulepreload" href="js/render/mapRenderer.js">
+  <link rel="modulepreload" href="js/render/schematic.js">
+  <link rel="modulepreload" href="js/render/trainRenderer.js">
+  <link rel="modulepreload" href="js/render/viewport.js">
+  <link rel="modulepreload" href="js/render/weather.js">
+  <link rel="modulepreload" href="js/sim/access.js">
+  <link rel="modulepreload" href="js/sim/accessMap.js">
+  <link rel="modulepreload" href="js/sim/busFleet.js">
+  <link rel="modulepreload" href="js/sim/buses.js">
+  <link rel="modulepreload" href="js/sim/car.js">
+  <link rel="modulepreload" href="js/sim/clock.js">
+  <link rel="modulepreload" href="js/sim/closureImpact.js">
+  <link rel="modulepreload" href="js/sim/config.js">
+  <link rel="modulepreload" href="js/sim/critical.js">
+  <link rel="modulepreload" href="js/sim/crossings.js">
+  <link rel="modulepreload" href="js/sim/demand.js">
+  <link rel="modulepreload" href="js/sim/estimates.js">
+  <link rel="modulepreload" href="js/sim/events.js">
+  <link rel="modulepreload" href="js/sim/fares.js">
+  <link rel="modulepreload" href="js/sim/impact.js">
+  <link rel="modulepreload" href="js/sim/incidents.js">
+  <link rel="modulepreload" href="js/sim/loads.js">
+  <link rel="modulepreload" href="js/sim/passengers.js">
+  <link rel="modulepreload" href="js/sim/planner.js">
+  <link rel="modulepreload" href="js/sim/points.js">
+  <link rel="modulepreload" href="js/sim/ridership.js">
+  <link rel="modulepreload" href="js/sim/roadgraph.js">
+  <link rel="modulepreload" href="js/sim/routing.js">
+  <link rel="modulepreload" href="js/sim/scheduler.js">
+  <link rel="modulepreload" href="js/sim/seaWeather.js">
+  <link rel="modulepreload" href="js/sim/simulation.js">
+  <link rel="modulepreload" href="js/sim/suggest.js">
+  <link rel="modulepreload" href="js/sim/sun.js">
+  <link rel="modulepreload" href="js/sim/tolls.js">
+  <link rel="modulepreload" href="js/sim/trips.js">
+  <link rel="modulepreload" href="js/sim/walkgraph.js">
+  <link rel="modulepreload" href="js/ui/board.js">
+  <link rel="modulepreload" href="js/ui/busPanel.js">
+  <link rel="modulepreload" href="js/ui/controls.js">
+  <link rel="modulepreload" href="js/ui/draw.js">
+  <link rel="modulepreload" href="js/ui/guide.js">
+  <link rel="modulepreload" href="js/ui/i18n.js">
+  <link rel="modulepreload" href="js/ui/icons.js">
+  <link rel="modulepreload" href="js/ui/intro.js">
+  <link rel="modulepreload" href="js/ui/labels.js">
+  <link rel="modulepreload" href="js/ui/lineLegend.js">
+  <link rel="modulepreload" href="js/ui/marey.js">
+  <link rel="modulepreload" href="js/ui/reminders.js">
+  <link rel="modulepreload" href="js/ui/sidePanel.js">
+  <link rel="modulepreload" href="js/ui/timeline.js">
+  <link rel="modulepreload" href="js/ui/topbar.js">
+  <link rel="modulepreload" href="js/ui/palette.js">
+  <link rel="modulepreload" href="js/ui/sheet.js">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#16171a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="MetroIstanbul">
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="currentColor"/>
+        <path d="M7 22 C 12 22, 13 10, 18 10 S 24 16, 25 16" fill="none" stroke="var(--logo-a)" stroke-width="3" stroke-linecap="round"/>
+        <path d="M7 12 C 11 12, 14 21, 25 21" fill="none" stroke="var(--logo-b)" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="16" cy="16.2" r="2.6" fill="var(--surface)" stroke="currentColor" stroke-width="1.4"/>
+      </svg>
+      <span class="brand-text">Metro<span>Istanbul</span></span>
+    </h1>
+    <div class="search" role="combobox" aria-haspopup="listbox">
+      <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <input id="search" type="search" placeholder="Find a station or a place" autocomplete="off" spellcheck="false" aria-label="Find a station or a place" data-i18n-attr="placeholder,aria-label" aria-controls="search-results" aria-expanded="false">
+      <kbd class="search-kbd" aria-hidden="true">/</kbd>
+      <ul id="search-results" class="search-results" role="listbox" hidden></ul>
+    </div>
+    <button type="button" id="menu-toggle" class="tb-button icon-only menu-toggle" aria-expanded="false" aria-controls="topbar-actions" aria-label="Menu" title="Menu" data-i18n-attr="title,aria-label">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div class="topbar-actions" id="topbar-actions">
+      <div class="lines-menu">
+        <button type="button" id="lines-toggle" class="tb-button" aria-expanded="false" aria-controls="legend-panel">
+          <span class="label" data-i18n>Lines</span>
+        </button>
+        <div id="legend-panel" class="legend-panel" inert>
+          <div class="legend-head">
+            <span data-i18n>Lines</span>
+            <button type="button" id="lines-all" class="link-button" data-i18n>Hide all</button>
+          </div>
+          <ul id="legend" class="legend" aria-label="Lines"></ul>
+          <div class="legend-head legend-head-sub">
+            <span data-i18n>Under construction</span>
+            <button type="button" id="construction-all" class="link-button" data-i18n>Hide all</button>
+          </div>
+          <ul id="legend-construction" class="legend construction" aria-label="Lines under construction"></ul>
+          <p class="legend-hint" data-i18n-html="legendHint">Click a line to show or hide it. Lines under construction are drawn dashed; <strong>Open</strong> runs one as if it were finished, to compare travel times with today.</p>
+        </div>
+      </div>
+      <div class="lines-menu">
+        <button type="button" id="view-toggle" class="tb-button" aria-expanded="false" aria-controls="view-panel" title="Map view options" data-i18n-attr="title">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>
+          <span class="label" data-i18n>View</span>
+        </button>
+        <div id="view-panel" class="legend-panel view-panel" inert>
+          <div class="legend-head"><span data-i18n>Map view</span></div>
+        </div>
+      </div>
+      <button type="button" id="route-toggle" class="tb-button" title="Plan a route (R)" data-i18n-attr="title">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg>
+        <span class="label" data-i18n>Route</span>
+      </button>
+      <button type="button" id="meet-toggle" class="tb-button" title="Find a meeting point (M)" data-i18n-attr="title">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M6.5 8 11 15M17.5 8 13 15"/><circle cx="12" cy="18" r="2.5"/></svg>
+        <span class="label" data-i18n>Meet</span>
+      </button>
+      <button type="button" id="draw-toggle" class="tb-button" title="Draw your own line (D)" aria-pressed="false" data-i18n-attr="title">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="6" r="2.2"/><path d="M7 16.5 10 13.5M14 10.5l3.4-3"/><path d="m15.5 15.5 3 3M18.5 15.5l-3 3"/></svg>
+        <span class="label" data-i18n>Draw</span>
+      </button>
+      <button type="button" id="history-toggle" class="tb-button" title="The network year by year (Y)" aria-pressed="false" data-i18n-attr="title">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/><path d="M12 7.5V12l3 2"/></svg>
+        <span class="label" data-i18n>History</span>
+      </button>
+      <!-- Language, theme, the link and help: in a "⋯" menu on the bar (main.js moreMenu), in the
+           list itself when the bar is folded into one menu (phones). -->
+      <div class="more-menu">
+        <button type="button" id="more-toggle" class="tb-button icon-only more-toggle" aria-expanded="false" aria-controls="more-panel" title="More" aria-label="More" data-i18n-attr="title,aria-label">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>
+        </button>
+        <div id="more-panel" class="more-panel">
+      <button type="button" id="palette-toggle" class="tb-button palette-toggle" title="Commands" data-i18n-attr="title">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/></svg>
+        <span class="label" data-i18n>Commands</span><kbd class="palette-kbd"></kbd>
+      </button>
+      <button type="button" id="lang-toggle" class="tb-button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+        <span class="label">English</span>
+      </button>
+      <button type="button" id="theme-toggle" class="tb-button"></button>
+      <button type="button" id="share-link" class="tb-button icon-only" title="Copy a link to this view" aria-label="Copy a link to this view" data-i18n-attr="title,aria-label">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+        <span class="label menu-only" data-i18n>Copy link</span>
+      </button>
+      <button type="button" id="help-toggle" class="tb-button icon-only" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" data-i18n-attr="title,aria-label"><span class="icon help-q" aria-hidden="true">?</span><span class="label menu-only" data-i18n>Keyboard shortcuts</span></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="map-wrap" class="map-wrap">
+    <div id="stage" class="stage">
+      <svg id="map" class="map" role="img" aria-label="Istanbul rail network map" data-i18n-attr="aria-label"></svg>
+      <canvas id="trains" class="train-canvas" aria-hidden="true"></canvas>
+    </div>
+    <div id="daylight" class="daylight" aria-hidden="true"></div>
+    <canvas id="columns" class="columns-canvas" aria-hidden="true"></canvas>
+    <div id="sunlight" class="sunlight" aria-hidden="true"></div>
+    <div id="fog" class="fog" aria-hidden="true"></div>
+    <canvas id="weather" class="weather-canvas" aria-hidden="true"></canvas>
+    <div id="scale-bar" class="scale-bar" aria-hidden="true"><span class="scale-line"></span><span class="scale-label"></span></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="follow-banner" class="follow-banner" role="status" aria-live="polite" hidden>
+      <span class="f-badge"></span>
+      <span class="f-text"><span class="f-now"></span><span class="f-next"></span></span>
+      <button type="button" class="f-stop" aria-label="Stop following" title="Stop following" data-i18n-attr="title,aria-label">×</button>
+    </div>
+    <div id="scenario-banner" class="scenario-banner" role="status" hidden>
+      <span class="scenario-tag" data-i18n>What if</span>
+      <span class="scenario-text"></span>
+      <button type="button" class="scenario-exit" data-i18n>Back to today</button>
+    </div>
+    <div id="timeline" class="timeline" role="group" aria-label="The network year by year" data-i18n-attr="aria-label" hidden></div>
+    <div id="occupancy-legend" class="map-legend" hidden>
+      <span data-i18n>Occupancy</span>
+      <span class="ramp" aria-hidden="true"></span>
+      <span class="ends"><span data-i18n>empty</span><span data-i18n>full</span></span>
+    </div>
+    <div id="critical-legend" class="map-legend crit-legend" hidden>
+      <span class="crit-head"><span data-i18n>Hours lost a day if closed (thousands)</span><button type="button" class="crit-off" title="Hide the critical stretches" aria-label="Hide the critical stretches" data-i18n-attr="title,aria-label">×</button></span>
+      <span class="crit-ramp" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <span class="crit-ticks" aria-hidden="true"></span>
+    </div>
+
+    <div id="access-legend" class="map-legend crit-legend acc-legend" hidden>
+      <span class="crit-head"><span class="acc-title"></span><button type="button" class="crit-off" title="Hide the access map" aria-label="Hide the access map" data-i18n-attr="title,aria-label">×</button></span>
+      <span class="acc-ramp" aria-hidden="true"></span>
+      <span class="crit-ticks" aria-hidden="true"></span>
+    </div>
+
+    <div id="flow-legend" class="map-legend crit-legend flow-legend" hidden>
+      <span class="crit-head"><span data-i18n>Bosphorus crossings</span><button type="button" class="crit-off" title="Hide the crossings" aria-label="Hide the crossings" data-i18n-attr="title,aria-label">×</button></span>
+      <span class="flow-key"><i class="flow-sw flow-sw-0" aria-hidden="true"></i><span data-i18n>To Europe</span></span>
+      <span class="flow-key"><i class="flow-sw flow-sw-1" aria-hidden="true"></i><span data-i18n>To Asia</span></span>
+      <span class="flow-scale muted"></span>
+    </div>
+
+    <div id="line-legend" class="line-legend" aria-label="Lines" data-i18n-attr="aria-label"></div>
+
+    <div id="sim-controls" class="sim-controls" aria-label="Simulation controls" data-i18n-attr="aria-label"></div>
+
+    <!-- The map's buttons (bottom right): the tools in a menu, where I am, then zoom. The
+         buttons keep their ids (main.js); the menu opens and closes in main.js mapToolsMenu. -->
+    <div class="zoom-controls">
+      <div class="zc-group">
+        <button type="button" id="tools-toggle" class="tools-toggle" aria-expanded="false" aria-controls="tools-panel" title="Map tools" aria-label="Map tools" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg></button>
+        <button type="button" id="near-me" title="Stations near me (L)" aria-label="Stations near me" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+      </div>
+      <div class="zc-group">
+        <button type="button" id="zoom-in" title="Zoom in (+)" aria-label="Zoom in" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" id="zoom-out" title="Zoom out (−)" aria-label="Zoom out" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button type="button" id="zoom-reset" title="Fit network (0)" aria-label="Fit network" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+      <div id="tools-panel" class="tools-panel" role="group" aria-label="Map tools" data-i18n-attr="aria-label" hidden>
+        <button type="button" class="tool-item" id="schematic-toggle" title="Schematic map (S)" aria-label="Schematic map" data-i18n-attr="title,aria-label" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h5l8-8V4"/><path d="M3 8h6l4 4h8"/><circle cx="16" cy="10" r="1.6" fill="currentColor"/></svg><span class="tool-label" data-i18n>Schematic map</span><kbd>S</kbd></button>
+        <button type="button" class="tool-item" id="tilt" title="3D view (3)" aria-label="3D view" aria-pressed="false" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 9h12l4 10H2z"/><path d="M9 9l-1 10M15 9l1 10M4 14h16"/></svg><span class="tool-label" data-i18n>3D view</span><kbd>3</kbd></button>
+        <button type="button" class="tool-item" id="tour" title="Cinematic tour (T)" aria-label="Cinematic tour" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg><span class="tool-label" data-i18n>Cinematic tour</span><kbd>T</kbd></button>
+        <button type="button" class="tool-item" id="record" title="Record the day as a video (V)" aria-label="Record the day as a video" aria-pressed="false" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></svg><span class="tool-label" data-i18n>Record the day as a video</span><kbd>V</kbd></button>
+        <button type="button" class="tool-item" id="photo" title="Take a picture of the map" aria-label="Take a picture of the map" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="tool-label" data-i18n>Take a picture of the map</span></button>
+      </div>
+    </div>
+
+    <aside id="side-panel" class="side-panel" aria-label="Details" data-i18n-attr="aria-label" inert></aside>
+    <button type="button" id="panel-toggle" class="panel-toggle" hidden data-i18n>Overview</button>
+    <div id="tooltip" class="tooltip" role="tooltip"></div>
+    <div class="attribution"><button type="button" id="about-link" class="about-link" data-i18n>Not an official app</button> · <span data-i18n-html="attribution">Coastline and streets © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Terrain: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · Land cover: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a></span><span id="tile-credit" class="tile-credit" hidden></span></div>
+    <div id="error" class="error" hidden></div>
+  </main>
+
+  <dialog id="help" class="help">
+    <header><h2 data-i18n>Keyboard shortcuts</h2><button type="button" class="p-close" data-close aria-label="Close" data-i18n-attr="aria-label">×</button></header>
+    <dl>
+      <dt><kbd data-i18n>Space</kbd></dt><dd data-i18n>Play / pause</dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd data-i18n>Zoom in / out</dd>
+      <dt><kbd>0</kbd></dt><dd data-i18n>Fit the whole network</dd>
+      <dt><kbd>L</kbd></dt><dd data-i18n>Stations near me</dd>
+      <dt><kbd>V</kbd></dt><dd data-i18n>Record the day as a video</dd>
+      <dt><kbd class="palette-kbd"></kbd></dt><dd data-i18n>Commands, lines and stations</dd>
+      <dt><kbd>/</kbd></dt><dd data-i18n>Find a station or a place</dd>
+      <dt><kbd>R</kbd></dt><dd data-i18n>Plan a route</dd>
+      <dt><kbd>M</kbd></dt><dd data-i18n>Find a meeting point</dd>
+      <dt><kbd>D</kbd></dt><dd data-i18n>Draw your own line</dd>
+      <dt><kbd>S</kbd></dt><dd data-i18n>Schematic map / geographic map</dd>
+      <dt><kbd>T</kbd></dt><dd data-i18n>Cinematic tour</dd>
+      <dt><kbd>3</kbd></dt><dd data-i18n>3D view</dd>
+      <dt><kbd>Y</kbd></dt><dd data-i18n>The network year by year</dd>
+      <dt><kbd>H</kbd></dt><dd data-i18n>Replay the network’s history</dd>
+      <dt><kbd>Esc</kbd></dt><dd data-i18n>Back to the overview / close menus</dd>
+      <dt><kbd>?</kbd></dt><dd data-i18n>Show this help</dd>
+    </dl>
+    <h3 data-i18n>Mouse and touch</h3>
+    <dl>
+      <dt data-i18n>Scroll / pinch</dt><dd data-i18n>Zoom</dd>
+      <dt data-i18n>Drag</dt><dd data-i18n>Pan</dd>
+      <dt data-i18n>Double-click</dt><dd data-i18n>Zoom in (Shift: out)</dd>
+      <dt data-i18n>Click a station, train or line</dt><dd data-i18n>Show its details; a line is highlighted</dd>
+      <dt data-i18n>Right-click / press and hold</dt><dd data-i18n>A route from or to that point</dd>
+    </dl>
+    <h3 id="about" data-i18n>About</h3>
+    <div class="about" data-i18n-html="about"><p>MetroIstanbul is an independent project. It is not an official app and has no connection with Metro İstanbul, İBB, İETT, Şehir Hatları or TCDD. The vehicles, passengers and crowds are a simulation: check times and fares with the operators before you travel.</p>
+      <p>Data: stations, tracks, streets and coastline © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL) · boardings, İETT buses and traffic: <a href="https://data.ibb.gov.tr/" target="_blank" rel="noopener">İBB Açık Veri Portalı</a> (İBB Açık Veri Lisansı) · timetables: Metro İstanbul and Şehir Hatları · population: European Commission JRC, <a href="https://human-settlement.emergency.copernicus.eu/" target="_blank" rel="noopener">GHSL</a> (CC BY 4.0) · land cover: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0) · relief: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · terrain and satellite tiles: Esri</p></div>
+  </dialog>
+
+  <!-- A route from or to any point: right-click on the map, or press and hold (main.js) -->
+  <div id="map-menu" class="map-menu" hidden>
+    <span class="map-menu-pin" aria-hidden="true"></span>
+    <div class="map-menu-box" role="menu">
+      <button type="button" role="menuitem" data-end="from" data-i18n>Route from here</button>
+      <button type="button" role="menuitem" data-end="to" data-i18n>Route to here</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

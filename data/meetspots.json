@@ -1,0 +1,350 @@
+{
+ "source": "OpenStreetMap contributors (ODbL), via the Overpass API",
+ "built": "2026-12-09",
+ "note": "Places to meet besides stations: kind square | landmark | mall | park | seaside | area; positions from OpenStreetMap (tools/build_meetspots.py).",
+ "spots": [
+  {
+   "id": "taksim",
+   "name": "Taksim Meydanı",
+   "kind": "square",
+   "lat": 41.03782,
+   "lng": 28.98561
+  },
+  {
+   "id": "galatasaray",
+   "name": "Galatasaray Meydanı",
+   "kind": "square",
+   "lat": 41.03322,
+   "lng": 28.97727
+  },
+  {
+   "id": "kadikoy-boga",
+   "name": "Kadıköy Boğa Heykeli",
+   "kind": "square",
+   "lat": 40.99049,
+   "lng": 29.02921
+  },
+  {
+   "id": "ortakoy",
+   "name": "Ortaköy Meydanı",
+   "kind": "square",
+   "lat": 41.04747,
+   "lng": 29.02709
+  },
+  {
+   "id": "beyazit",
+   "name": "Beyazıt Meydanı",
+   "kind": "square",
+   "lat": 41.01027,
+   "lng": 28.96394
+  },
+  {
+   "id": "sultanahmet",
+   "name": "Sultanahmet Meydanı",
+   "kind": "square",
+   "lat": 41.00652,
+   "lng": 28.97605
+  },
+  {
+   "id": "eminonu",
+   "name": "Eminönü Meydanı",
+   "kind": "square",
+   "lat": 41.01824,
+   "lng": 28.9713
+  },
+  {
+   "id": "bakirkoy",
+   "name": "Bakırköy Özgürlük Meydanı",
+   "kind": "square",
+   "lat": 40.98169,
+   "lng": 28.87394
+  },
+  {
+   "id": "besiktas-kartal",
+   "name": "Beşiktaş Kartal Heykeli",
+   "kind": "square",
+   "lat": 41.04355,
+   "lng": 29.0042
+  },
+  {
+   "id": "galata-kulesi",
+   "name": "Galata Kulesi",
+   "kind": "landmark",
+   "lat": 41.02563,
+   "lng": 28.97421
+  },
+  {
+   "id": "dolmabahce",
+   "name": "Dolmabahçe Saat Kulesi",
+   "kind": "landmark",
+   "lat": 41.03766,
+   "lng": 28.99636
+  },
+  {
+   "id": "rumeli-hisari",
+   "name": "Rumeli Hisarı",
+   "kind": "landmark",
+   "lat": 41.08492,
+   "lng": 29.05609
+  },
+  {
+   "id": "haydarpasa",
+   "name": "Haydarpaşa Garı",
+   "kind": "landmark",
+   "lat": 40.99655,
+   "lng": 29.01926
+  },
+  {
+   "id": "camlica",
+   "name": "Büyük Çamlıca Camii",
+   "kind": "landmark",
+   "lat": 41.03443,
+   "lng": 29.07031
+  },
+  {
+   "id": "kiz-kulesi-salacak",
+   "name": "Salacak Sahili (Kız Kulesi)",
+   "kind": "landmark",
+   "lat": 41.01929,
+   "lng": 29.00872
+  },
+  {
+   "id": "miniaturk",
+   "name": "Miniatürk",
+   "kind": "landmark",
+   "lat": 41.05876,
+   "lng": 28.95033
+  },
+  {
+   "id": "istanbul-modern",
+   "name": "İstanbul Modern",
+   "kind": "landmark",
+   "lat": 41.02591,
+   "lng": 28.98281
+  },
+  {
+   "id": "akm",
+   "name": "Atatürk Kültür Merkezi",
+   "kind": "landmark",
+   "lat": 41.03657,
+   "lng": 28.98825
+  },
+  {
+   "id": "santral",
+   "name": "santralistanbul",
+   "kind": "landmark",
+   "lat": 41.06659,
+   "lng": 28.94666
+  },
+  {
+   "id": "kanyon",
+   "name": "Kanyon",
+   "kind": "mall",
+   "lat": 41.07813,
+   "lng": 29.01121
+  },
+  {
+   "id": "zorlu",
+   "name": "Zorlu Center",
+   "kind": "mall",
+   "lat": 41.06646,
+   "lng": 29.01688
+  },
+  {
+   "id": "istinyepark",
+   "name": "İstinyePark",
+   "kind": "mall",
+   "lat": 41.11032,
+   "lng": 29.03263
+  },
+  {
+   "id": "cevahir",
+   "name": "Cevahir",
+   "kind": "mall",
+   "lat": 41.06258,
+   "lng": 28.99286
+  },
+  {
+   "id": "akmerkez",
+   "name": "Akmerkez",
+   "kind": "mall",
+   "lat": 41.07664,
+   "lng": 29.02674
+  },
+  {
+   "id": "akasya",
+   "name": "Akasya",
+   "kind": "mall",
+   "lat": 41.00157,
+   "lng": 29.05481
+  },
+  {
+   "id": "emaar",
+   "name": "Emaar Square Mall",
+   "kind": "mall",
+   "lat": 41.0031,
+   "lng": 29.07086
+  },
+  {
+   "id": "capacity",
+   "name": "Capacity",
+   "kind": "mall",
+   "lat": 40.9775,
+   "lng": 28.87106
+  },
+  {
+   "id": "marmara-forum",
+   "name": "Marmara Forum",
+   "kind": "mall",
+   "lat": 40.99693,
+   "lng": 28.88601
+  },
+  {
+   "id": "forum-istanbul",
+   "name": "Forum İstanbul",
+   "kind": "mall",
+   "lat": 41.04686,
+   "lng": 28.89765
+  },
+  {
+   "id": "optimum",
+   "name": "Optimum",
+   "kind": "mall",
+   "lat": 40.98876,
+   "lng": 29.08579
+  },
+  {
+   "id": "brandium",
+   "name": "Brandium",
+   "kind": "mall",
+   "lat": 40.98255,
+   "lng": 29.13225
+  },
+  {
+   "id": "vialand",
+   "name": "Vialand",
+   "kind": "mall",
+   "lat": 41.07411,
+   "lng": 28.92317
+  },
+  {
+   "id": "macka",
+   "name": "Maçka Parkı",
+   "kind": "park",
+   "lat": 41.04434,
+   "lng": 28.994
+  },
+  {
+   "id": "yildiz",
+   "name": "Yıldız Parkı",
+   "kind": "park",
+   "lat": 41.04831,
+   "lng": 29.01689
+  },
+  {
+   "id": "gulhane",
+   "name": "Gülhane Parkı",
+   "kind": "park",
+   "lat": 41.01312,
+   "lng": 28.98231
+  },
+  {
+   "id": "emirgan",
+   "name": "Emirgan Korusu",
+   "kind": "park",
+   "lat": 41.109,
+   "lng": 29.05282
+  },
+  {
+   "id": "fethipasa",
+   "name": "Fethi Paşa Korusu",
+   "kind": "park",
+   "lat": 41.03263,
+   "lng": 29.02723
+  },
+  {
+   "id": "goztepe",
+   "name": "Göztepe 60. Yıl Parkı",
+   "kind": "park",
+   "lat": 40.96953,
+   "lng": 29.05799
+  },
+  {
+   "id": "validebag",
+   "name": "Validebağ Korusu",
+   "kind": "park",
+   "lat": 41.01501,
+   "lng": 29.04435
+  },
+  {
+   "id": "moda",
+   "name": "Moda Sahili",
+   "kind": "seaside",
+   "lat": 40.9802,
+   "lng": 29.02808
+  },
+  {
+   "id": "caddebostan",
+   "name": "Caddebostan Sahili",
+   "kind": "seaside",
+   "lat": 40.95543,
+   "lng": 29.07973
+  },
+  {
+   "id": "bebek",
+   "name": "Bebek Parkı",
+   "kind": "seaside",
+   "lat": 41.07682,
+   "lng": 29.0437
+  },
+  {
+   "id": "florya",
+   "name": "Florya Sahili",
+   "kind": "seaside",
+   "lat": 40.96869,
+   "lng": 28.79378
+  },
+  {
+   "id": "kurucesme",
+   "name": "Kuruçeşme Parkı",
+   "kind": "seaside",
+   "lat": 41.06083,
+   "lng": 29.03805
+  },
+  {
+   "id": "nisantasi",
+   "name": "Nişantaşı",
+   "kind": "area",
+   "lat": 41.05169,
+   "lng": 28.9917
+  },
+  {
+   "id": "karakoy",
+   "name": "Karaköy",
+   "kind": "area",
+   "lat": 41.02344,
+   "lng": 28.97722
+  },
+  {
+   "id": "cihangir",
+   "name": "Cihangir",
+   "kind": "area",
+   "lat": 41.03304,
+   "lng": 28.98532
+  },
+  {
+   "id": "balat",
+   "name": "Balat",
+   "kind": "area",
+   "lat": 41.032,
+   "lng": 28.94829
+  },
+  {
+   "id": "bagdat",
+   "name": "Bağdat Caddesi (Suadiye)",
+   "kind": "area",
+   "lat": 40.9594,
+   "lng": 29.08281
+  }
+ ]
+}

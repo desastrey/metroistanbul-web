@@ -1,0 +1,47 @@
+// Ties the timetable to train positions: trainsAt(t) -> [{ id, line, dir, x, y, state, ... }].
+
+import { trainStateAt } from '../model/train.js';
+import { activeTrips, buildServices, realTime } from './scheduler.js';
+
+export function createSimulation(network) {
+  const services = buildServices(network);
+
+  return {
+    services,
+    trainsAt(t) {
+      return activeTrips(services, t).map(({ id, service, k, start, elapsed, held, late, shifts }) => {
+        const s = trainStateAt(service.profile, elapsed);
+        const stops = service.profile.stops;
+        const next = s.nextIndex === null ? null : stops[s.nextIndex];
+        const real = (e) => start + realTime(shifts, e) - t; // seconds from now until nominal moment e
+        return {
+          id,
+          service,
+          k,
+          start,
+          elapsed, // where it is in its nominal profile
+          stopIndex: s.stopIndex,
+          // Seconds until arrival at the next stop, and until leaving the current one (if stopped).
+          nextIn: next ? real(next.arrive) : null,
+          departIn: s.state === 'dwelling' && next ? real(stops[s.stopIndex].depart) : null,
+          line: service.line,
+          dir: service.dir,
+          terminus: service.terminus,
+          x: s.x,
+          y: s.y,
+          angle: s.angle,
+          state: s.state,
+          at: stops[s.stopIndex].station,
+          next: s.nextIndex === null ? null : stops[s.nextIndex].station,
+          // Delays: broken (this vehicle has broken down), held (standing still for a
+          // breakdown ahead; the shift), late (seconds behind the timetable).
+          broken: Boolean(held?.broken),
+          held: held ?? null,
+          late,
+          // When it moves on again, in seconds from now.
+          resumesIn: held ? real(held.from) : null,
+        };
+      });
+    },
+  };
+}

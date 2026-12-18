@@ -1,0 +1,24 @@
+{
+  "note": "Landmarks drawn as small symbols on the map (js/render/mapRenderer.js). Positions are approximate (a few tens of metres). kind: tower | mosque | palace | bridge (a bridge is drawn between its two ends, from/to).",
+  "landmarks": [
+    { "name": "Galata Kulesi", "kind": "tower", "lat": 41.02562, "lng": 28.97414 },
+    { "name": "Kız Kulesi", "kind": "tower", "lat": 41.02112, "lng": 29.00412 },
+    { "name": "Ayasofya", "kind": "mosque", "lat": 41.00858, "lng": 28.98017 },
+    { "name": "Sultanahmet Camii", "kind": "mosque", "lat": 41.00545, "lng": 28.97680 },
+    { "name": "Süleymaniye Camii", "kind": "mosque", "lat": 41.01611, "lng": 28.96397 },
+    { "name": "Yeni Cami", "kind": "mosque", "lat": 41.01720, "lng": 28.97064 },
+    { "name": "Ortaköy Camii", "kind": "mosque", "lat": 41.04726, "lng": 29.02700 },
+    { "name": "Çamlıca Camii", "kind": "mosque", "lat": 41.02736, "lng": 29.06869 },
+    { "name": "Topkapı Sarayı", "kind": "palace", "lat": 41.01152, "lng": 28.98339 },
+    { "name": "Dolmabahçe Sarayı", "kind": "palace", "lat": 41.03913, "lng": 29.00037 },
+    { "name": "Beylerbeyi Sarayı", "kind": "palace", "lat": 41.04235, "lng": 29.04043 },
+    { "name": "Haydarpaşa Garı", "kind": "palace", "lat": 40.99660, "lng": 29.01891 },
+    { "name": "Rumeli Hisarı", "kind": "tower", "lat": 41.08473, "lng": 29.05648 },
+    { "name": "Beyazıt Kulesi", "kind": "tower", "lat": 41.01225, "lng": 28.96392 },
+    { "name": "Galata Köprüsü", "kind": "bridge", "from": [41.02242, 28.97295], "to": [41.01766, 28.97157] },
+    { "name": "Atatürk Köprüsü", "kind": "bridge", "from": [41.02647, 28.96325], "to": [41.02254, 28.95888] },
+    { "name": "15 Temmuz Şehitler Köprüsü", "kind": "bridge", "from": [41.04766, 29.02903], "to": [41.04290, 29.04133] },
+    { "name": "Fatih Sultan Mehmet Köprüsü", "kind": "bridge", "from": [41.09224, 29.05637], "to": [41.08934, 29.06801] },
+    { "name": "Yavuz Sultan Selim Köprüsü", "kind": "bridge", "from": [41.20463, 29.10292], "to": [41.20051, 29.12318] }
+  ]
+}

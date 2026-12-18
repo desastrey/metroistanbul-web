@@ -1,0 +1,1201 @@
+// Draws vehicles on a <canvas> laid over the map, facing their direction of travel,
+// with a look per line type (metro, Marmaray, tram, funicular, Metrobüs, ferry, cable car).
+//
+// Vehicles used to be SVG paths inside the map. Moving ~500 of them every frame made
+// the browser repaint the whole map (coastline, lines, labels) 60 times a second; on
+// a separate canvas only the vehicles are redrawn and the map is painted only when
+// it is panned or zoomed.
+//
+// Options: colour by occupancy, fade lines that aren't in focus (or everything while a
+// route is shown), keep a side offset on track shared by several lines, fade vehicles
+// in and out at the ends of their trips, and a pulsing halo on the selected one.
+
+// Occupancy colour: neutral grey when nearly empty, then yellow → orange → red when full
+// (the same scale as the station crowd colours).
+export function occupancyColor(ratio) {
+  if (ratio < 0.25) return '#c9c9c4';
+  const t = Math.min(1, (ratio - 0.25) / 0.75);
+  return `hsl(${Math.round(50 * (1 - t))} 90% ${Math.round(60 - 12 * t)}%)`;
+}
+
+// Vehicles are drawn smaller when zoomed out so the overview isn't crowded:
+// SIZE_AT_FIT × full size when the whole network fits, growing with zoom
+// until full size at about FULL_SIZE_ZOOM× (then constant on screen).
+const SIZE_AT_FIT = 0.45;
+const FULL_SIZE_ZOOM = 5;
+const MIN_SIZE = 0.35;
+// Zoomed in further, vehicles keep growing a little (up to CLOSE_SIZE at CLOSE_ZOOM)
+// so their windows and cabins can be seen.
+const CLOSE_ZOOM = 40;
+const CLOSE_SIZE = 2.4;
+const DETAIL_FROM = 0.62; // windows, nose caps and ferry cabins only from this size up
+const CARS_FROM = 1.05; // separate cars (gangways, roof units, lights) from this size up
+// Zoomed out further than this (size below; ~zoom 2.8), every vehicle is a small dot: shapes
+// that small strung along each line like beads and crowded the overview.
+const DOTS_BELOW = 0.75;
+const BERTH_WIDTH = 14; // a ferry's beam (11.2 shape units) and a gap, between berths
+const BERTH_OUT = 15; // its centre half a length (32 units) out from the pier
+
+function sizeForZoom(zoom) {
+  const r = Math.sqrt(Math.max(zoom, 0));
+  if (zoom > FULL_SIZE_ZOOM) {
+    const t = (r - Math.sqrt(FULL_SIZE_ZOOM)) / (Math.sqrt(CLOSE_ZOOM) - Math.sqrt(FULL_SIZE_ZOOM));
+    return 1 + (CLOSE_SIZE - 1) * Math.min(1, t);
+  }
+  // Grows with sqrt(zoom): SIZE_AT_FIT at zoom 1, 1 at FULL_SIZE_ZOOM.
+  const t = (r - 1) / (Math.sqrt(FULL_SIZE_ZOOM) - 1);
+  return Math.max(MIN_SIZE, SIZE_AT_FIT + (1 - SIZE_AT_FIT) * t);
+}
+
+// A row of small windows: one rounded rectangle at each x (left edge), height 2.6.
+const windowRow = (p, xs, w = 2.6) => xs.forEach((x) => roundRect(p, x, -1.3, w, 2.6, 0.8));
+
+const FADE_MS = 350; // fade in at the start of a trip, out at the end
+const TURN_RATE = 0.25; // fraction of the remaining turn applied per frame
+const DIMMED_ALPHA = 0.12; // other lines while one is in focus
+const ROUTE_ALPHA = 0.25; // all vehicles while a planned route is shown
+const CULL_PX = 30; // vehicles further than this outside the canvas are skipped
+const OFF_MARGIN = 40; // px: more than any shared-track lane offset
+
+// Ferries are white in both themes, with a dark outline, so they read as boats.
+const HULL = '#fbfaf6';
+// Trains, trams and buses: a light grey body with a stripe in the line colour along the
+// roof (a whole body in the line colour made the map look like a box of crayons).
+const BODY = '#e9e7e1'; // fallback; the theme's --vehicle
+const HULL_EDGE = '#1d1d1b';
+const RIM = 'rgba(255, 255, 255, 0.95)'; // edge of small vehicles, drawn in their line's colour
+const WAKE = 'rgba(255, 255, 255, 0.85)';
+
+const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+let reducedMotion = Boolean(motionQuery?.matches);
+motionQuery?.addEventListener?.('change', (e) => (reducedMotion = e.matches));
+
+// ---- Shapes, in screen pixels at full size, pointing east (+x), centred on the vehicle.
+
+const roundRect = (p, x, y, w, h, r) => {
+  p.moveTo(x + r, y);
+  p.arcTo(x + w, y, x + w, y + h, r);
+  p.arcTo(x + w, y + h, x, y + h, r);
+  p.arcTo(x, y + h, x, y, r);
+  p.arcTo(x, y, x + w, y, r);
+  p.closePath();
+};
+
+function shape(build) {
+  const p = new Path2D();
+  build(p);
+  return p;
+}
+
+// ---- Rail vehicles, seen from above: a train of cars (metro 4, Marmaray 5, tram 3
+// articulated sections, Metrobüs an articulated bus, funicular 1 stepped car), each with a
+// rounded body in the line colour, a lighter roof ridge and darker sides (so it reads as a
+// rounded roof), roof units, dark gangways between cars, a windscreen and headlights at the
+// front and red tail lights at the back.
+// doors (per car, per side): the silver livery of the metro, Marmaray and trams (as on
+// Istanbul's newer metro trains): a white-silver body, doors in the line colour along both
+// sides with dark windows between them, black bellows between cars and a dark cab end.
+// oneSide: doors only on the right of travel (buses); the left side shows windows only.
+function consist({ cars, len, w, gap, nose = 2.6, r = 1.6, units = 1, doors = 0, oneSide = false }) {
+  const L = cars * len + (cars - 1) * gap;
+  const x0 = -L / 2;
+  const carX = Array.from({ length: cars }, (_, i) => x0 + i * (len + gap));
+  const hw = w / 2;
+  const body = new Path2D();
+  carX.forEach((x, i) => {
+    const front = i === cars - 1; // the leading car (pointing +x) gets a rounded nose
+    if (!front) {
+      roundRect(body, x, -hw, len, w, r);
+      return;
+    }
+    const xe = x + len;
+    body.moveTo(x + r, -hw);
+    body.lineTo(xe - nose, -hw);
+    body.quadraticCurveTo(xe, -hw, xe, 0);
+    body.quadraticCurveTo(xe, hw, xe - nose, hw);
+    body.lineTo(x + r, hw);
+    body.arcTo(x, hw, x, hw - r, r);
+    body.lineTo(x, -hw + r);
+    body.arcTo(x, -hw, x + r, -hw, r);
+    body.closePath();
+  });
+  const ridge = shape((p) => carX.forEach((x, i) => roundRect(p, x + 0.9, -w * 0.17, len - (i === cars - 1 ? nose + 0.6 : 1.8), w * 0.34, w * 0.17)));
+  const sides = shape((p) =>
+    carX.forEach((x) => {
+      p.rect(x + 0.4, -hw + 0.4, len - 0.8, w * 0.16);
+      p.rect(x + 0.4, hw - 0.4 - w * 0.16, len - 0.8, w * 0.16);
+    }),
+  );
+  const roofUnits = shape((p) =>
+    carX.forEach((x) => {
+      for (let u = 0; u < units; u++) roundRect(p, x + ((u + 1) * len) / (units + 1) - 0.9, -w * 0.12, 1.8, w * 0.24, 0.4);
+    }),
+  );
+  const gangways = shape((p) => carX.slice(1).forEach((x) => p.rect(x - gap - 0.15, -w * 0.3, gap + 0.3, w * 0.6)));
+  const xe = carX.at(-1) + len;
+  const windscreen = shape((p) => {
+    p.moveTo(xe - nose - 0.6, -hw + 0.7);
+    p.quadraticCurveTo(xe - 0.5, -hw + 0.9, xe - 0.55, 0);
+    p.quadraticCurveTo(xe - 0.5, hw - 0.9, xe - nose - 0.6, hw - 0.7);
+    p.closePath();
+  });
+  const headlights = shape((p) => {
+    p.arc(xe - 0.9, -hw * 0.55, 0.55, 0, Math.PI * 2);
+    p.moveTo(xe - 0.9 + 0.55, hw * 0.55);
+    p.arc(xe - 0.9, hw * 0.55, 0.55, 0, Math.PI * 2);
+  });
+  const taillights = shape((p) => {
+    p.rect(x0 + 0.15, -hw * 0.7, 0.6, 1.1);
+    p.rect(x0 + 0.15, hw * 0.7 - 1.1, 0.6, 1.1);
+  });
+  // Zoomed out the whole train is one smooth capsule (separate little cars would look like
+  // a string of beads at that size).
+  const capsule = shape((p) => {
+    p.moveTo(x0 + r, -hw);
+    p.lineTo(xe - nose, -hw);
+    p.quadraticCurveTo(xe, -hw, xe, 0);
+    p.quadraticCurveTo(xe, hw, xe - nose, hw);
+    p.lineTo(x0 + r, hw);
+    p.arcTo(x0, hw, x0, hw - r, r);
+    p.lineTo(x0, -hw + r);
+    p.arcTo(x0, -hw, x0 + r, -hw, r);
+    p.closePath();
+  });
+  const capsuleRidge = shape((p) => roundRect(p, x0 + 1, -w * 0.17, L - nose - 1.6, w * 0.34, w * 0.17));
+  const look = { body, ridge, sides, roofUnits, gangways, windscreen, headlights, taillights, capsule, capsuleRidge, length: L, width: w };
+  if (!doors) return look;
+
+  // ---- Silver livery. Along each side: the band where the windows and doors show from
+  // above (the car's sides curving down), doors in the line colour, windows between.
+  const band = w * 0.24; // depth of the side band
+  const doorW = Math.min(1.5, (len / doors) * 0.38);
+  // Facing +x on screen (y down), the right of travel is +y.
+  const sideRects = (p, xa, xb, inset, depth, right = false) => {
+    if (xb - xa < 0.2) return;
+    if (!right) p.rect(xa, -hw + inset, xb - xa, depth);
+    p.rect(xa, hw - inset - depth, xb - xa, depth);
+  };
+  const doorCentres = carX.map((x, i) => {
+    // The leading car's last door stays clear of the nose.
+    const usable = len - (i === cars - 1 ? nose * 0.6 : 0);
+    return Array.from({ length: doors }, (_, d) => x + (usable * (d + 0.5)) / doors);
+  });
+  look.doors = shape((p) => doorCentres.flat().forEach((cx) => sideRects(p, cx - doorW / 2, cx + doorW / 2, 0, band, oneSide)));
+  // Windows: each stretch between doors (and the car ends) as one or two panes.
+  look.windows = shape((p) =>
+    carX.forEach((x, i) => {
+      if (oneSide) {
+        // Left side: windows the whole length, a pillar every ~2 units.
+        const xa = x + 0.5;
+        const xb = x + len - (i === cars - 1 ? nose + 0.3 : 0.5);
+        const n = Math.max(1, Math.round((xb - xa) / 2.1));
+        const step = (xb - xa) / n;
+        for (let k = 0; k < n; k++) p.rect(xa + k * step + 0.1, -hw + w * 0.04, step - 0.2, band * 0.7);
+      }
+      const end = x + len - (i === cars - 1 ? nose + 0.3 : 0.35);
+      const edges = [x + 0.35, ...doorCentres[i].flatMap((cx) => [cx - doorW / 2 - 0.22, cx + doorW / 2 + 0.22]), end];
+      for (let k = 0; k < edges.length; k += 2) {
+        const [xa, xb] = [edges[k], edges[k + 1]];
+        // Two panes with a pillar between them where the stretch is long enough.
+        if (xb - xa > 2.2) {
+          const mid = (xa + xb) / 2;
+          sideRects(p, xa, mid - 0.15, w * 0.04, band * 0.7, oneSide);
+          sideRects(p, mid + 0.15, xb, w * 0.04, band * 0.7, oneSide);
+        } else sideRects(p, xa, xb, w * 0.04, band * 0.7, oneSide);
+      }
+    }),
+  );
+  // Glass in the upper half of each door, and the seam between its two leaves.
+  look.doorGlass = shape((p) =>
+    doorCentres.flat().forEach((cx) => {
+      sideRects(p, cx - doorW / 2 + 0.2, cx - 0.07, w * 0.04, band * 0.6, oneSide);
+      sideRects(p, cx + 0.07, cx + doorW / 2 - 0.2, w * 0.04, band * 0.6, oneSide);
+    }),
+  );
+  // Black bellows between cars, ribbed, nearly as wide as the train.
+  look.bellows = shape((p) => carX.slice(1).forEach((x) => roundRect(p, x - gap - 0.3, -hw + 0.5, gap + 0.6, w - 1, 0.3)));
+  look.bellowRibs = shape((p) =>
+    carX.slice(1).forEach((x) => {
+      for (const f of [0.25, 0.5, 0.75]) {
+        const rx = x - gap - 0.3 + (gap + 0.6) * f;
+        p.moveTo(rx, -hw + 0.7);
+        p.lineTo(rx, hw - 0.7);
+      }
+    }),
+  );
+  // The back of the train: the dark end of the last car (couplers, cab door).
+  look.rearEnd = shape((p) => roundRect(p, x0, -hw + 0.3, 0.75, w - 0.6, 0.35));
+  // Roof equipment: low grey boxes along the middle of each car.
+  look.roofGear = shape((p) =>
+    carX.forEach((x, i) => {
+      const usable = len - (i === cars - 1 ? nose + 0.4 : 0.8);
+      roundRect(p, x + 0.8 + usable * 0.18, -w * 0.1, usable * 0.22, w * 0.2, 0.3);
+      roundRect(p, x + 0.8 + usable * 0.55, -w * 0.1, usable * 0.22, w * 0.2, 0.3);
+    }),
+  );
+  // A thin line-colour strip down the middle of the roof: the line still reads from afar.
+  look.roofStripe = shape((p) => roundRect(p, x0 + 0.9, -w * 0.045, L - nose - 1.2, w * 0.09, w * 0.045));
+  look.halfWidth = hw;
+  return look;
+}
+
+const LOOKS = {
+  // Long, narrow cars like the real ones (the silver livery's doors and windows need the
+  // length; the earlier near-square cars read as beads).
+  metro: consist({ cars: 4, len: 8.4, w: 6.6, gap: 0.6, nose: 2.4, r: 1.3, doors: 3 }),
+  marmaray: consist({ cars: 5, len: 8, w: 7, gap: 0.6, nose: 2.8, r: 1.3, doors: 3 }),
+  tram: consist({ cars: 3, len: 8, w: 6, gap: 0.7, nose: 2.2, r: 1.2, doors: 2 }),
+  // Funicular: two cars in the silver livery, the stepped floor showing across the roofs.
+  funicular: consist({ cars: 2, len: 7.6, w: 7.4, gap: 0.6, nose: 1.8, r: 1.2, doors: 3 }),
+  // Metrobüs: an articulated bus, white with windows all round, doors on the right only,
+  // black bellows between the halves.
+  bus: consist({ cars: 2, len: 10.8, w: 6.6, gap: 1.2, nose: 1.2, r: 1.4, doors: 3, oneSide: true }),
+  // İETT city bus (busFleet.js): one short body, a little smaller than the rail vehicles.
+  cityBus: consist({ cars: 1, len: 11, w: 5.6, gap: 0, nose: 1.2, r: 1.4, doors: 2, oneSide: true }),
+};
+// Funicular: the stepped floor of each car on the slope, as lines across the roofs.
+LOOKS.funicular.steps = shape((p) => {
+  for (const x of [-6.2, -4.4, -2.6, 1.4, 3.2, 5]) {
+    p.moveTo(x, -2.4);
+    p.lineTo(x, 2.4);
+  }
+});
+
+// ---- Ferries: a Şehir Hatları boat from above. White hull with a pointed bow, a band in
+// the line colour along the hull, a grey deck, the white two-deck cabin with its window
+// rows, the bridge at the front and the funnel (line colour, black top), and a wake.
+LOOKS.ferry = {
+  hull: shape((p) => {
+    p.moveTo(-13, -5.6);
+    p.lineTo(4, -5.6);
+    p.bezierCurveTo(10, -5.6, 14.5, -3.4, 17, 0);
+    p.bezierCurveTo(14.5, 3.4, 10, 5.6, 4, 5.6);
+    p.lineTo(-13, 5.6);
+    p.quadraticCurveTo(-15, 5.6, -15, 3.6);
+    p.lineTo(-15, -3.6);
+    p.quadraticCurveTo(-15, -5.6, -13, -5.6);
+    p.closePath();
+  }),
+  deck: shape((p) => {
+    p.moveTo(-12.6, -4.3);
+    p.lineTo(4, -4.3);
+    p.bezierCurveTo(9, -4.3, 12.6, -2.6, 14.6, 0);
+    p.bezierCurveTo(12.6, 2.6, 9, 4.3, 4, 4.3);
+    p.lineTo(-12.6, 4.3);
+    p.quadraticCurveTo(-13.8, 4.3, -13.8, 3.1);
+    p.lineTo(-13.8, -3.1);
+    p.quadraticCurveTo(-13.8, -4.3, -12.6, -4.3);
+    p.closePath();
+  }),
+  cabin: shape((p) => roundRect(p, -10.5, -3.4, 16, 6.8, 2.2)),
+  upper: shape((p) => roundRect(p, -7.5, -2.3, 10.5, 4.6, 1.6)),
+  windows: shape((p) => {
+    for (let x = -9.4; x < 4.6; x += 2) {
+      roundRect(p, x, -3.05, 1.2, 0.7, 0.3);
+      roundRect(p, x, 2.35, 1.2, 0.7, 0.3);
+    }
+  }),
+  bridge: shape((p) => {
+    p.moveTo(3, -2.3);
+    p.quadraticCurveTo(6.2, -2.1, 6.4, 0);
+    p.quadraticCurveTo(6.2, 2.1, 3, 2.3);
+    p.closePath();
+  }),
+  funnel: shape((p) => roundRect(p, -5.6, -1.4, 3.2, 2.8, 1.2)),
+  funnelTop: shape((p) => roundRect(p, -5.2, -0.9, 2.4, 1.8, 0.8)),
+  wake: shape((p) => {
+    p.moveTo(-14, -3.5);
+    p.lineTo(-27, -8);
+    p.moveTo(-14, 3.5);
+    p.lineTo(-27, 8);
+  }),
+};
+// Cable cars: a small square cabin seen from above, hanging from its cable.
+LOOKS.cablecar = {
+  body: shape((p) => roundRect(p, -4.5, -4.5, 9, 9, 2.2)),
+  windows: shape((p) => roundRect(p, -2.6, -2.6, 5.2, 5.2, 1.2)),
+  cable: shape((p) => {
+    p.moveTo(-10, 0);
+    p.lineTo(10, 0);
+  }),
+};
+// Height of each vehicle in shape units, for the 3D view (raise): roughly as tall as wide
+// for trains, lower for buses, a boat's hull just above the water, a cable car's cabin.
+for (const k of ['metro', 'marmaray', 'tram', 'funicular']) LOOKS[k].height = LOOKS[k].width * 0.62;
+LOOKS.bus.height = LOOKS.bus.width * 0.55;
+LOOKS.cityBus.height = LOOKS.cityBus.width * 0.55;
+LOOKS.ferry.height = 2.6;
+LOOKS.cablecar.height = 6;
+LOOKS.cablecar.scale = 1.1;
+LOOKS.metro.scale = 1;
+LOOKS.marmaray.scale = 1;
+LOOKS.tram.scale = 1;
+LOOKS.funicular.scale = 1;
+LOOKS.bus.scale = 1;
+LOOKS.cityBus.scale = 0.8;
+// (1.3 drew a boat wider than two trains and as long as one; on the Bosphorus at the peak they
+// crowded the water)
+LOOKS.ferry.scale = 0.95;
+
+// options.sideOffset(code, fromId, toId) -> px offset to the left of travel (shared track).
+// options.loadOf(train) -> occupancy 0..1 (used when colouring by occupancy).
+// options.view() -> { x, y, upp }: the map's top-left world corner and world units per pixel.
+// options.isRouteMode() -> true while a planned route is shown (vehicles fade).
+// options.stationMark(id) -> { x, y (world), r (px), half (px), axis, stroke } or null: a
+// station's mark as the map draws it (half and axis: a pill across lines side by side),
+// null when it isn't drawn; its outline is drawn again over a train standing there.
+// options.berth(ferry) -> { nx, ny, ox, oy, slot, w } or null: near a pier, a ferry moves
+// `slot` boat widths along (nx, ny) (the shore) and half a boat out along (ox, oy) (to sea),
+// by share w (1 at the pier), so boats of different lines lie side by side on the water
+// instead of on top of each other.
+export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteMode, berth, stationMark } = {}) {
+  const ctx = canvas.getContext('2d');
+  const state = new Map(); // trip id -> { angle, born, sx, sy, train }
+  let leaving = []; // [{ s, until }] vehicles fading out after their trip ended
+  let size = 1; // fraction of full on-screen size
+  let lastTrains = [];
+  let selectedId = null;
+  let layers = []; // extra layers (setLayers, drawLayer)
+  let hiddenLines = new Set();
+  let byLoad = false;
+  let focusCode = null;
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  // 3D view: vehicles get their height (side walls, the roof raised towards the viewer).
+  // 0 flat … 1 tilted, eased over the stage's own tilt animation (css .stage, 0.7 s).
+  const TILT_MS = 700;
+  const TILT_LIFT = Math.tan((52 * Math.PI) / 180); // css rotateX(52deg): height h shows as h·tan on the plane
+  let tilt = { from: 0, to: 0, at: 0 };
+  let tiltNow = 0;
+  const tiltAt = (now) => {
+    const p = reducedMotion ? 1 : Math.min(1, (now - tilt.at) / TILT_MS);
+    const e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
+    return tilt.from + (tilt.to - tilt.from) * e;
+  };
+  // A darker shade of a colour for the side walls (cached; parses any CSS colour).
+  const shade = new Map();
+  const parser = document.createElement('canvas').getContext('2d');
+  function wallOf(color) {
+    let w = shade.get(color);
+    if (w) return w;
+    parser.fillStyle = '#000';
+    parser.fillStyle = color;
+    const hex = parser.fillStyle; // '#rrggbb' for opaque colours
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+    w = m ? `rgb(${[m[1], m[2], m[3]].map((h) => Math.round(parseInt(h, 16) * 0.62)).join(', ')})` : 'rgba(0, 0, 0, 0.5)';
+    shade.set(color, w);
+    return w;
+  }
+
+  // Theme colours, re-read now and then (cheap, and follows theme switches).
+  let colors = null;
+  let colorsAt = -Infinity;
+  function themeColors(now) {
+    if (colors && now - colorsAt < 500) return colors;
+    colorsAt = now;
+    const cs = getComputedStyle(canvas);
+    colors = {
+      ink: cs.getPropertyValue('--ink').trim() || '#1d1d1b',
+      body: cs.getPropertyValue('--vehicle').trim() || BODY,
+      land: cs.getPropertyValue('--land').trim() || '#f4f2ec',
+      dark: cs.getPropertyValue('color-scheme').includes('dark'),
+      // An interchange's ring: its dark outline on a light map, its light fill on a dark one.
+      transferRing: cs.getPropertyValue(cs.getPropertyValue('color-scheme').includes('dark') ? '--transfer-fill' : '--transfer-stroke').trim() || '#1d1d1b',
+    };
+    return colors;
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    canvas.width = Math.max(1, Math.round(width * dpr));
+    canvas.height = Math.max(1, Math.round(height * dpr));
+    draw(lastTrains);
+  }
+  new ResizeObserver(resize).observe(canvas);
+
+  function update(all) {
+    lastTrains = hiddenLines.size ? all.filter((t) => !hiddenLines.has(t.line.code)) : all;
+    draw(lastTrains);
+  }
+
+  function drawVehicle(t, sx, sy, angle, alpha, c, now) {
+    const look = LOOKS[t.line.type] ?? LOOKS.metro;
+    const k = size * look.scale;
+    const fill = byLoad ? occupancyColor(loadOf?.(t) ?? 0) : t.line.color;
+    // Coloured by crowding, the colour is the information: fill the whole body then.
+    const body = byLoad ? fill : c.body;
+    const selected = t.id === selectedId;
+    const detail = k >= DETAIL_FROM;
+    const a = (angle * Math.PI) / 180;
+    const cos = Math.cos(a) * k * dpr;
+    const sin = Math.sin(a) * k * dpr;
+    ctx.setTransform(cos, sin, -sin, cos, sx * dpr, sy * dpr);
+    ctx.globalAlpha = alpha;
+    const line = Math.max(0.75, 1.5 * Math.min(size, 1)) / k; // outline width in screen px, in shape units
+    // 3D view: how far up the roof is drawn (canvas px, straight up the plane: that is
+    // towards the viewer once the stage is tilted), and drawing at a height.
+    const lift = tiltNow * (look.height ?? 0) * k * TILT_LIFT;
+    const at = (h) => ctx.setTransform(cos, sin, -sin, cos, sx * dpr, (sy - h) * dpr);
+    // The side walls: the footprint filled again and again on the way up, darker than the
+    // roof; ends at roof height, where the rest of the vehicle is drawn.
+    const raise = (path, wall) => {
+      if (lift < 0.4) return;
+      const n = Math.min(7, Math.ceil(lift / 1.4));
+      ctx.fillStyle = wall;
+      for (let i = 0; i < n; i++) {
+        at((lift * i) / n);
+        ctx.fill(path);
+      }
+      at(lift);
+    };
+
+    if (size < DOTS_BELOW) {
+      ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
+      const r = 2 + 2 * size; // ~3 px across the overview
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, 2 * Math.PI);
+      if (selected) {
+        const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin((now / 1600) * 2 * Math.PI);
+        ctx.shadowColor = c.ink;
+        ctx.shadowBlur = (3 + 5 * pulse) * dpr;
+      }
+      // In the line's colour with a white rim: a bead on its line, not a gap in it.
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = selected ? 2 : 1;
+      ctx.strokeStyle = selected ? c.ink : c.dark ? c.land : 'rgba(255, 255, 255, 0.7)';
+      ctx.stroke();
+      return;
+    }
+
+    // Pulsing halo (1.6 s period) around the selected vehicle, cast by its body.
+    const halo = () => {
+      if (!selected) return;
+      const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin((now / 1600) * 2 * Math.PI);
+      ctx.shadowColor = c.ink;
+      ctx.shadowBlur = (3 + 5 * pulse) * dpr;
+    };
+
+    // A soft shadow down and to the right of every vehicle (the same direction on screen
+    // whichever way it faces), so they sit above the map.
+    const shadowAt = (path) => {
+      const ox = (1.1 * Math.cos(a) + 1.6 * Math.sin(a)) / Math.max(0.5, k);
+      const oy = (-1.1 * Math.sin(a) + 1.6 * Math.cos(a)) / Math.max(0.5, k);
+      ctx.translate(ox, oy);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.fill(path);
+      ctx.translate(-ox, -oy);
+    };
+
+    if (t.line.type === 'ferry') {
+      if (detail && t.state === 'moving') {
+        ctx.strokeStyle = WAKE;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = alpha * 0.6;
+        ctx.stroke(look.wake);
+        ctx.globalAlpha = alpha;
+      }
+      shadowAt(look.hull);
+      raise(look.hull, '#aab2bc');
+      halo();
+      ctx.fillStyle = HULL;
+      ctx.fill(look.hull);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#c9cdd2';
+      ctx.fill(look.deck);
+      // A band in the line colour along the hull, between its edge and the deck.
+      ctx.strokeStyle = fill;
+      ctx.lineWidth = 1.3;
+      ctx.stroke(look.deck);
+      ctx.fillStyle = HULL;
+      ctx.fill(look.cabin);
+      if (detail) {
+        ctx.fillStyle = '#eef0f2';
+        ctx.fill(look.upper);
+        ctx.fillStyle = 'rgba(30, 45, 60, 0.75)';
+        ctx.fill(look.windows);
+        ctx.fill(look.bridge);
+        ctx.fillStyle = fill;
+        ctx.fill(look.funnel);
+        ctx.fillStyle = '#1d1d1b';
+        ctx.fill(look.funnelTop);
+      }
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = selected ? 3 / k : line;
+      ctx.strokeStyle = HULL_EDGE;
+      ctx.stroke(look.hull);
+      if (detail) {
+        ctx.lineWidth = line * 0.5;
+        ctx.stroke(look.cabin);
+      }
+      return;
+    }
+
+    if (t.line.type === 'cablecar') {
+      shadowAt(look.body);
+      raise(look.body, wallOf(body));
+      // The cable at the cabin's roof: it hangs from it.
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = line;
+      ctx.stroke(look.cable);
+      halo();
+      ctx.fillStyle = body;
+      ctx.fill(look.body);
+      ctx.shadowBlur = 0;
+      if (detail) {
+        ctx.fillStyle = byLoad ? 'rgba(255, 255, 255, 0.72)' : fill;
+        ctx.fill(look.windows);
+      }
+      ctx.lineWidth = selected ? 3 / k : line;
+      ctx.stroke(look.body);
+      return;
+    }
+
+    // Trains, trams, funiculars, Metrobüs. Small: one capsule in the line's colour with a
+    // white rim and a lighter ridge, so it reads as a train on its line (a silver capsule
+    // over the line cut it into dashes).
+    if (k < CARS_FROM) {
+      shadowAt(look.capsule);
+      raise(look.capsule, wallOf(fill));
+      halo();
+      ctx.fillStyle = fill;
+      ctx.fill(look.capsule);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+      ctx.fill(look.capsuleRidge);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = selected ? 3 / k : 1.4 / k;
+      ctx.strokeStyle = selected ? c.ink : RIM;
+      ctx.stroke(look.capsule);
+      return;
+    }
+    if (look.doors && !byLoad) {
+      drawLivery(look, fill, selected, line, c, k, shadowAt, halo, raise);
+      return;
+    }
+    shadowAt(look.body);
+    raise(look.body, wallOf(body));
+    halo();
+    ctx.fillStyle = body;
+    ctx.fill(look.body);
+    ctx.shadowBlur = 0;
+    // Rounded roof: darker sides, and the ridge as the line-colour stripe.
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+    ctx.fill(look.sides);
+    ctx.fillStyle = byLoad ? 'rgba(255, 255, 255, 0.26)' : fill;
+    ctx.fill(look.ridge);
+    if (detail) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fill(look.gangways);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fill(look.roofUnits);
+      ctx.fillStyle = 'rgba(12, 18, 28, 0.78)';
+      ctx.fill(look.windscreen);
+      ctx.fillStyle = '#fff6cf';
+      ctx.fill(look.headlights);
+      ctx.fillStyle = '#ff4a3d';
+      ctx.fill(look.taillights);
+      if (look.steps || look.bellows) {
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.lineWidth = 0.5;
+        ctx.stroke(look.steps ?? look.bellows);
+      }
+    }
+    // A thin darker edge (an ink outline on every car made trains look like strings of beads).
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = selected ? 3 / k : line * 0.7;
+    ctx.strokeStyle = selected ? c.ink : 'rgba(0, 0, 0, 0.55)';
+    ctx.stroke(look.body);
+  }
+
+  // Silver livery (consist doors): body shaded from the roof's middle to its sides,
+  // windows, doors in the line colour, bellows, roof gear and the cab ends.
+  const silver = new Map(); // look -> gradient across the body (user space, so reusable)
+  function drawLivery(look, color, selected, line, c, k, shadowAt, halo, raise) {
+    let g = silver.get(look);
+    if (!g) {
+      const hw = look.halfWidth;
+      g = ctx.createLinearGradient(0, -hw, 0, hw);
+      g.addColorStop(0, '#b9c0cc');
+      g.addColorStop(0.2, '#e4e8ef');
+      g.addColorStop(0.5, '#f8f9fb');
+      g.addColorStop(0.8, '#e4e8ef');
+      g.addColorStop(1, '#b9c0cc');
+      silver.set(look, g);
+    }
+    shadowAt(look.body);
+    raise(look.body, '#a7aebb');
+    halo();
+    ctx.fillStyle = '#3a3e45';
+    ctx.fill(look.bellows);
+    ctx.fillStyle = g;
+    ctx.fill(look.body);
+    ctx.shadowBlur = 0;
+    const fine = k >= 1.4; // windows and door glass only once they are a few pixels across
+    ctx.fillStyle = color;
+    ctx.fill(look.doors);
+    if (fine) {
+      ctx.fillStyle = 'rgba(38, 44, 54, 0.88)';
+      ctx.fill(look.windows);
+      ctx.fillStyle = 'rgba(20, 26, 36, 0.55)';
+      ctx.fill(look.doorGlass);
+      ctx.fillStyle = '#c4c9d1';
+      ctx.fill(look.roofGear);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.lineWidth = 0.22;
+      ctx.stroke(look.bellowRibs);
+      if (look.steps) {
+        ctx.strokeStyle = 'rgba(40, 46, 56, 0.35)';
+        ctx.lineWidth = 0.3;
+        ctx.stroke(look.steps);
+      }
+    } else {
+      ctx.fillStyle = 'rgba(38, 44, 54, 0.6)';
+      ctx.fill(look.windows);
+    }
+    // Close up the doors carry the line colour; smaller, a wide stripe along the roof does.
+    ctx.fillStyle = color;
+    ctx.fill(fine ? look.roofStripe : look.ridge);
+    ctx.fillStyle = '#2b2f36';
+    ctx.fill(look.rearEnd);
+    ctx.fillStyle = 'rgba(12, 18, 28, 0.85)';
+    ctx.fill(look.windscreen);
+    ctx.fillStyle = '#fff6cf';
+    ctx.fill(look.headlights);
+    ctx.fillStyle = '#ff4a3d';
+    ctx.fill(look.taillights);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = selected ? 3 / k : line * 0.6;
+    ctx.strokeStyle = selected ? c.ink : 'rgba(20, 24, 32, 0.6)';
+    ctx.stroke(look.body);
+  }
+
+  // Breakdowns (sim/incidents.js): a red ring spreads again and again from a vehicle that
+  // has broken down, with a "!" badge; vehicles held up behind it get a thin amber ring.
+  const ALERT = '#e5322d';
+  const HELD = '#f2a516';
+  function drawAlerts(queue, now) {
+    for (const q of queue) {
+      const t = q.t;
+      if (!t.held) continue;
+      ctx.setTransform(dpr, 0, 0, dpr, q.sx * dpr, q.sy * dpr);
+      const r0 = size < DOTS_BELOW ? 5 : 6 + 7 * size;
+      if (!t.broken) {
+        ctx.globalAlpha = q.alpha * 0.9;
+        ctx.beginPath();
+        ctx.arc(0, 0, r0 * 0.85, 0, 2 * Math.PI);
+        ctx.strokeStyle = HELD;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        continue;
+      }
+      const p = reducedMotion ? 0.4 : (now % 1400) / 1400;
+      ctx.globalAlpha = q.alpha * (1 - p);
+      ctx.beginPath();
+      ctx.arc(0, 0, r0 + p * 12, 0, 2 * Math.PI);
+      ctx.strokeStyle = ALERT;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // The badge, up and to the right.
+      const b = Math.max(5, 4 + 2.5 * size);
+      const bx = r0 * 0.75;
+      const by = -r0 * 0.75;
+      ctx.globalAlpha = q.alpha;
+      ctx.beginPath();
+      ctx.arc(bx, by, b, 0, 2 * Math.PI);
+      ctx.fillStyle = ALERT;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = `800 ${Math.round(b * 1.5)}px Inter, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', bx, by + 0.5);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Zoomed out every vehicle is a dot in its line's colour with a white rim (drawVehicle):
+  // drawn together, one path per colour and alpha, instead of a fill and a stroke each — the
+  // same picture with a few dozen canvas calls instead of thousands (within a colour the rims
+  // now all go over the fills). The selected vehicle, with its halo, goes on its own as before.
+  // Vehicles of a colour closer than DOT_SPACING dots to one already drawn are left out: the
+  // Metrobüs, a bus every few seconds, was a solid string of beads hiding its own line.
+  // İETT buses (the bus layer) are smaller, fainter and further apart, under the rail and
+  // ferry dots: thousands of them at full size covered the city in blue.
+  // On a dark map the rim is the land's colour, not white: white rims on every dot drew each
+  // line as a white dashed line (Marmaray, M4) and the Metrobüs as a glaring string of pearls;
+  // a dot in its line's colour with a dark edge reads as a bead on the line instead.
+  // The Metrobüs (a bus every minute or so) keeps its dots further apart than the trains'.
+  const DOT_SPACING = 2.4; // radii between centres
+  const DENSE_SPACING = { bus: 4.2 }; // by line type, where vehicles follow closely
+  const BUS_DOT = { r: 0.7, alpha: 0.8, spacing: 3.2 }; // of a vehicle's radius / alpha / spacing
+  const DARK_RIM_ALPHA = 0.85;
+  function drawDots(queue, c, now) {
+    const rr = 2 + 2 * size;
+    const groups = new Map(); // "colour|alpha" -> [q]
+    const taken = new Map(); // colour -> Map(screen cell -> the dot drawn there)
+    const single = [];
+    for (const q of queue) {
+      if (q.t.id === selectedId) {
+        single.push(q);
+        continue;
+      }
+      const cell = rr * (q.t.bus ? BUS_DOT.r * BUS_DOT.spacing : (DENSE_SPACING[q.t.line.type] ?? DOT_SPACING));
+      let cells = taken.get(q.t.line.color);
+      if (!cells) taken.set(q.t.line.color, (cells = new Map()));
+      const cx = Math.floor(q.sx / cell);
+      const cy = Math.floor(q.sy / cell);
+      let near = false;
+      for (let i = cx - 1; i <= cx + 1 && !near; i++) {
+        for (let j = cy - 1; j <= cy + 1 && !near; j++) {
+          const o = cells.get(i * 1e5 + j);
+          if (o && Math.hypot(o.sx - q.sx, o.sy - q.sy) < cell) near = true;
+        }
+      }
+      if (near) continue;
+      cells.set(cx * 1e5 + cy, q);
+      const k = `${q.t.bus ? 'b' : 'v'}|${q.t.line.color}|${q.alpha}`;
+      let g = groups.get(k);
+      if (!g) groups.set(k, (g = []));
+      g.push(q);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineWidth = c.dark ? 1.2 : 1;
+    const rim = c.dark ? c.land : 'rgba(255, 255, 255, 0.7)';
+    ctx.strokeStyle = rim;
+    // Buses first (underneath).
+    const ordered = [...groups.values()].sort((a, b) => Number(Boolean(b[0].t.bus)) - Number(Boolean(a[0].t.bus)));
+    for (const g of ordered) {
+      const bus = Boolean(g[0].t.bus);
+      const r = bus ? rr * BUS_DOT.r : rr;
+      ctx.globalAlpha = g[0].alpha * (bus ? BUS_DOT.alpha : 1);
+      ctx.beginPath();
+      for (const q of g) {
+        ctx.moveTo(q.sx + r, q.sy);
+        ctx.arc(q.sx, q.sy, r, 0, 2 * Math.PI);
+      }
+      ctx.fillStyle = g[0].t.line.color;
+      ctx.fill();
+      if (bus) continue; // (a rim would make a bus speck mostly white)
+      if (c.dark) ctx.globalAlpha *= DARK_RIM_ALPHA;
+      ctx.stroke();
+    }
+    for (const q of single) drawVehicle(q.t, q.sx, q.sy, q.angle, q.alpha, c, now);
+  }
+
+  // Ferry wakes: each moving ferry leaves a trail of foam where it has been (world
+  // positions, so it stays on the water while panning), widening and fading with age.
+  // A ferry slowing down to a pier leaves a shorter trail; stopped, it fades away.
+  const WAKE_MS = 2600;
+  function noteWake(s, t, now) {
+    if (t.line.type !== 'ferry') return;
+    s.trail ??= [];
+    const last = s.trail.at(-1);
+    // (Only when it has actually moved: paused, or stopped at a pier, the trail just fades.)
+    const x = s.wx ?? t.x; // (where it is drawn: beside the pier when berthing)
+    const y = s.wy ?? t.y;
+    const moved = !last || Math.hypot(x - last.x, y - last.y) > 0.05;
+    if (t.state === 'moving' && moved && (!last || now - last.t > 70)) s.trail.push({ x, y, t: now });
+    while (s.trail.length && now - s.trail[0].t > WAKE_MS) s.trail.shift();
+  }
+  function drawWakes(v, now) {
+    if (reducedMotion) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#ffffff';
+    for (const s of state.values()) {
+      const tr = s.trail;
+      if (!tr || tr.length < 2) continue;
+      for (let i = 1; i < tr.length; i++) {
+        const age = (now - tr[i].t) / WAKE_MS;
+        if (age >= 1) continue;
+        ctx.globalAlpha = 0.32 * (1 - age) ** 1.4;
+        ctx.lineWidth = (2 + 14 * age) * Math.max(0.5, size) * dpr;
+        ctx.beginPath();
+        ctx.moveTo(((tr[i - 1].x - v.x) / v.upp) * dpr, ((tr[i - 1].y - v.y) / v.upp) * dpr);
+        ctx.lineTo(((tr[i].x - v.x) / v.upp) * dpr, ((tr[i].y - v.y) / v.upp) * dpr);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Departure pulses: when a vehicle leaves a station a ring in its line colour spreads
+  // from it and fades, so busy stations beat like a pulse in the rush hour.
+  const PULSE_MS = 1100;
+  const MAX_PULSES = 400;
+  let pulsesOn = true;
+  let pulses = []; // { x, y (world), color, start }
+  const lastState = new Map(); // trip id -> 'dwelling' | 'moving'
+  function notePulses(trains, now) {
+    if (!pulsesOn || reducedMotion) return;
+    for (const t of trains) {
+      const was = lastState.get(t.id);
+      lastState.set(t.id, t.state);
+      if (was === 'dwelling' && t.state === 'moving' && pulses.length < MAX_PULSES) {
+        pulses.push({ x: t.at.x, y: t.at.y, color: t.line.color, start: now });
+      }
+    }
+    if (lastState.size > trains.length * 2) {
+      const ids = new Set(trains.map((t) => t.id));
+      for (const id of lastState.keys()) if (!ids.has(id)) lastState.delete(id);
+    }
+  }
+  function drawPulses(v, now) {
+    if (!pulses.length) return;
+    pulses = pulses.filter((p) => now - p.start < PULSE_MS);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const maxR = Math.max(10, 26 * Math.min(1.4, size + 0.3)) * dpr;
+    ctx.lineWidth = 2 * dpr;
+    for (const p of pulses) {
+      const f = (now - p.start) / PULSE_MS;
+      const sx = ((p.x - v.x) / v.upp) * dpr;
+      const sy = ((p.y - v.y) / v.upp) * dpr;
+      if (sx < -maxR || sy < -maxR || sx > canvas.width + maxR || sy > canvas.height + maxR) continue;
+      ctx.globalAlpha = 0.7 * (1 - f) ** 1.5;
+      ctx.strokeStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(sx, sy, maxR * (0.25 + 0.75 * f), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Night lights: a soft glow in the line colour under each vehicle (0 by day, 1 at night).
+  // One small radial-gradient sprite per colour, drawn additively.
+  let glow = 0;
+  const glowSprites = new Map();
+  function glowSprite(color) {
+    let c = glowSprites.get(color);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.35, `${color}88`);
+    grad.addColorStop(1, `${color}00`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    glowSprites.set(color, c);
+    return c;
+  }
+  // How strongly a vehicle glows: light colours (Metrobüs cream, M9 yellow) and lines with
+  // vehicles packed close together (Metrobüs: one a minute) would otherwise add up to a
+  // white band, so they glow less.
+  const GLOW_BY_TYPE = { bus: 0.35, tram: 0.8 };
+  const glowWeights = new Map();
+  function glowWeight(line) {
+    let w = glowWeights.get(line.code);
+    if (w !== undefined) return w;
+    const m = /^#?([0-9a-f]{6})$/i.exec(line.color ?? '');
+    const [r, g, b] = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255) : [0.5, 0.5, 0.5];
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    w = (GLOW_BY_TYPE[line.type] ?? 1) * (1 - 0.55 * lum);
+    glowWeights.set(line.code, w);
+    return w;
+  }
+  function drawGlows(list) {
+    if (glow < 0.05 || !list.length) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // 'screen' brightens like light but never past the colour itself (additive 'lighter'
+    // turned overlapping glows white).
+    ctx.globalCompositeOperation = 'screen';
+    const r = Math.max(8, 16 * size) * dpr;
+    // (Zoomed out, the İETT buses' glows would only be a haze over the city: left out.)
+    const dots = size < DOTS_BELOW;
+    for (const q of list) {
+      if (dots && q.t.bus) continue;
+      ctx.globalAlpha = glow * 0.22 * q.alpha * glowWeight(q.t.line);
+      ctx.drawImage(glowSprite(q.t.line.color), q.sx * dpr - r, q.sy * dpr - r, 2 * r, 2 * r);
+    }
+    // Headlights: a warm beam ahead of every moving vehicle drawn as itself (not as a dot).
+    if (!dots) {
+      const beam = beamSprite();
+      for (const q of list) {
+        if (q.t.state !== 'moving' || q.t.held) continue;
+        const look = LOOKS[q.t.line.type] ?? LOOKS.metro;
+        const k = size * look.scale * dpr;
+        const a = (q.angle * Math.PI) / 180;
+        const cos = Math.cos(a);
+        const sin = Math.sin(a);
+        // From the nose (about 15 shape units ahead of the middle), 46 long and 26 wide.
+        ctx.setTransform(cos * k, sin * k, -sin * k, cos * k, q.sx * dpr, q.sy * dpr);
+        ctx.globalAlpha = glow * 0.5 * q.alpha * (q.t.bus ? 0.6 : 1);
+        ctx.drawImage(beam, 13, -13, 46, 26);
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+  // A headlight beam pointing right: brightest at its left end, fading and widening ahead.
+  let beamCanvas = null;
+  function beamSprite() {
+    if (beamCanvas) return beamCanvas;
+    const c = document.createElement('canvas');
+    c.width = 92;
+    c.height = 52;
+    const g = c.getContext('2d');
+    g.beginPath();
+    g.moveTo(0, 22);
+    g.lineTo(92, 0);
+    g.lineTo(92, 52);
+    g.lineTo(0, 30);
+    g.closePath();
+    const along = g.createLinearGradient(0, 0, 92, 0);
+    along.addColorStop(0, 'rgba(255, 236, 190, 0.95)');
+    along.addColorStop(0.45, 'rgba(255, 226, 170, 0.35)');
+    along.addColorStop(1, 'rgba(255, 220, 160, 0)');
+    g.fillStyle = along;
+    g.fill();
+    // Soft sides (canvas filters aren't in every Safari): keep the middle, fade the edges.
+    const across = g.createLinearGradient(0, 0, 0, 52);
+    across.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    across.addColorStop(0.5, 'rgba(0, 0, 0, 1)');
+    across.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.globalCompositeOperation = 'destination-in';
+    g.fillStyle = across;
+    g.fillRect(0, 0, 92, 52);
+    beamCanvas = c;
+    return c;
+  }
+
+  function draw(trains) {
+    if (!width || !view) return;
+    const now = performance.now();
+    const c = themeColors(now);
+    const v = view();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const baseAlpha = isRouteMode?.() ? ROUTE_ALPHA : 1;
+    const env = { ctx, dpr, size, now, width, height, view: v, colors: c, alpha: baseAlpha, toScreen: (x, y) => [(x - v.x) / v.upp, (y - v.y) / v.upp] };
+    for (const l of layers) if (!l.over) drawLayer(l, env);
+
+    const seen = new Set();
+    let selected = null;
+    // Vehicles are collected first so the night glows can go underneath all of them.
+    const queue = [];
+    // A focused İETT bus line ("bus:19F", the bus panel) stands out at full strength over the
+    // faded map (its way is drawn as a route); everything else fades as with a route.
+    const busFocus = focusCode?.startsWith('bus:') ? focusCode.slice(4) : null;
+    const drawOne = (s, t, fade) => {
+      const alpha = busFocus
+        ? t.bus && t.link.code === busFocus
+          ? fade
+          : baseAlpha * fade * 0.6
+        : baseAlpha * fade * (focusCode && t.line.code !== focusCode ? DIMMED_ALPHA : 1);
+      queue.push({ sx: s.sx, sy: s.sy, angle: s.angle, t, alpha });
+    };
+
+    for (const t of trains) {
+      seen.add(t.id);
+      let s = state.get(t.id);
+      if (!s) {
+        s = { angle: t.angle, born: reducedMotion ? -Infinity : now };
+        state.set(t.id, s);
+      }
+      // Turn smoothly towards the track heading instead of snapping (e.g. leaving a station).
+      const diff = ((((t.angle - s.angle) % 360) + 540) % 360) - 180;
+      s.angle = reducedMotion || Math.abs(diff) < 0.5 ? t.angle : s.angle + diff * TURN_RATE;
+      let sx = (t.x - v.x) / v.upp;
+      let sy = (t.y - v.y) / v.upp;
+      s.train = t;
+      // Far off the canvas: no lane to work out (a lane is a few px; the margin covers it).
+      if (sx < -CULL_PX - OFF_MARGIN || sy < -CULL_PX - OFF_MARGIN || sx > width + CULL_PX + OFF_MARGIN || sy > height + CULL_PX + OFF_MARGIN) {
+        s.sx = sx;
+        s.sy = sy;
+        s.wx = s.wy = undefined;
+        noteWake(s, t, now);
+        continue;
+      }
+      // Shared track: shift sideways onto this line's lane (İETT buses keep to their street).
+      const off = t.bus ? 0 : (sideOffset?.(t.line.code, t.at?.id, t.next?.id) ?? 0);
+      if (off) {
+        const a = (t.angle * Math.PI) / 180;
+        sx += Math.sin(a) * off;
+        sy -= Math.cos(a) * off;
+      }
+      // A ferry at or near a pier: its own berth along the shore (drawn as boats, not dots).
+      const b = t.line.type === 'ferry' && size >= DOTS_BELOW ? berth?.(t) : null;
+      if (b) {
+        const k = b.w * size * LOOKS.ferry.scale;
+        sx += (b.nx * b.slot * BERTH_WIDTH + b.ox * BERTH_OUT) * k;
+        sy += (b.ny * b.slot * BERTH_WIDTH + b.oy * BERTH_OUT) * k;
+      }
+      s.sx = sx;
+      s.sy = sy;
+      s.wx = v.x + sx * v.upp;
+      s.wy = v.y + sy * v.upp;
+      noteWake(s, t, now);
+      if (sx < -CULL_PX || sy < -CULL_PX || sx > width + CULL_PX || sy > height + CULL_PX) continue;
+      if (t.id === selectedId) {
+        selected = s; // drawn last, on top
+        continue;
+      }
+      drawOne(s, t, Math.min(1, (now - s.born) / FADE_MS));
+    }
+
+    // Trips that just ended fade out where they stopped.
+    for (const [id, s] of state) {
+      if (seen.has(id)) continue;
+      state.delete(id);
+      if (!reducedMotion && s.train) leaving.push({ s, until: now + FADE_MS });
+    }
+    if (leaving.length) {
+      leaving = leaving.filter((l) => l.until > now && !hiddenLines.has(l.s.train.line.code));
+      for (const l of leaving) {
+        // Keep up with panning and zooming while fading.
+        const t = l.s.train;
+        drawOne({ ...l.s, sx: (t.x - v.x) / v.upp, sy: (t.y - v.y) / v.upp }, t, (l.until - now) / FADE_MS);
+      }
+    }
+
+    if (selected) drawOne(selected, selected.train, 1);
+    notePulses(trains, now);
+    if (!isRouteMode?.()) {
+      drawWakes(v, now);
+      drawPulses(v, now);
+    }
+    tiltNow = tiltAt(now);
+    // Tilted, the far vehicles (higher up the plane) go first, so nearer ones stand in front.
+    if (tiltNow > 0) queue.sort((p, q) => p.sy - q.sy);
+    drawGlows(queue);
+    if (size < DOTS_BELOW && !byLoad) drawDots(queue, c, now);
+    else for (const q of queue) drawVehicle(q.t, q.sx, q.sy, q.angle, q.alpha, c, now);
+    if (stationMark && size >= DOTS_BELOW) drawStationRings(queue, v, c);
+    drawAlerts(queue, now);
+    for (const l of layers) if (l.over) drawLayer(l, env);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+  }
+
+  // A train standing at a station covered its mark, close up the whole station (the pills
+  // across M1A and M1B too): the station's outline is drawn again over it, a thin ring with
+  // an edge in the land's colour, the train still seen inside. Rail only (ferries lie off
+  // their piers, İETT buses at their own stops), as faded as the train.
+  function drawStationRings(queue, v, c) {
+    const at = new Map(); // station id -> alpha
+    for (const { t, alpha } of queue) {
+      if (t.state !== 'dwelling' || !t.at || t.bus || t.line.type === 'ferry') continue;
+      at.set(t.at.id, Math.max(at.get(t.at.id) ?? 0, alpha));
+    }
+    for (const [id, alpha] of at) {
+      const m = stationMark(id);
+      if (!m) continue;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.translate((m.x - v.x) / v.upp, (m.y - v.y) / v.upp);
+      ctx.beginPath();
+      if (m.axis) {
+        ctx.rotate(Math.atan2(m.axis[0], -m.axis[1]));
+        roundRect(ctx, -m.half - m.r, -m.r, 2 * (m.half + m.r), 2 * m.r, m.r);
+      } else {
+        ctx.arc(0, 0, m.r, 0, 2 * Math.PI);
+      }
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = c.land;
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = m.stroke ?? c.transferRing;
+      ctx.stroke();
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+
+  // Extra layers drawn with the vehicles (js/render/extras.js): under them, or over them
+  // with `over`. draw(env) gets { ctx, dpr, size, now, width, height, view, colors, alpha,
+  // toScreen(x, y) -> screen px } and draws in screen px (the transform is set to dpr).
+  function drawLayer(l, env) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+    l.draw(env);
+  }
+
+  // Redraw at the new zoom right away (matters while paused).
+  // (Runs every frame while zooming: just note the size; the animation loop redraws
+  // the vehicles each frame anyway, so drawing here too would do it twice.)
+  function setScale(unitsPerPixel, zoom = 1) {
+    size = sizeForZoom(zoom);
+  }
+
+  function setSelected(id) {
+    selectedId = id;
+    draw(lastTrains);
+  }
+
+  // Nearest vehicle to world point (x, y) within maxDist world units, or null (an İETT bus
+  // only where buses are drawn: busFleet.js).
+  function hitTest(x, y, maxDist) {
+    let best = null;
+    let bestD = maxDist;
+    for (const t of lastTrains) {
+      const d = Math.hypot(t.x - x, t.y - y);
+      if (d <= bestD) {
+        bestD = d;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  function setHiddenLines(hidden) {
+    hiddenLines = hidden;
+  }
+
+  // Colour vehicles by occupancy instead of line colour.
+  function setColorByLoad(on) {
+    byLoad = on;
+    draw(lastTrains);
+  }
+
+  // Fade vehicles of other lines while one line is in focus (null clears; "bus:19F": an İETT
+  // bus line's buses).
+  function setFocusLine(code) {
+    focusCode = code;
+    draw(lastTrains);
+  }
+
+  // Redraw without new positions (e.g. after the theme or route view changed).
+  const redraw = () => draw(lastTrains);
+
+  return {
+    update,
+    setLayers(list) {
+      layers = list;
+    },
+    setScale,
+    setSelected,
+    hitTest,
+    setHiddenLines,
+    setColorByLoad,
+    setFocusLine,
+    redraw,
+    // Rings spreading from stations as vehicles leave them.
+    setPulses(on) {
+      pulsesOn = on;
+      if (!on) pulses = [];
+    },
+    // 0 (day) … 1 (night): how strongly vehicles glow.
+    setGlow(level) {
+      glow = level;
+    },
+    // The 3D view on or off: vehicles rise to their height (or settle) with the tilt.
+    setTilt(on) {
+      const now = performance.now();
+      tilt = { from: tiltAt(now), to: on ? 1 : 0, at: now };
+    },
+  };
+}

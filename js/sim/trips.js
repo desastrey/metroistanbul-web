@@ -1,0 +1,135 @@
+// Where passengers start and end their trips.
+//
+// Every station belongs to a district (the nearest district centre in places.json),
+// which has residents (`homes`) and workplaces (`jobs`) in data/demand.json. In the
+// morning peak most of the extra trips go from homes to jobs, in the evening back;
+// other trips go between any two stations. A station's own size (lines, transfers,
+// line type — `baseWeights`) still scales everything. Long trips are less likely
+// than short ones (TRIP_LENGTH_KM).
+//
+// Without district data every trip is "other", weighted by station size only.
+//
+// With real ridership (ridership.js, data/ridership.json) trips start and end where real
+// passengers board at that time of day instead; districts then only name the station's area.
+
+import { COMMUTE_SHARE, TRIP_CHOICE, TRIP_LENGTH_KM } from './config.js';
+import { peakShares } from './demand.js';
+
+const DEFAULT_DISTRICT = { homes: 250, jobs: 1 };
+const AVG_HOMES = 400; // thousand residents: a district this size counts as 1
+const MAX_TRIES = 12;
+
+function km(a, b) {
+  const rad = Math.PI / 180;
+  const dx = (b.lng - a.lng) * Math.cos(((a.lat + b.lat) / 2) * rad) * 111.32;
+  const dy = (b.lat - a.lat) * 110.57;
+  return Math.hypot(dx, dy);
+}
+
+// Weighted random index from cumulative weights.
+function sampler(weights) {
+  const cum = new Float64Array(weights.length);
+  let sum = 0;
+  weights.forEach((w, i) => (cum[i] = sum += w));
+  return () => {
+    const r = Math.random() * sum;
+    let lo = 0;
+    let hi = cum.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cum[mid] <= r) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+}
+
+// stationIds, baseWeights: parallel arrays. places: places.json (districts), demand: demand.json,
+// ridership: ridership.js model (optional), costOf(originId, destId): { seconds, changes } on
+// the network (routing.js cost), which then decides how far trips go instead of distance.
+export function createTripModel(network, stationIds, baseWeights, { places = null, demand = null, ridership = null, costOf = null } = {}) {
+  const st = stationIds.map((id) => network.stations.get(id));
+  const centres = places?.districts ?? [];
+  const districtOf = st.map((s) => {
+    let best = null;
+    let bestD = Infinity;
+    for (const c of centres) {
+      const d = km(s, c);
+      if (d < bestD) [best, bestD] = [c.name, d];
+    }
+    return best;
+  });
+  const info = (name) => (name && demand?.districts?.[name]) || DEFAULT_DISTRICT;
+
+  const homes = baseWeights.map((w, i) => w * (info(districtOf[i]).homes / AVG_HOMES));
+  const jobs = baseWeights.map((w, i) => w * info(districtOf[i]).jobs);
+  const enabled = Boolean(demand && centres.length);
+  const any = enabled ? homes.map((h, i) => h + jobs[i]) : baseWeights;
+  const pickHome = sampler(homes);
+  const pickJob = sampler(jobs);
+  const pickAny = sampler(any);
+
+  // How likely a trip from i to j is kept (0..1): by time and changes on the network, or
+  // by distance without a router.
+  function keep(i, j) {
+    if (!costOf) return Math.exp(-km(st[i], st[j]) / TRIP_LENGTH_KM);
+    const c = costOf(stationIds[i], stationIds[j]);
+    if (!c) return 0;
+    return Math.exp(-(c.seconds + c.changes * TRIP_CHOICE.changeCost) / TRIP_CHOICE.timeScale);
+  }
+
+  // Draw a destination from `pick`, preferring ones closer to `origin`; after MAX_TRIES
+  // draws, the likeliest of them.
+  function destination(origin, pick) {
+    let best = -1;
+    let bestP = -1;
+    for (let k = 0; k < MAX_TRIES; k++) {
+      const j = pick();
+      if (j === origin) continue;
+      const p = keep(origin, j);
+      if (Math.random() < p) return j;
+      if (p > bestP) [best, bestP] = [j, p];
+    }
+    return best >= 0 ? best : null;
+  }
+
+  // What kind of trips start at time t: { toWork, toHome, other } (sums to 1), or null
+  // with real ridership (which doesn't tell commuting from other trips).
+  function mix(t) {
+    if (ridership) return null;
+    if (!enabled) return { toWork: 0, toHome: 0, other: 1 };
+    const { morning, evening } = peakShares(t);
+    const toWork = COMMUTE_SHARE * morning;
+    const toHome = COMMUTE_SHARE * evening;
+    return { toWork, toHome, other: 1 - toWork - toHome };
+  }
+
+  return {
+    mix,
+    // One trip starting at time t: { origin, dest, kind } (station ids), or null.
+    pick(t) {
+      if (ridership) {
+        const o = ridership.origin(t);
+        const to = ridership.destSampler(t);
+        const d = o === null || !to ? null : destination(o, to);
+        return d === null ? null : { origin: stationIds[o], dest: stationIds[d], kind: 'other' };
+      }
+      const m = mix(t);
+      const r = Math.random();
+      let kind = 'other';
+      let from = pickAny;
+      let to = pickAny;
+      if (r < m.toWork) [kind, from, to] = ['work', pickHome, pickJob];
+      else if (r < m.toWork + m.toHome) [kind, from, to] = ['home', pickJob, pickHome];
+      const o = from();
+      const d = destination(o, to);
+      return d === null ? null : { origin: stationIds[o], dest: stationIds[d], kind };
+    },
+    // { district, homes, jobs } for a station (homes/jobs of its district), or null.
+    areaOf(stationId) {
+      const i = stationIds.indexOf(stationId);
+      if (i < 0 || !districtOf[i]) return null;
+      return { district: districtOf[i], ...info(districtOf[i]) };
+    },
+  };
+}

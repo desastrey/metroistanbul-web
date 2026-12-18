@@ -1,0 +1,3418 @@
+:root {
+  --bg: #f6f5f1;
+  --surface: #ffffff;
+  --ink: #1d1d1b;
+  --ink-muted: #6b6b66;
+  --vehicle: #f1efe9; /* vehicle bodies (trainRenderer.js) */
+  --bike: #2e8b57; /* bicycle legs of a route */
+  --car: #d9480f; /* a journey's way by car */
+  --bus: #2f6fd0; /* İETT buses: badges, their way on the map, the bus panel */
+  --border: #dcdad3;
+  --station-fill: #ffffff;
+  --transfer-fill: #ffffff;
+  --transfer-stroke: #1d1d1b;
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  --land: #f4f2ec;
+  --water: #cfe7f5;
+  --shore: #e6f4fb; /* shallow water along the shore (mapRenderer.js) */
+  /* Critical stretches (sim/critical.js): one orange-red ramp, light (least) → dark (most). */
+  /* The access map (main.js accessMapCtl): share of the workplaces within reach, light → dark;
+     what a what-if adds, grey (about the same) then light → dark purple. */
+  --acc-0: #84b9f3; --acc-1: #519ced; --acc-2: #257de0; --acc-3: #1b64be; --acc-4: #0f4a96; --acc-5: #0e3d7e;
+  --gain-0: #b4b4b0; --gain-1: #cbc9e2; --gain-2: #9e9ac8; --gain-3: #6a51a3; --gain-4: #3f007d;
+  --crit-0: #ea8a4c;
+  --crit-1: #d96634;
+  --crit-2: #bd4824;
+  --crit-3: #963319;
+  --crit-4: #6a2110;
+  /* Bosphorus crossings: modes (stacked in this order, the first five categorical slots of the
+     validated palette) and the two ways on the map (slots 7 and 8, an adjacent pair). */
+  --cx-0: #257de0;
+  --cx-1: #f47230;
+  --cx-2: #00b894;
+  --cx-3: #f2a600;
+  --cx-4: #ee7fac;
+  --flow-0: #6a4ce2;
+  --flow-1: #ec4647;
+  /* Streets on the standard and clean maps (render/streets.worker.js): a street, its edge, and
+     the plain stroke it is when too thin for both; motorways, major roads, the rest. */
+  --street-motorway: #fdecc0; --street-motorway-edge: #d9b874; --street-motorway-thin: #e3c88f;
+  --street-major: #ffffff; --street-major-edge: #cdc5b3; --street-major-thin: #d0c8b6;
+  --street-street: #ffffff; --street-street-edge: #d9d2c3; --street-street-thin: #d6cfbf;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #16171a;
+    --surface: #222327;
+    --ink: #ecebe6;
+    --ink-muted: #a3a29c;
+    --vehicle: #bdbbb4; /* vehicle bodies (trainRenderer.js) */
+    --bike: #6fcf97;
+    --car: #ff8a4c;
+    --bus: #5b93e6;
+    --border: #3a3b40;
+    --station-fill: #ecebe6;
+    --transfer-fill: #ecebe6;
+    --transfer-stroke: #16171a;
+    --shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    --land: #25282d;
+    --water: #0f1d29;
+    --shore: #1b3447;
+    --glow-base: 0.3; /* the lines glow a little on the dark map by day too, */
+    --glow-k: 1; /* and fully at night (on the light map: 0.4, a glow there reads as a smudge) */
+    /* On the dark map the ramp runs the other way: the most critical brightest. */
+    --crit-0: #923a1c;
+    --crit-1: #b54723;
+    --crit-2: #d8602f;
+    --crit-3: #ef894e;
+    --crit-4: #fbb582;
+    --acc-0: #1757ac; --acc-1: #2370cd; --acc-2: #338ced; --acc-3: #6aabf1; --acc-4: #9dc8f7; --acc-5: #cce3fd;
+    --gain-0: #55565b; --gain-1: #54479a; --gain-2: #7d6fc4; --gain-3: #a99de0; --gain-4: #d6cff5;
+    --cx-0: #338ced;
+    --cx-1: #e76624;
+    --cx-2: #00a888;
+    --cx-3: #d28e05;
+    --cx-4: #e24d8b;
+    --flow-0: #9887ef;
+    --flow-1: #eb6263;
+    --street-motorway: #4c4a44; --street-motorway-edge: #1b1c20; --street-motorway-thin: #46443f;
+    --street-major: #41444b; --street-major-edge: #1c1e22; --street-major-thin: #3c3f45;
+    --street-street: #36393f; --street-street-edge: #1f2125; --street-street-thin: #33363c;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #16171a;
+  --surface: #222327;
+  --ink: #ecebe6;
+  --ink-muted: #a3a29c;
+  --vehicle: #bdbbb4; /* vehicle bodies (trainRenderer.js) */
+  --bike: #6fcf97;
+  --car: #ff8a4c;
+  --bus: #5b93e6;
+  --border: #3a3b40;
+  --station-fill: #ecebe6;
+  --transfer-fill: #ecebe6;
+  --transfer-stroke: #16171a;
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  /* The sea darker than the land (it was lighter, and the coast hard to see: the dark map
+     read as one murky field), the land a little lighter than the panels. */
+  --land: #25282d;
+  --water: #0f1d29;
+  --shore: #1b3447;
+  --glow-base: 0.3;
+  --glow-k: 1;
+  --crit-0: #923a1c;
+  --crit-1: #b54723;
+  --crit-2: #d8602f;
+  --crit-3: #ef894e;
+  --crit-4: #fbb582;
+  --acc-0: #1757ac; --acc-1: #2370cd; --acc-2: #338ced; --acc-3: #6aabf1; --acc-4: #9dc8f7; --acc-5: #cce3fd;
+  --gain-0: #55565b; --gain-1: #54479a; --gain-2: #7d6fc4; --gain-3: #a99de0; --gain-4: #d6cff5;
+  --cx-0: #338ced;
+  --cx-1: #e76624;
+  --cx-2: #00a888;
+  --cx-3: #d28e05;
+  --cx-4: #e24d8b;
+  --flow-0: #9887ef;
+  --flow-1: #eb6263;
+  --street-motorway: #4c4a44; --street-motorway-edge: #1b1c20; --street-motorway-thin: #46443f;
+  --street-major: #41444b; --street-major-edge: #1c1e22; --street-major-thin: #3c3f45;
+  --street-street: #36393f; --street-street-edge: #1f2125; --street-street-thin: #33363c;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.4 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+  font-optical-sizing: auto; /* Inter's opsz axis: the large figures and titles in its display cut */
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Headings break into even lines; paragraphs don't leave one word on the last. */
+h1, h2, h3, .stat-label { text-wrap: balance; }
+p, .p-note, .p-meta { text-wrap: pretty; }
+
+/* ---------- Top bar ----------
+   It floats over the map: the map fills the window, and the bar's parts (the name, the search
+   box, the buttons) are pills on it. Between them the map stays draggable. What sits at the top
+   of the map starts below the bar (--bar-h). */
+
+.topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--bar-h);
+  padding: 12px 16px 0;
+  pointer-events: none;
+}
+
+.topbar > * { pointer-events: auto; }
+
+/* The pills: nearly opaque, as the side panel (no backdrop blur over moving vehicles). */
+.brand,
+.search input,
+.topbar:not(.compact) .topbar-actions,
+.topbar.compact .menu-toggle {
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow);
+}
+
+.brand {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.brand span { font-weight: 500; color: var(--ink-muted); }
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tb-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap; /* a two-word label wraps instead of making the bar overflow and fold (main.js) */
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* The buttons sit in one pill. */
+.topbar:not(.compact) .topbar-actions { height: 40px; padding: 3px; gap: 2px; border-radius: var(--r-pill); }
+.tb-button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
+
+.tb-button:hover { background: var(--hover); }
+.tb-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tb-button[aria-expanded="true"] { background: var(--hover); }
+.tb-button .icon { font-size: 15px; line-height: 1; }
+
+/* Color dots on the Lines button. */
+.tb-button .strip { display: inline-flex; gap: 3px; }
+.tb-button .strip span { width: 8px; height: 8px; border-radius: 50%; }
+.tb-button .strip span.off { opacity: 0.25; }
+/* In the bar, the first few colours, fading out: all of them made the button 600 px wide and
+   folded the bar into its menu on any screen. The menu shows them all. */
+.topbar:not(.compact) .tb-button .strip {
+  max-width: 70px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, #000 75%, transparent);
+  mask-image: linear-gradient(to right, #000 75%, transparent);
+}
+.topbar:not(.compact) .tb-button .strip span { flex: none; }
+
+.lines-menu { position: relative; }
+
+.legend-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  padding: 10px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+
+.legend-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 4px 8px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.legend-row:hover { background: var(--hover); }
+.legend-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.legend .swatch {
+  flex: none;
+  width: 22px;
+  height: 5px;
+  border-radius: 3px;
+}
+
+.legend .code { flex: none; font-weight: 700; min-width: 4.5em; }
+.legend .name { flex: 1; min-width: 0; color: var(--ink-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Visibility indicator: filled when shown. */
+.legend .eye {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 2px solid var(--ink-muted);
+}
+
+.legend-row[aria-pressed="true"] .eye {
+  background: var(--ink);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--surface);
+}
+
+.legend-row[aria-pressed="false"] .swatch,
+.legend-row[aria-pressed="false"] .code,
+.legend-row[aria-pressed="false"] .name { opacity: 0.4; }
+
+.legend-hint {
+  margin: 6px 4px 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 480px) {
+  .tb-button .label { display: none; }
+}
+
+/* ---------- Map ---------- */
+
+.map-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none; /* press and hold opens our menu (main.js), not Safari's */
+}
+
+.map.dragging { cursor: grabbing; }
+
+/* Land is the map background; the sea is drawn on top of it. */
+.map { background: var(--land); }
+/* Station names and counts, over the vehicles (mapRenderer.js: a second SVG that copies
+   the map's view and classes). */
+.map.map-overlay { position: absolute; inset: 0; background: none; pointer-events: none; z-index: 3; }
+.map .sea { fill: var(--water); stroke: none; pointer-events: none; }
+/* Shallow water along the shore (mapRenderer.js): strokes in map units (~11 m), half of each
+   on the water; a band of ~120 m and a brighter one of ~40 m. */
+.map .sea-shore { pointer-events: none; }
+.map .sea-shore path { fill: none; stroke: var(--shore); stroke-linejoin: round; }
+.map .shore-wide { stroke-width: 22; opacity: 0.45; }
+.map .shore-near { stroke-width: 7; opacity: 0.6; }
+.map.map-tiles .sea-shore { display: none; }
+/* Lines glowing at night (mapRenderer.js glowLayer): faded in with the city lights. */
+.map .line-glow {
+  fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none;
+  --glow: min(1, calc((var(--city-lights, 0) + var(--glow-base, 0)) * var(--glow-k, 0.4)));
+  transition: opacity 1.2s ease;
+}
+.map .glow-outer { stroke-width: calc(var(--lw, 5) * 3.4px + 6px); opacity: calc(var(--glow) * 0.13); }
+.map .glow-inner { stroke-width: calc(var(--lw, 5) * 1.8px + 2px); opacity: calc(var(--glow) * 0.3); }
+.map.focus-mode .line-glow:not(.focused) { opacity: 0; }
+.map.schematic .line-glow, .map.morphing .line-glow { display: none; }
+/* Hills and valleys: 'hard-light' leaves the 128 grey of flat ground unchanged and darkens or
+   lightens slopes on any land colour (data/hillshade.jpg). */
+/* Forests, fields and the built-up city (data/landcover.webp): soft colour over the land. */
+/* Kept faint in the standard map: the lines are what the map is about. */
+.map .landcover { opacity: 0.2; pointer-events: none; }
+:root[data-theme="dark"] .map .landcover { opacity: 0.08; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map .landcover { opacity: 0.08; } }
+/* City lights (mapRenderer.js cityLights): faded in by night (setLight). */
+.map .city-lights { mix-blend-mode: screen; opacity: calc(var(--city-lights, 0) * 0.85); pointer-events: none; transition: opacity 1.2s ease; }
+/* Sun or moon on the water (setLight): a sheen over the sea, brightening it. */
+.map .sea-glint { mix-blend-mode: screen; pointer-events: none; }
+:root[data-theme="dark"] .map .sea-glint { opacity: 0.45; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map .sea-glint { opacity: 0.45; } }
+.map .hillshade { mix-blend-mode: hard-light; opacity: 0.12; pointer-events: none; transition: opacity 0.4s ease; }
+/* Close up (zoom-close, mapRenderer.js) the streets matter more than the hills: relief and
+   land cover fade further. */
+.map.zoom-close .hillshade { opacity: 0.04 !important; }
+.map.zoom-close .landcover { opacity: 0.1; }
+:root[data-theme="dark"] .map.zoom-close .landcover { opacity: 0.05; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map.zoom-close .landcover { opacity: 0.05; } }
+:root[data-theme="dark"] .map .hillshade { opacity: 0.055; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map .hillshade { opacity: 0.055; } }
+
+/* Terrain and satellite styles (basemap.js): web map tiles take the place of the app's own
+   sea, relief and place names (the tiles have their own). Terrain keeps the land cover's
+   forests and fields, multiplied into the map's colours, and adds Esri's relief shading. */
+.map .tiles { pointer-events: none; }
+/* The streets drawn by the app (standard and clean maps, from zoom 13): fade in as they come. */
+.map .tiles-streets image { animation: map-in 0.35s ease backwards; }
+/* Clean map (basemap.js): flat land, no relief, the forests and fields only a hint. */
+.map.map-clean .hillshade { display: none; }
+.map.map-clean .landcover { opacity: 0.08; }
+.map.map-clean.zoom-close .landcover { opacity: 0.05; }
+:root[data-theme="dark"] .map.map-clean .landcover { opacity: 0.04; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map.map-clean .landcover { opacity: 0.04; } }
+.map.map-tiles .sea, .map.map-tiles .sea-glint, .map.map-tiles .hillshade, .map.map-tiles .city-lights, .map.map-tiles .places { display: none; }
+.map.map-terrain .landcover { mix-blend-mode: multiply; opacity: 0.5; }
+/* Terrain without place names: a plain grey street map (basemap.js), the sea and lakes
+   drawn by the app as in the standard map. */
+.map.map-terrain.tiles-no-names .sea { display: inline; fill: #c8e8f8; }
+/* The grey map is paler and flatter than the topographic one (white roads, little
+   contrast): darkened, warmed and given more contrast so the two look alike. */
+.map .tiles-plain { filter: brightness(0.86) contrast(1.35) sepia(0.04); }
+.map.map-satellite .landcover { display: none; }
+/* Satellite: the imagery's water is a patchwork of pictures, some white with sun glare
+   (Küçükçekmece Lake, parts of the Marmara at close zoom), so the sea and lakes are drawn
+   over it in one deep water colour, letting a little of the picture through. */
+.map.map-satellite .sea { display: inline; fill: #173447; opacity: 0.96; }
+.map .tiles-relief { mix-blend-mode: multiply; opacity: 0.45; }
+/* The terrain map is light in either theme (Safari doesn't apply CSS filters to SVG
+   images, so dimming it for the dark theme didn't work there): the map's own colours
+   follow it, as in the light theme, so names, halos, line edges and stations read on it. */
+.map.map-terrain {
+  --land: #f4f2ec;
+  --water: #cfe7f5;
+  --bg: #f6f5f1;
+  --ink: #1d1d1b;
+  --ink-muted: #6b6b66;
+  --station-fill: #ffffff;
+  --transfer-fill: #ffffff;
+  --transfer-stroke: #1d1d1b;
+}
+.tile-credit::before { content: ' · '; }
+
+/* Map style switch at the top of the View menu. */
+.map-style { display: flex; gap: 6px; padding: 0 4px 10px; }
+.map-style button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.map-style button:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+.map-style button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.map-style .swatch-map { width: 100%; height: 30px; border-radius: var(--r-xs); background-size: cover; background-position: center; }
+.map-style .swatch-clean { background: linear-gradient(135deg, #f3f2ef 0 55%, #b9d9ec 55%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06); }
+.map-style .swatch-standard { background: linear-gradient(135deg, #f4f2ec 0 55%, #a9cfe6 55%); }
+.map-style .swatch-terrain { background: radial-gradient(circle at 30% 35%, #9cc48a 0 22%, transparent 23%), radial-gradient(circle at 70% 30%, #b7d3a0 0 18%, transparent 19%), linear-gradient(160deg, #eef0e6 0 58%, #9fd3ee 58%); }
+.map-style .swatch-satellite { background: radial-gradient(circle at 30% 40%, #4f6b3c 0 25%, transparent 26%), linear-gradient(160deg, #6f6a5a 0 58%, #1f3b57 58%); }
+
+/* Lines hidden from the Lines menu. */
+.map .is-hidden { display: none; }
+
+.attribution {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  font-size: 10px;
+  color: var(--ink-muted);
+  pointer-events: auto;
+}
+
+.attribution a { color: inherit; }
+.about-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* --lw: line width in px, set by mapRenderer.js from the zoom (thin far out, bolder close up). */
+.map .line {
+  fill: none;
+  stroke-width: calc(var(--lw, 5) * 1px);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* A thin edge in the land colour under each line: where lines cross, the one drawn later
+   passes over the other with a small gap, and lines side by side on shared track get a
+   hairline between them (SHARED_GAP in mapRenderer.js leaves room for it). */
+.map .line.line-edge { stroke: var(--land); stroke-width: calc(var(--lw, 5) * 1px + 3px); }
+.map .line.line-edge.edge-funicular { stroke-width: calc(var(--lw, 5) * 0.7px + 3px); }
+.map .line.line-edge.edge-cablecar { stroke-width: calc(var(--lw, 5) * 0.5px + 3px); }
+
+/* Metrobüs: pale line on a dark casing; funiculars thinner. */
+.map .line.casing { stroke: #66645c; stroke-width: calc(var(--lw, 5) * 0.8px + 3px); }
+.map .line.type-bus { stroke-width: calc(var(--lw, 5) * 0.8px); }
+.map .line.type-funicular { stroke-width: calc(var(--lw, 5) * 0.7px); }
+/* Ferries: a thin dashed line like a sea lane, no casing, so they stay quieter than rail. */
+.map .line.casing.casing-ferry { display: none; }
+.map .line.type-ferry { stroke-width: 1.6px; stroke-dasharray: 5 5; stroke-linecap: butt; opacity: 0.55; }
+/* Cable cars: a thin cable. */
+.map .line.type-cablecar { stroke-width: calc(var(--lw, 5) * 0.5px); }
+/* Close up (mapRenderer.js ZOOM.splitTracks): a line is its two tracks, one each way, with a
+   gap in the land colour down the middle (MID of its width); the Metrobüs's two roadways
+   are parted by its casing's colour. */
+.map .line.line-mid { display: none; stroke: var(--land); stroke-width: calc(var(--lw, 5) * 0.18px); }
+.map.tracks-split .line.line-mid { display: inline; }
+.map .line.line-mid.mid-bus { stroke: #66645c; stroke-width: calc(var(--lw, 5) * 0.8px * 0.18); }
+.map .line.line-mid.weather-stopped { display: none; }
+
+.map .station { cursor: pointer; }
+.map.dragging .station { cursor: grabbing; }
+
+.map .station .hit {
+  fill: transparent;
+  stroke: none;
+}
+
+/* Regular stations: white dot ringed in the line color (stroke set per station). */
+.map .station .dot {
+  fill: var(--station-fill);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.map .station.transfer .dot {
+  fill: var(--transfer-fill);
+  stroke: var(--transfer-stroke);
+  stroke-width: 2px;
+}
+
+.map .station.hover .dot {
+  stroke: var(--ink);
+  stroke-width: 3px;
+}
+
+/* ---------- Trains ---------- */
+
+/* Vehicles are drawn on a canvas over the map (js/render/trainRenderer.js); clicks
+   pass through to the map, which hit-tests trains itself. */
+.train-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ---------- Simulation controls ---------- */
+
+.sim-controls {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--bar-h) + 12px);
+  left: 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  max-width: calc(100% - 32px);
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.sim-time {
+  min-width: 5.2em;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-controls button {
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sim-controls button:hover { background: var(--hover); }
+.sim-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.sim-play {
+  width: 36px;
+  font-size: 13px !important;
+}
+
+.sim-speeds {
+  display: flex;
+}
+
+.sim-speeds button {
+  min-width: 42px;
+  padding: 0 8px;
+  border-radius: 0;
+  margin-left: -1px;
+}
+
+.sim-speeds button:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); margin-left: 0; }
+.sim-speeds button:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+
+.sim-speeds button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+
+.sim-count {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+/* ---------- Zoom controls ---------- */
+
+/* Two cards in a column (index.html): the tools' menu and where I am, then zoom. */
+.zoom-controls {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zc-group {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.zoom-controls button {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.zoom-controls button:last-child { border-bottom: 0; font-size: 18px; }
+.zoom-controls button:hover { background: var(--hover); }
+.zoom-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---------- Tooltip ---------- */
+
+.tooltip {
+  position: absolute;
+  z-index: 10;
+  max-width: min(260px, calc(100% - 32px));
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  pointer-events: none;
+}
+
+
+.tooltip .t-name {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.tooltip .t-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.tooltip .badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tooltip .t-note { margin-top: 4px; font-size: 12px; font-weight: 600; }
+
+.tooltip .t-transfers {
+  margin-top: 6px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+/* ---------- Error ---------- */
+
+.error {
+  position: absolute;
+  inset: 16px;
+  margin: auto;
+  max-width: 480px;
+  height: fit-content;
+  padding: 16px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.error[hidden] { display: none; }
+.error code { font-size: 13px; }
+
+
+/* ---------- Selected station ---------- */
+
+.map .station.selected .dot {
+  stroke: var(--ink);
+  stroke-width: 4px;
+}
+
+/* ---------- Side panel ---------- */
+
+.side-panel {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--bar-h) + 12px);
+  right: 16px;
+  width: 320px;
+  max-height: calc(100% - var(--bar-h) - 28px);
+  overflow-y: auto;
+  padding: 16px 16px 18px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+
+.side-panel .p-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.side-panel .p-name {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.side-panel .p-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.side-panel .p-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin: -2px -4px 0 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--fill);
+  color: var(--ink-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.side-panel .p-close:hover { background: var(--hover); color: var(--ink); }
+
+.side-panel section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--separator);
+}
+
+.side-panel .p-line-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.side-panel .p-line-name { font-weight: 600; }
+
+.side-panel .p-meta {
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.side-panel .p-dirs {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side-panel .p-dirs li {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0;
+}
+
+.side-panel .p-dirs li + li { border-top: 1px solid var(--separator); }
+.side-panel .p-dir-to { font-weight: 500; }
+.side-panel .p-dir-next { color: var(--ink-muted); font-size: 13px; }
+.side-panel .p-terminus { color: var(--ink-muted); font-size: 13px; font-style: italic; }
+
+/* A station or a train named in the panel: a quiet underline that darkens under the pointer
+   (in a list, the whole row is the link instead: .rank). */
+.side-panel .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--ink) 28%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: text-decoration-color 0.15s;
+}
+.side-panel .link:hover { text-decoration-color: currentColor; }
+
+.side-panel h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+/* Keep zoom buttons clear of the panel on wide screens. */
+@media (min-width: 701px) {
+  .map-wrap.panel-open .zoom-controls { right: 352px; }
+}
+
+/* Bottom sheet on narrow screens. */
+@media (max-width: 700px) {
+  .side-panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 45%;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+    border-width: 1px 0 0;
+  }
+
+  .map-wrap.panel-open .zoom-controls { display: none; }
+}
+
+/* ---------- Passengers / crowding ---------- */
+
+/* Labels with a halo (mapRenderer.js haloText): the outline is its own <text> under the
+   letters (.halo), not paint-order, which Safari's 3D view ignored. */
+.map .halo { fill: none; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.map .ink { stroke: none; }
+
+.map .crowd-label {
+  fill: var(--ink);
+  font-weight: 700;
+  pointer-events: none;
+}
+.map .crowd-label .halo { stroke: var(--bg); stroke-width: 3px; }
+
+.map .crowd-label.crowded { fill: hsl(0 85% 58%); }
+.map .crowd-label.busy { fill: hsl(28 92% 52%); }
+
+.side-panel .p-waiting {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.side-panel .p-waiting.crowded { color: hsl(0 80% 55%); }
+
+.side-panel .p-status {
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.side-panel .p-queues {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.side-panel .p-queues li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.side-panel .p-queues .num { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.sim-count { font-variant-numeric: tabular-nums; }
+
+/* ---------- Side panel: views ---------- */
+
+.side-panel .p-head-main { min-width: 0; }
+
+.side-panel .p-back {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.side-panel .p-back:hover { color: var(--ink); }
+
+.side-panel .p-sub {
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.side-panel .muted { color: var(--ink-muted); }
+.side-panel p.muted { margin: 0; font-size: 13px; }
+.side-panel .num { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.side-panel .p-demand {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.side-panel .p-demand strong { color: var(--ink); }
+
+/* Figures in tiles. */
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.stats-grid .stat { padding: 10px 12px; border-radius: var(--r-md); background: var(--fill); }
+/* The last two hours under a figure (sidePanel.js spark). */
+.stat-spark { display: block; width: 100%; height: 20px; margin-top: 6px; overflow: visible; }
+.stat-spark .sp-line { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: 0.85; }
+.stat-spark .sp-area { fill: var(--accent); opacity: 0.1; stroke: none; }
+
+.stat-value {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.stat-label {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.rank {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A ranked list: rows, the whole row the link where it has one (its ::after covers the row),
+   shaded under the pointer, with its value against the largest as a thin bar under it
+   (--share 0–1, in --rank-bar's colour; sidePanel.js rankBar). */
+.rank li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -8px;
+  padding: 6px 8px 8px;
+  border-radius: var(--r-sm);
+  transition: background-color 0.15s;
+}
+.rank li + li { margin-top: 1px; }
+.rank li::before {
+  content: ''; position: absolute; left: 8px; bottom: 3px; height: 2px; border-radius: 1px;
+  width: calc((100% - 16px) * var(--share, 0));
+  background: var(--rank-bar, color-mix(in srgb, var(--ink) 22%, transparent));
+  opacity: 0.75;
+  pointer-events: none;
+}
+.rank li:has(> .link):hover { background: var(--hover); }
+.rank li:has(> .link:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rank li .link { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; text-decoration: none; }
+.rank li .link:focus-visible { outline: none; }
+.rank li .link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+
+.rank .dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.arrivals {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row as on a departure board (sidePanel.js renderStationLive): the line, where it goes with
+   the trains after the next one and the people waiting, the next train large on the right. */
+.arrivals .arr {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 9px 0;
+}
+.arrivals .arr + .arr { border-top: 1px solid var(--separator); }
+.arr-line { align-self: start; padding-top: 1px; }
+.arr-dir { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arr-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 3px;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.arr-meta .chip { padding: 1px 7px; border: 0; background: var(--fill); color: var(--ink); font: inherit; font-weight: 600; white-space: nowrap; }
+.arr-meta button.chip { cursor: pointer; }
+.arr-meta button.chip:hover { background: var(--hover); }
+/* People waiting for it: a person and the number. */
+.arr-waiting { display: inline-flex; align-items: center; gap: 2px; margin-left: 2px; white-space: nowrap; }
+.arr-waiting svg { width: 12px; height: 12px; }
+.arr-when {
+  display: grid; justify-items: end; gap: 1px; min-width: 52px; padding: 2px 0 2px 6px;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; text-align: right;
+}
+button.arr-when { cursor: pointer; }
+button.arr-when:hover .arr-eta { color: var(--accent-text); }
+.arr-eta { font-size: 19px; font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.arr-when.soon .arr-eta { color: var(--go); }
+.arr-cap { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--ink-muted); white-space: nowrap; }
+.arr-cap.at { color: var(--go); }
+.arr-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: arr-blink 1.4s ease-in-out infinite; }
+@keyframes arr-blink { 50% { opacity: 0.25; } }
+.arr-when.late .arr-eta { color: var(--held); }
+
+.side-panel .p-neighbors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.side-panel .p-line + .p-line { margin-top: 10px; }
+
+.occ {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.occ-num {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.bar-fill { height: 100%; border-radius: 4px; }
+
+.side-panel .p-next { font-size: 16px; font-weight: 600; }
+
+/* Open-panel button (shown while the panel is closed). */
+.panel-toggle {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--bar-h) + 12px);
+  right: 16px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.panel-toggle[hidden] { display: none; }
+
+
+@media (max-width: 700px) {
+  .panel-toggle { top: auto; bottom: 16px; left: 16px; right: auto; border-radius: var(--r-pill); }
+}
+
+/* =====================================================================
+   Polish: glass panels, transitions and animations
+   ===================================================================== */
+
+:root {
+  --glass: rgba(255, 255, 255, 0.82);
+  --glass-solid: rgba(255, 255, 255, 0.95);
+  --glass-border: rgba(0, 0, 0, 0.08);
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.10);
+  --shadow-lg: 0 2px 6px rgba(15, 23, 42, 0.08), 0 18px 48px rgba(15, 23, 42, 0.16);
+  --logo-a: #e2251d;
+  --logo-b: #00a8e2;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* The design scale: every corner is one of these. */
+  --r-xs: 6px;   /* badges, small marks */
+  --r-sm: 10px;  /* buttons, inputs, rows */
+  --r-md: 14px;  /* cards, popovers, tiles */
+  --r-lg: 18px;  /* panels */
+  --r-pill: 999px;
+  /* One accent for what is chosen or primary (pressed toggles, the main action, focus). */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --on-accent: #fff;
+  --accent-text: #1d5bd6; /* the accent as text and icons, readable on the surface */
+  --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
+  /* Tints of the ink, so they follow the theme: quiet fills, hover, separators. */
+  --fill: color-mix(in srgb, var(--ink) 5.5%, transparent);
+  --hover: color-mix(in srgb, var(--ink) 9%, transparent);
+  --separator: color-mix(in srgb, var(--ink) 10%, transparent);
+  --thumb: #fff; /* the raised part of a segmented control */
+  /* The sky behind the time slider (controls.js drawSky). */
+  --sky-night: #c6cee4;
+  --sky-twilight: #f2c597;
+  --sky-day: #e8eef6;
+  --go: #13843d; /* a train at the platform or about to come (departure board) */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.10), 0 1px 1px rgba(15, 23, 42, 0.04);
+  /* The top bar floats over the map: what sits at the top of the map starts below it. */
+  --bar-h: 52px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --glass: rgba(30, 31, 36, 0.78);
+    --glass-solid: rgba(30, 31, 36, 0.95);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+    --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.45), 0 18px 48px rgba(0, 0, 0, 0.5);
+    --accent-text: #7eaefc;
+    --thumb: #46474e;
+    --sky-night: #182037;
+    --sky-twilight: #5f4434;
+    --sky-day: #38414e;
+    --go: #4fd17f;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  }
+}
+
+:root[data-theme="dark"] {
+  --glass: rgba(30, 31, 36, 0.78);
+  --glass-solid: rgba(30, 31, 36, 0.95);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.45), 0 18px 48px rgba(0, 0, 0, 0.5);
+  --accent-text: #7eaefc;
+  --thumb: #46474e;
+  --sky-night: #182037;
+  --sky-twilight: #5f4434;
+  --sky-day: #38414e;
+  --go: #4fd17f;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+/* ---- Brand ---- */
+.brand { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 16px 0 6px; border-radius: var(--r-pill); font-size: 16px; }
+.brand .logo { width: 28px; height: 28px; color: var(--ink); flex: none; }
+.brand .brand-text { font-weight: 800; color: var(--ink); }
+.brand .brand-text span { font-weight: 500; color: var(--ink-muted); }
+
+/* ---- Floating surfaces get a frosted-glass look ---- */
+.sim-controls,
+.zc-group,
+.side-panel,
+.legend-panel,
+.tooltip,
+.panel-toggle {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow);
+}
+
+.side-panel, .legend-panel { box-shadow: var(--shadow-lg); border-radius: var(--r-md); }
+
+/* The side panel is large and sits over moving vehicles; a backdrop blur there would be
+   recomputed every frame. Nearly opaque instead (looks the same, costs nothing). */
+.side-panel { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Popovers sit on top of other panels: keep them readable. */
+.legend-panel, .tooltip { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.legend-panel { max-height: calc(100vh - 80px); overflow-y: auto; overscroll-behavior: contain; }
+
+/* ---- Buttons: consistent, smooth feedback ---- */
+button { -webkit-tap-highlight-color: transparent; }
+
+.tb-button, .sim-controls button, .zoom-controls button, .panel-toggle,
+.legend-row, .link, .chip, .p-back, .p-close, .link-button {
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+}
+
+.tb-button:active, .sim-controls button:active, .zoom-controls button:active, .panel-toggle:active { transform: scale(0.96); }
+
+.zoom-controls button { display: grid; place-items: center; }
+.sim-play { display: grid; place-items: center; }
+
+/* ---- Speed control: sliding highlight ---- */
+.sim-speeds { position: relative; isolation: isolate; border-radius: var(--r-sm); }
+.sim-speeds .thumb {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: var(--r-sm);
+  background: var(--ink);
+  transition: transform 0.28s var(--ease), width 0.28s var(--ease);
+}
+.sim-speeds button { border-radius: var(--r-sm) !important; margin-left: 0 !important; border-color: transparent !important; background: transparent !important; }
+.sim-speeds { padding: 2px; background: var(--fill); }
+.sim-speeds .thumb { top: 2px; height: calc(100% - 4px); background: var(--thumb); box-shadow: var(--shadow-sm); }
+.sim-controls .sim-speeds button { height: 28px; }
+.sim-speeds button[aria-pressed="true"] { color: var(--ink); }
+.sim-speeds button:not([aria-pressed="true"]):hover { color: var(--ink); opacity: 0.75; }
+
+.sim-time { letter-spacing: -0.01em; }
+
+/* ---- Lines menu: fade + scale from the button ---- */
+.legend-panel {
+  display: block;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: top right;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.22s var(--ease);
+}
+.legend-panel.open { opacity: 1; transform: none; pointer-events: auto; }
+
+/* ---- Tooltip: fade + lift ---- */
+.tooltip {
+  display: block;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.14s ease, transform 0.18s var(--ease);
+}
+.tooltip.show { opacity: 1; transform: none; }
+
+/* ---- Side panel: slide in from the right (bottom sheet on phones) ---- */
+.side-panel {
+  display: block;
+  opacity: 0;
+  transform: translateX(24px);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.32s var(--ease);
+}
+.side-panel.open { opacity: 1; transform: none; pointer-events: auto; }
+
+@media (max-width: 700px) {
+  .side-panel { transform: translateY(40px); }
+  .side-panel.open { transform: none; }
+}
+
+.sheet-grip { display: none; }
+@media (max-width: 700px) {
+  /* A bottom sheet to drag (sheet.js) by its grip or its head: low, half or full height. */
+  .side-panel { padding-top: 0; transition: opacity 0.22s ease, transform 0.32s var(--ease), max-height 0.32s var(--ease); }
+  .side-panel[data-sheet="low"] { max-height: 26%; }
+  .side-panel[data-sheet="full"] { max-height: calc(100% - var(--bar-h) - 8px); background: var(--surface); } /* (over the clock: not see-through) */
+  .side-panel[data-sheet="full"] .sheet-grip { background: var(--surface); }
+  .side-panel.sheet-dragging { transition: opacity 0.22s ease; user-select: none; -webkit-user-select: none; }
+  .sheet-grip {
+    display: block; position: sticky; top: 0; z-index: 4; height: 22px; margin: 0 -16px 2px;
+    background: var(--glass-solid); touch-action: none; cursor: grab;
+  }
+  .sheet-grip::after {
+    content: ''; position: absolute; left: 50%; top: 8px; width: 38px; height: 5px; margin-left: -19px;
+    border-radius: 3px; background: var(--ink-muted); opacity: 0.35;
+  }
+  .side-panel .p-head { touch-action: none; }
+}
+
+/* New view content eases in, section by section. */
+@keyframes view-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.side-panel.view-enter > :not(.panel-ghost, .sheet-grip) { animation: view-in 0.32s var(--ease) both; animation-delay: var(--enter-delay, 0s); }
+.side-panel.view-enter > :nth-child(2) { animation-delay: calc(var(--enter-delay, 0s) + 0.03s); }
+.side-panel.view-enter > :nth-child(3) { animation-delay: calc(var(--enter-delay, 0s) + 0.06s); }
+.side-panel.view-enter > :nth-child(n + 4):not(.panel-ghost) { animation-delay: calc(var(--enter-delay, 0s) + 0.09s); }
+/* From one view to another (sidePanel.js ghostOf): the old content slides out, the new in from
+   the side it goes to. */
+@keyframes view-in-x {
+  from { opacity: 0; transform: translateX(var(--enter-x, 16px)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ghost-out {
+  to { opacity: 0; transform: translateX(calc(-1 * var(--enter-x, 16px))); }
+}
+.side-panel.view-move { --enter-delay: 0.1s; }
+.side-panel.view-move.view-enter > :not(.panel-ghost, .sheet-grip) { animation-name: view-in-x; animation-duration: 0.34s; }
+.panel-ghost {
+  position: absolute; inset: 0; z-index: 1; padding: inherit; overflow: hidden; pointer-events: none;
+  animation: ghost-out 0.12s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* Occupancy bar animates to its new value. */
+.bar-fill { transition: width 0.5s var(--ease), background-color 0.5s ease; }
+
+/* ---- Map: load-in, station colors, selection ----
+   Load-in animations use fill-mode `backwards` (not `both`) so that once they finish
+   they stop overriding opacity — focus mode and hidden states rely on it. */
+@keyframes map-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes line-in { from { opacity: 0; } to { opacity: 1; } }
+.map .sea { animation: map-in 0.6s ease backwards; }
+.map .line { animation: line-in 0.7s ease backwards; animation-delay: calc(0.15s + var(--i, 0) * 0.035s); }
+.map .stations { animation: map-in 0.6s ease 0.55s backwards; }
+
+.map .station .dot { transition: fill 0.6s ease, stroke 0.2s ease, stroke-width 0.2s ease; }
+
+@keyframes pulse {
+  from { transform: scale(1); opacity: 0.7; }
+  to { transform: scale(3.6); opacity: 0; }
+}
+.map .pulse {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse 1.8s ease-out infinite;
+  pointer-events: none;
+}
+.map .pulse.late { animation-delay: 0.9s; }
+@media (prefers-reduced-motion: reduce) { .map .pulse { animation: none; opacity: 0.6; transform: scale(1.6); } .map .pulse.late { display: none; } }
+
+
+/* Crowd labels fade between values. */
+.map .crowd-label { transition: opacity 0.3s ease; }
+
+/* ---- Respect "reduce motion" ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* ---------- Lines under construction ---------- */
+
+/* Neutral grey, not the future line colours: they are plans, and in colour they competed
+   with the lines that run today. */
+.map .c-line {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 2.5px;
+  stroke-dasharray: 6 5;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.map .c-station {
+  fill: var(--land);
+  stroke: var(--ink-muted);
+  stroke-opacity: 0.6;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+  cursor: help;
+}
+
+.map .construction { animation: map-in 0.6s ease 0.4s backwards; }
+
+/* Dashed color swatch for construction rows in the Lines menu. */
+.legend .swatch.dashed {
+  background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 10px);
+}
+
+.legend-head-sub {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--separator);
+}
+
+/* =====================================================================
+   Map readability & extra views
+   ===================================================================== */
+
+/* ---- Search ---- */
+.topbar { gap: 16px; }
+.search { position: relative; flex: 1; max-width: 360px; }
+.search input {
+  width: 100%;
+  height: 40px;
+  padding: 0 40px 0 38px;
+  border-radius: var(--r-pill);
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.search input::placeholder { color: var(--ink-muted); }
+.search input:focus { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 3px var(--accent-soft); }
+.search input::-webkit-search-cancel-button { display: none; }
+.search-icon { position: absolute; left: 14px; top: 12px; color: var(--ink-muted); pointer-events: none; }
+.search-kbd {
+  position: absolute; right: 12px; top: 11px;
+  padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--r-xs);
+  color: var(--ink-muted); font: 600 11px/16px Inter, system-ui, sans-serif;
+}
+.search input:focus ~ .search-kbd { display: none; }
+.search-results {
+  position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 30;
+  margin: 0; padding: 6px; list-style: none;
+  background: var(--surface); border: 1px solid var(--glass-border); border-radius: var(--r-md); box-shadow: var(--shadow-lg);
+}
+.search-results[hidden] { display: none; }
+.search-results li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 8px; border-radius: var(--r-sm); cursor: pointer;
+}
+.search-results li.active, .search-results li:hover { background: var(--hover); }
+.search-results .r-name { flex: 1 1 auto; min-width: 5.5em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-results .r-lines { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; flex: 0 1 auto; }
+/* A place or street (not a station): what it is and its district, quietly. */
+.search-results .r-kind { flex: 0 1 auto; min-width: 0; color: var(--ink-muted); font-size: 0.82em; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 700px) {
+  .search { max-width: none; }
+  .search-kbd { display: none; }
+  .brand-text { display: none; }
+}
+
+/* ---- Icon-only top bar button, view menu ---- */
+.tb-button.icon-only { width: 32px; padding: 0; justify-content: center; font-size: 15px; }
+.view-panel { width: 300px; }
+.view-options .legend-row { align-items: flex-start; }
+.view-options .name { display: flex; flex-direction: column; gap: 1px; white-space: normal; color: var(--ink); }
+.view-options .name strong { font-weight: 600; font-size: 13.5px; }
+.view-options .name small { color: var(--ink-muted); font-size: 12px; }
+.view-options .eye { margin-top: 2px; }
+
+/* Focus ("highlight") button next to each line in the Lines menu */
+.legend li { display: flex; align-items: center; }
+.legend li .legend-row { flex: 1; min-width: 0; }
+.row-focus {
+  flex: none; width: 30px; height: 30px; margin-left: 2px;
+  display: grid; place-items: center;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-muted); cursor: pointer;
+}
+.row-focus:hover { background: var(--hover); color: var(--ink); }
+
+/* ---- Badges: rounded, readable text colour set inline ---- */
+.badge {
+  display: inline-block; min-width: 24px; padding: 1px 6px; border-radius: var(--r-xs);
+  text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; line-height: 17px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+/* ---- Station names (shown by zoom level) ---- */
+.map .station-name {
+  fill: color-mix(in srgb, var(--ink) 78%, var(--land));
+  font-weight: 500;
+  pointer-events: none;
+  animation: map-in 0.25s ease backwards;
+}
+.map .station-name .halo { stroke: var(--land); stroke-width: 3.5px; }
+
+/* Transfer stations: larger (MAJOR_NAME_FONT), bolder, full ink, a wider halo. */
+.map .station-name.major { fill: var(--ink); font-weight: 700; }
+.map .station-name.major .halo { stroke-width: 4px; }
+
+/* Overview zoom: only transfer stations (and the selected one). */
+.map.zoom-far .station:not(.transfer):not(.selected):not(.on-focus):not(.hub) { display: none; }
+
+/* Line badges (mapRenderer.js placeBadges): each line's name in its colour at its ends, over
+   the vehicles, edged in the land's colour. Not while a journey, the travel times or the
+   access map are shown, nor over a past year or a line being drawn. */
+.map .line-badges { pointer-events: none; animation: map-in 0.4s ease backwards; }
+.map .line-badge rect { stroke: var(--land); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.map .line-badge text { font-weight: 700; letter-spacing: 0.02em; }
+.map:is(.route-mode, .reach-mode, .access-mode, .history-preview, .intro, .draft-mode) .line-badges,
+.map-wrap.journey-play .map .line-badges { display: none; }
+
+/* ---- Place names ---- */
+.map .places { pointer-events: none; animation: map-in 0.8s ease backwards; }
+/* Districts: the quiet bottom tier, wide-spaced capitals under the lines, set off from the
+   relief by a halo in the land's colour (the group's opacity takes both at once) and placed
+   clear of the lines where they can be (mapRenderer.js placeDistricts; .off: no room). */
+.map .district {
+  fill: var(--ink-muted);
+  opacity: 0.6;
+  font-weight: 500;
+  transition: opacity 0.3s ease;
+}
+.map .district .halo { stroke: var(--land); stroke-width: 3px; }
+.map .places.close-up .district, .map .district.off { opacity: 0; }
+.map .water-label {
+  fill: color-mix(in srgb, var(--water) 45%, #2d6a92);
+  font-style: italic;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+/* ---- Lines: wide invisible click target, focus mode ---- */
+.map .line-hit { fill: none; stroke: transparent; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: pointer; }
+.map .line, .map .station, .map .construction { transition: opacity 0.25s ease; }
+.map.focus-mode .line:not(.focused),
+.map.focus-mode .construction { opacity: 0.12; }
+.map.focus-mode .station:not(.on-focus) { opacity: 0.18; }
+/* (Only the focused line's stations are named in focus mode: layoutNames.) */
+.map.focus-mode .line.focused:not(.casing):not(.line-edge):not(.line-mid) { stroke-width: calc(var(--lw, 5) * 1.3px); }
+/* A wider edge in the land colour sets the focused line off from what it crosses. */
+.map.focus-mode .line.line-edge.focused { stroke-width: calc(var(--lw, 5) * 1.3px + 6px); }
+/* Its stations a little larger, with a thicker ring in the line's colour. */
+.map.focus-mode .station.on-focus .dot { stroke-width: 3px; }
+.map.focus-mode .station.on-focus:not(.transfer) .dot { transform-box: fill-box; transform-origin: center; transform: scale(1.3); }
+
+/* Closures in the panels: buttons to close (station panel), the list in effect (overview). */
+.close-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.close-actions .btn { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.closed-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.closed-list li { display: flex; align-items: center; gap: 8px; }
+.closed-list li > span:nth-child(2) { flex: 1; min-width: 0; }
+.closed-x { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #e5322d; color: #fff; font-size: 10px; font-weight: 700; flex: none; }
+.btn.btn-small { height: 26px; padding: 0 10px; font-size: 12px; }
+.closed-list .btn { flex: none; width: auto; }
+.closures-section > .btn { margin-bottom: 12px; }
+.rank li > span:nth-child(2):not(.num) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map.schematic .closures { display: none; }
+
+.badge.badge-bus { background: #2f6fd0; color: #fff; }
+/* A bus line's badge that opens its panel (sidePanel.js busBadge). */
+button.badge.badge-bus { border: 0; font-family: inherit; cursor: pointer; }
+button.badge.badge-bus:hover { background: #2559a8; }
+button.badge.badge-bus:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bus-badges { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; }
+.side-panel .bus-more { display: flex; align-items: baseline; gap: 6px; margin: 6px 0 0; }
+.search-results .r-bus .r-name .badge { margin-right: 2px; }
+/* ---- İETT bus routes (data/buses.json): thin blue lines under the rail network ---- */
+.map .bus-route {
+  fill: none; stroke: #2f6fd0; stroke-linecap: round; stroke-linejoin: round;
+  stroke-width: calc(var(--lw, 5) * 0.28px + 0.6px); opacity: calc(var(--busy, 1) * 0.55);
+  vector-effect: non-scaling-stroke; pointer-events: visibleStroke;
+}
+.map .bus-route:hover { opacity: 1; stroke-width: calc(var(--lw, 5) * 0.5px + 1px); }
+[data-theme="dark"] .map .bus-route { stroke: #6ea2ff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map .bus-route { stroke: #6ea2ff; } }
+.map.schematic .bus-routes { display: none; }
+
+/* ---- Event day (events.js): the venue, a gold star in a pulsing ring ---- */
+.map .event-mark circle { fill: #f2a516; stroke: #fff; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.map .event-mark .event-glow { fill: #f2a516; stroke: none; opacity: 0.25; transform-box: fill-box; transform-origin: center; animation: event-pulse 1.8s ease-out infinite; }
+.map .event-mark path { fill: #fff; }
+.map .event-name { font-weight: 700; fill: var(--ink); }
+.map .event-name .halo { stroke: var(--land); stroke-width: 4px; }
+@keyframes event-pulse { from { transform: scale(0.6); opacity: 0.45; } to { transform: scale(1.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .map .event-mark .event-glow { animation: none; } }
+.map.schematic .event-venue { display: none; }
+.suggestions { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 13px; }
+.suggestions .sg-actions { display: flex; gap: 6px; margin-top: 4px; }
+.suggestions .sg-actions .btn { flex: none; }
+/* ---- Near me ---- */
+.map .here-ring { fill: rgba(26, 115, 232, 0.18); stroke: rgba(26, 115, 232, 0.35); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.map .here-dot { fill: #1a73e8; stroke: #fff; stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+.map.schematic .here { display: none; }
+.near-note { margin: 0 0 12px; padding: 8px 10px; border-radius: var(--r-sm); font-size: 12px; background: var(--surface-2, rgba(127, 127, 127, 0.1)); color: var(--ink-muted); }
+.near-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.near-list > li { display: grid; gap: 4px; }
+.near-name { font-weight: 700; font-size: 15px; text-align: left; padding: 0; }
+.near-deps { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.near-deps li { display: flex; align-items: center; gap: 6px; }
+.near-times { display: flex; gap: 4px; flex: none; white-space: nowrap; }
+.near-dir { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.near-eta { font-variant-numeric: tabular-nums; padding: 1px 7px; border-radius: var(--r-pill); background: color-mix(in srgb, #1a73e8 14%, transparent); font-weight: 600; }
+.near-eta.missed { background: none; color: var(--ink-muted); font-weight: 400; text-decoration: line-through; }
+.event-day { margin-bottom: 12px; }
+.event-day summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 4px 0; }
+.event-day > summary { color: var(--ink-muted); }
+.event-day details { margin-top: 8px; }
+.event-card { display: grid; gap: 3px; padding: 10px 12px; border-radius: var(--r-sm); background: color-mix(in srgb, #f2a516 14%, transparent); border: 1px solid color-mix(in srgb, #f2a516 45%, transparent); font-size: 13px; }
+.event-card strong { font-size: 14px; }
+.p-event { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: color-mix(in srgb, #f2a516 70%, var(--ink)); }
+.event-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.event-picker .btn { flex: 0 1 auto; height: auto; min-height: 30px; padding: 4px 10px; text-align: left; }
+.event-picker .btn.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+/* ---- Closures (data/closures.js): the closed track grey and dashed, a red ✕ on it ---- */
+.map .closures { pointer-events: none; }
+.map .closed-edge, .map .closed-track { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.map .closed-edge { stroke: var(--land); stroke-width: calc(var(--lw, 5) * 1px + 3px); }
+.map .closed-track { stroke: var(--ink-muted); stroke-width: calc(var(--lw, 5) * 0.6px); stroke-dasharray: 2 5; }
+.map .closed-mark { pointer-events: auto; cursor: default; }
+.map .closed-mark circle { fill: #e5322d; stroke: #fff; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.map .closed-mark path { stroke: #fff; stroke-width: 2.2px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.map .closed-name { font-size: 11.5px; font-weight: 600; fill: var(--ink-muted); }
+.map .closed-name .halo { stroke: var(--land); stroke-width: 3.5px; }
+.map.zoom-far .closed-station { display: none; } /* a station not open yet, as small stations */
+.map.history-preview > .closures { display: none; }
+/* The overlay SVG has pointer-events off: the ✕ marks still show their name on hover. */
+.map.map-overlay .closed-mark { pointer-events: auto; }
+
+/* ---- Heat map ---- */
+.map .heat { pointer-events: none; }
+.map .heat-spot { mix-blend-mode: multiply; transition: r 0.6s ease; }
+:root[data-theme="dark"] .map .heat-spot { mix-blend-mode: screen; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map .heat-spot { mix-blend-mode: screen; } }
+
+/* ---- Day / night overlay ---- */
+.daylight {
+  --night: 0;
+  position: absolute; inset: 0; z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 40%, #1a2a6c 0%, #0b1238 100%);
+  mix-blend-mode: multiply;
+  opacity: calc(var(--night) * 0.38);
+  transition: opacity 1.2s ease;
+}
+:root[data-theme="dark"] .daylight { opacity: calc(var(--night) * 0.25); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .daylight { opacity: calc(var(--night) * 0.25); } }
+.sim-controls, .zoom-controls, .side-panel, .panel-toggle, .attribution, .map-legend { z-index: 4; }
+
+/* ---- Bosphorus crossings (overview section; sim/crossings.js) ---- */
+.cx-sum { float: right; margin-top: 2px; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.cx[open] .cx-sum { display: none; }
+.cx .lp-top p { margin: 0; font-size: 12px; }
+.cx-totals { margin: 8px 0 4px; }
+.cx-svg { display: block; width: 100%; height: auto; margin: 4px 0 2px; overflow: visible; }
+.cx-svg .hit { fill: transparent; }
+.cx-svg .cx-hr { cursor: pointer; }
+.cx-svg .cx-hr path { stroke: var(--surface); stroke-width: 1px; }
+.cx-svg .cx-hr.dim path { opacity: 0.3; }
+.cx-svg .cx-hr:hover path { opacity: 1; }
+.cx-svg .win { fill: var(--ink); opacity: 0.05; }
+.cx-svg .axis { stroke: var(--ink-muted); stroke-width: 1; }
+.cx-svg .now-line { stroke: var(--ink-muted); stroke-width: 1; stroke-dasharray: 2 2; }
+.cx-svg .tick, .cx-svg .cx-lab { fill: var(--ink-muted); font-size: 10.5px; }
+.cx-svg .cx-lab { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.cx-m0 { fill: var(--cx-0); background: var(--cx-0); }
+.cx-m1 { fill: var(--cx-1); background: var(--cx-1); }
+.cx-m2 { fill: var(--cx-2); background: var(--cx-2); }
+.cx-m3 { fill: var(--cx-3); background: var(--cx-3); }
+.cx-m4 { fill: var(--cx-4); background: var(--cx-4); }
+.cx .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; flex: none; }
+.cx-table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.cx-table caption { text-align: left; font-size: 11.5px; padding-bottom: 4px; }
+.cx-table th, .cx-table td { padding: 4px 0; border-bottom: 1px solid var(--border); }
+.cx-table thead th { font-size: 11.5px; font-weight: 600; color: var(--ink-muted); }
+.cx-table th { text-align: left; font-weight: 500; white-space: nowrap; }
+.cx-table td, .cx-table thead th:not(:first-child) { text-align: right; padding-left: 8px; }
+.cx-table .cx-total th, .cx-table .cx-total td { font-weight: 700; border-bottom: 0; }
+
+/* The crossings on the map: arrows between districts, over faded lines */
+.map.flows-mode .line, .map.flows-mode .construction { opacity: 0.18; }
+.map.flows-mode .station { opacity: 0.5; }
+.map.flows-mode ~ .train-canvas { opacity: 0.3; }
+.map.schematic .flows, .map.morphing .flows { display: none; }
+.map .flow { cursor: default; }
+.map .flow-casing { fill: none; stroke: var(--surface); stroke-linecap: butt; vector-effect: non-scaling-stroke; opacity: 0.9; }
+.map .flow-body { fill: none; stroke-linecap: butt; vector-effect: non-scaling-stroke; }
+.map .flow-head { stroke: var(--surface); stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.map .flow-0 .flow-body { stroke: var(--flow-0); }
+.map .flow-0 .flow-head { fill: var(--flow-0); }
+.map .flow-1 .flow-body { stroke: var(--flow-1); }
+.map .flow-1 .flow-head { fill: var(--flow-1); }
+.flow-legend { display: grid; gap: 4px; }
+.flow-legend .flow-key { display: flex; align-items: center; gap: 8px; }
+.flow-legend .flow-sw { width: 22px; height: 6px; border-radius: 3px; }
+.flow-sw-0 { background: var(--flow-0); }
+.flow-sw-1 { background: var(--flow-1); }
+.flow-legend .flow-scale { font-size: 11.5px; }
+
+/* ---- Load bands (line panel's load profile, mapRenderer.showLoad): a band each way beside the line ---- */
+.map .load-band {
+  fill: none; stroke-linecap: butt; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+  opacity: 0.55; pointer-events: stroke; cursor: pointer; transition: opacity 0.15s ease;
+}
+.map .load-band:hover { opacity: 0.85; }
+.map .load-bands.has-focus .load-band { opacity: 0.18; }
+.map .load-bands.has-focus .load-band.on { opacity: 0.9; }
+.map.morphing .load-bands, .map.history-preview > .load-bands { display: none; }
+
+/* ---- Critical stretches (sim/critical.js): hours lost a day if closed ---- */
+.map .critical { pointer-events: none; }
+.map .crit polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.map .crit-edge { stroke: var(--land); stroke-width: calc(var(--lw, 5) * var(--cw) * 1px + 3px); }
+.map .crit-line { stroke: var(--crit); stroke-width: calc(var(--lw, 5) * var(--cw) * 1px); }
+.map .crit-0 { --crit: var(--crit-0); --cw: 0.6; }
+.map .crit-1 { --crit: var(--crit-1); --cw: 0.8; }
+.map .crit-2 { --crit: var(--crit-2); --cw: 1; }
+.map .crit-3 { --crit: var(--crit-3); --cw: 1.25; }
+.map .crit-4 { --crit: var(--crit-4); --cw: 1.5; }
+.map .crit.focus .crit-edge { stroke: var(--ink); stroke-width: calc(var(--lw, 5) * var(--cw) * 1px + 7px); }
+.map.critical-mode .line, .map.critical-mode .construction { opacity: 0.18; }
+.map.critical-mode .station { opacity: 0.5; }
+.map.critical-mode ~ .train-canvas { opacity: 0.3; }
+.map.schematic .critical, .map.morphing .critical, .map.history-preview > .critical { display: none; }
+.crit-legend { width: 210px; }
+.crit-legend .crit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); font-weight: 600; }
+.crit-legend .crit-off { padding: 0 4px; border: 0; border-radius: var(--r-xs); background: none; color: var(--ink-muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.crit-legend .crit-off:hover { color: var(--ink); background: var(--hover); }
+.crit-ramp { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.crit-ramp i { height: 8px; }
+.crit-ramp i:first-child { border-radius: 4px 0 0 4px; }
+.crit-ramp i:last-child { border-radius: 0 4px 4px 0; }
+.crit-ramp i:nth-child(1) { background: var(--crit-0); }
+.crit-ramp i:nth-child(2) { background: var(--crit-1); }
+.crit-ramp i:nth-child(3) { background: var(--crit-2); }
+.crit-ramp i:nth-child(4) { background: var(--crit-3); }
+.crit-ramp i:nth-child(5) { background: var(--crit-4); }
+/* The limits between the steps, under the gaps. */
+.crit-ticks { position: relative; height: 13px; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.crit-ticks span { position: absolute; top: 0; transform: translateX(-50%); }
+/* The access map (mapRenderer.js showAccess), over the faded network as the travel-time map. */
+.map.access-mode .line, .map.access-mode .construction { opacity: 0.15; }
+.map.access-mode .station .dot, .map.access-mode .pulse, .map.access-mode .crowd-label { opacity: 0; }
+.map.access-mode ~ .train-canvas { opacity: 0.3; }
+.map.morphing .access { display: none; }
+.map .access circle.reach-dot { stroke: var(--ink); }
+.map .access .acc-0 { stroke: var(--acc-0); } .map .access .reach-dot.acc-0 { fill: var(--acc-0); } .acc-ramp .acc-0 { background: var(--acc-0); }
+.map .access .acc-1 { stroke: var(--acc-1); } .map .access .reach-dot.acc-1 { fill: var(--acc-1); } .acc-ramp .acc-1 { background: var(--acc-1); }
+.map .access .acc-2 { stroke: var(--acc-2); } .map .access .reach-dot.acc-2 { fill: var(--acc-2); } .acc-ramp .acc-2 { background: var(--acc-2); }
+.map .access .acc-3 { stroke: var(--acc-3); } .map .access .reach-dot.acc-3 { fill: var(--acc-3); } .acc-ramp .acc-3 { background: var(--acc-3); }
+.map .access .acc-4 { stroke: var(--acc-4); } .map .access .reach-dot.acc-4 { fill: var(--acc-4); } .acc-ramp .acc-4 { background: var(--acc-4); }
+.map .access .acc-5 { stroke: var(--acc-5); } .map .access .reach-dot.acc-5 { fill: var(--acc-5); } .acc-ramp .acc-5 { background: var(--acc-5); }
+.map .access .gain-0 { stroke: var(--gain-0); } .map .access .reach-dot.gain-0 { fill: var(--gain-0); } .acc-ramp .gain-0 { background: var(--gain-0); }
+.map .access .gain-1 { stroke: var(--gain-1); } .map .access .reach-dot.gain-1 { fill: var(--gain-1); } .acc-ramp .gain-1 { background: var(--gain-1); }
+.map .access .gain-2 { stroke: var(--gain-2); } .map .access .reach-dot.gain-2 { fill: var(--gain-2); } .acc-ramp .gain-2 { background: var(--gain-2); }
+.map .access .gain-3 { stroke: var(--gain-3); } .map .access .reach-dot.gain-3 { fill: var(--gain-3); } .acc-ramp .gain-3 { background: var(--gain-3); }
+.map .access .gain-4 { stroke: var(--gain-4); } .map .access .reach-dot.gain-4 { fill: var(--gain-4); } .acc-ramp .gain-4 { background: var(--gain-4); }
+.acc-legend { width: 230px; }
+.acc-ramp { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
+.acc-ramp i { height: 8px; }
+.acc-ramp i:first-child { border-radius: 4px 0 0 4px; }
+.acc-ramp i:last-child { border-radius: 0 4px 4px 0; }
+/* With the occupancy legend shown too, this one goes above it. */
+#occupancy-legend:not([hidden]) ~ .crit-legend { bottom: 110px; }
+
+/* Critical stretches in the overview: worst first, a ranked list. */
+.crit-list { margin: 10px 0 0; padding: 0; list-style: none; counter-reset: crit; }
+.crit-list li { padding: 6px 0; counter-increment: crit; }
+.crit-list li + li { border-top: 1px solid var(--separator); }
+.crit-row { display: flex; align-items: center; gap: 6px; }
+.crit-row::before { content: counter(crit); min-width: 14px; color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.crit-row .link { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.crit-row .num { flex: none; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.crit-detail { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 3px 0 0 20px; font-size: 12px; }
+.crit-detail .btn { flex: none; width: auto; }
+.crit .bar { margin-top: 6px; }
+
+/* ---- Occupancy legend ---- */
+.map-legend {
+  position: absolute; left: 16px; bottom: 28px;
+  display: grid; gap: 4px; width: 170px; padding: 8px 10px;
+  border-radius: var(--r-sm); font-size: 12px; color: var(--ink-muted);
+  background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.map-legend[hidden] { display: none; }
+.map-legend > span:first-child { color: var(--ink); font-weight: 600; }
+.map-legend .ramp { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #c9c9c4 0 22%, hsl(50 90% 60%) 30%, hsl(25 90% 54%) 65%, hsl(0 90% 48%) 100%); }
+.map-legend .ends { display: flex; justify-content: space-between; }
+
+/* ---- Overview charts and bars ---- */
+.charts .chart { position: relative; margin-top: 10px; }
+.chart-title { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.chart-sub { margin: -4px 0 8px; font-size: 12px; color: var(--ink-muted); }
+.chart-empty { margin: 6px 0 0; }
+.chart-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart-svg .axis { stroke: var(--border); stroke-width: 1; }
+.chart-svg .series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-svg .area { fill: var(--ink); opacity: 0.07; }
+.chart-svg .end { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
+.chart-svg .tick { fill: var(--ink-muted); font-size: 10.5px; }
+.chart-svg .value { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.chart-svg .hover-line { stroke: var(--ink-muted); stroke-width: 1; stroke-dasharray: 2 2; }
+.chart-svg .hover-dot { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
+.chart-tip {
+  position: absolute; top: 14px; transform: translateX(-50%);
+  padding: 2px 7px; border-radius: var(--r-xs); white-space: nowrap;
+  background: var(--ink); color: var(--surface); font-size: 11.5px; font-weight: 600;
+  pointer-events: none;
+}
+.chart-tip[hidden] { display: none; }
+/* Real vs simulated boardings at a station (sidePanel.js ridershipChart). */
+.ride-total { font-size: 13px; color: var(--ink-muted); margin: 0 0 6px; }
+.ride-total strong { color: var(--ink); font-size: 15px; }
+.ride-chart .hbar { fill: var(--ink); opacity: 0.16; }
+.ride-chart .hbar.now { opacity: 0.3; }
+.ride-chart .hbar:hover { opacity: 0.4; }
+.ride-chart .now-line { stroke: var(--ink-muted); stroke-width: 1; stroke-dasharray: 2 2; }
+.ride-chart .series { stroke-width: 2.2; }
+.ride-legend { display: flex; gap: 14px; margin-top: 4px; font-size: 11.5px; color: var(--ink-muted); }
+.ride-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.ride-legend .sw-bar { width: 10px; height: 10px; border-radius: 2px; background: var(--ink); opacity: 0.25; }
+.ride-legend .sw-line { width: 14px; height: 3px; border-radius: 2px; }
+
+.bars { margin: 0; padding: 0; list-style: none; }
+.bars li { display: grid; grid-template-columns: 74px 1fr 40px; align-items: center; gap: 8px; padding: 3px 0; }
+.bars .bar-label { padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.bars .bar-track { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.bars .bar-value { display: block; height: 100%; border-radius: 4px; background: var(--ink); opacity: 0.8; transition: width 0.5s var(--ease); }
+.bars .num { text-align: right; font-size: 12.5px; }
+
+/* ---- Line view ---- */
+.services { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.services li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
+.services li + li { border-top: 1px solid var(--separator); }
+/* ---- Load profile (line panel): stations down the line, a bar each way between two ---- */
+.lp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.lp-top h3 { margin: 0; }
+.lp-period {
+  max-width: 150px; height: 30px; padding: 0 26px 0 10px; border: 0; border-radius: var(--r-sm);
+  background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center;
+  color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600;
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+}
+.lp-period:hover { background-color: var(--hover); }
+.lp-period:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lp-cap { margin: 0; font-size: 11.5px; }
+.lp-strip { display: block; width: 100%; height: auto; margin: 2px 0 6px; overflow: visible; }
+.lp-strip .hit { fill: transparent; }
+.lp-strip .hbar { fill: var(--ink); opacity: 0.3; }
+.lp-strip .lp-hr { cursor: pointer; }
+.lp-strip .lp-hr:hover .hbar { opacity: 0.5; }
+.lp-strip .lp-hr.sel .hbar { opacity: 1; }
+.lp-strip .win { fill: var(--ink); opacity: 0.05; }
+.lp-strip .axis { stroke: var(--border); stroke-width: 1; }
+.lp-strip .now-line { stroke: var(--ink-muted); stroke-width: 1; stroke-dasharray: 2 2; }
+.lp-strip .tick { fill: var(--ink-muted); font-size: 10.5px; }
+/* The line's time–distance graph (ui/marey.js); color: the line's. */
+.marey { display: block; width: 100%; height: auto; margin: 4px 0 4px; overflow: visible; }
+.marey .row { stroke: var(--ink); stroke-opacity: 0.05; stroke-width: 1; }
+.marey .row.named { stroke-opacity: 0.11; }
+.marey .grid { stroke: var(--ink); stroke-opacity: 0.08; stroke-width: 1; }
+.marey .st { fill: var(--ink-muted); font-size: 9.5px; text-anchor: end; cursor: pointer; }
+.marey .st.major { fill: var(--ink); font-weight: 600; }
+.marey .st:hover { fill: var(--accent-text); }
+.marey .tick { fill: var(--ink-muted); font-size: 10px; text-anchor: middle; }
+.marey .tick.now { fill: var(--accent-text); font-weight: 600; }
+.marey .trip .tr { fill: none; stroke: currentColor; stroke-width: var(--trip-w, 1.3px); stroke-opacity: var(--trip-o, 1); stroke-linejoin: round; }
+.marey .trip .hit { fill: none; stroke: transparent; stroke-width: 7; pointer-events: stroke; }
+.marey .trip.live { cursor: pointer; }
+.marey:has(.trip.on) .trip .tr { stroke-opacity: calc(var(--trip-o, 1) * 0.35); }
+.marey .trip.on .tr { stroke-opacity: 1 !important; stroke-width: 2.6; }
+.marey .held { stroke: var(--held); stroke-width: 3; stroke-linecap: round; pointer-events: none; }
+.marey .held.broken { stroke: var(--alert); }
+.marey .future { fill: var(--surface); opacity: 0.55; pointer-events: none; }
+.marey .now-line { stroke: var(--accent); stroke-width: 1.2; }
+.marey .now-dot { fill: currentColor; stroke: var(--surface); stroke-width: 1.2; pointer-events: none; }
+.marey .now-dot.held { fill: var(--held); }
+.marey .now-dot.broken { fill: var(--alert); }
+.marey-read { min-height: 34px; font-size: 12px; line-height: 1.4; }
+.marey-read .late { color: var(--held); }
+.lp-read { min-height: 52px; margin-bottom: 8px; font-size: 12.5px; line-height: 1.4; }
+.lp-read p { margin: 0; }
+.lp-read p + p { margin-top: 3px; }
+.lp-read .lp-stretch { font-weight: 600; }
+.lp-read .lp-dir { font-weight: 600; }
+.lp-maprow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 11.5px; line-height: 1.35; }
+.lp-maprow .btn { flex: none; width: auto; }
+.lp-cols, .lp-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px; column-gap: 8px; padding-left: 18px;
+}
+.lp-cols.loop, .lp-grid.loop { grid-template-columns: minmax(0, 1fr) 136px; }
+.lp-cols { align-items: end; margin-bottom: 3px; font-size: 11px; line-height: 1.3; color: var(--ink-muted); }
+/* The arrow above the terminus (named in full in the readout and the tooltip). */
+.lp-cols span { display: flex; flex-direction: column; min-width: 0; }
+.lp-cols b { font-weight: 600; color: var(--ink); }
+.lp-cols i { overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.lp-scale { margin-top: 2px; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.lp-scale span { text-align: right; }
+.lp-grid { position: relative; }
+/* The line's stripe, from the first station's dot to the last one's. */
+.lp-grid::before {
+  content: ''; position: absolute; left: 6px; top: 10px; bottom: 10px; width: 4px; border-radius: 2px; background: currentColor;
+}
+.lp-st { position: relative; grid-column: 1; display: flex; align-items: center; min-width: 0; }
+.lp-st::before {
+  content: ''; position: absolute; left: -15px; top: 50%; width: 8px; height: 8px; margin-top: -4px;
+  border-radius: 50%; background: var(--surface); border: 2px solid currentColor;
+}
+.lp-st .link { display: block; max-width: 100%; overflow: hidden; color: var(--ink); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.lp-st.again .link { color: var(--ink-muted); }
+.lp-seg {
+  grid-column: 2 / -1; display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; border-radius: 4px; cursor: pointer;
+}
+.lp-grid.loop .lp-seg { grid-template-columns: 1fr; }
+.lp-seg.on { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.lp-half { display: flex; align-items: center; min-width: 0; border-left: 1px solid var(--border); }
+.lp-bar { display: block; width: 0; height: 8px; border-radius: 0 4px 4px 0; background: currentColor; transition: width 0.4s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .lp-bar { transition: none; } }
+.lp-note { margin-top: 8px; }
+
+/* ---- Help dialog ---- */
+.help {
+  width: min(440px, calc(100vw - 32px)); padding: 18px 20px; border: 1px solid var(--glass-border); border-radius: var(--r-md);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg);
+}
+.help::backdrop { background: rgba(10, 12, 20, 0.35); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.help[open] { animation: view-in 0.22s var(--ease) both; }
+.help header { display: flex; justify-content: space-between; align-items: center; }
+.help h2 { margin: 0; font-size: 17px; }
+.help h3 { margin: 16px 0 6px; font-size: 13px; color: var(--ink-muted); }
+.help dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; margin: 12px 0 0; font-size: 13.5px; }
+.help dt { white-space: nowrap; color: var(--ink-muted); }
+.help dd { margin: 0; }
+.help h3 + dl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.help h3 + dl dt { white-space: normal; }
+.about p { margin: 0 0 8px; font-size: 13px; line-height: 1.5; }
+.about p + p { color: var(--ink-muted); font-size: 12px; }
+.about a { color: inherit; }
+kbd {
+  display: inline-block; min-width: 20px; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px;
+  border-radius: var(--r-xs); background: var(--bg); color: var(--ink); text-align: center; font: 600 12px/17px Inter, system-ui, sans-serif;
+}
+
+/* ---------- Small touches ---------- */
+
+/* Live dot next to the clock */
+.sim-clock { display: flex; align-items: center; gap: 8px; }
+.live-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: #e5383b;
+  box-shadow: 0 0 0 0 rgba(229, 56, 59, 0.5);
+  animation: live 1.6s ease-out infinite;
+}
+@keyframes live {
+  0% { box-shadow: 0 0 0 0 rgba(229, 56, 59, 0.55); opacity: 1; }
+  70% { box-shadow: 0 0 0 7px rgba(229, 56, 59, 0); opacity: 0.75; }
+  100% { box-shadow: 0 0 0 0 rgba(229, 56, 59, 0); opacity: 1; }
+}
+.sim-controls.is-paused .live-dot { background: var(--ink-muted); animation: none; opacity: 0.6; }
+
+/* Scale bar (bottom left, above the attribution) */
+.scale-bar {
+  position: absolute; left: 16px; bottom: 26px; z-index: 4;
+  display: flex; align-items: flex-end; gap: 6px;
+  pointer-events: none;
+  font-size: 11px; font-weight: 600; color: var(--ink);
+  text-shadow: 0 0 3px var(--land), 0 0 3px var(--land);
+}
+.scale-line {
+  height: 7px; border: 2px solid var(--ink); border-top: 0; border-radius: 0 0 2px 2px;
+  transition: width 0.2s ease;
+}
+/* The occupancy legend sits above the scale bar */
+.map-legend { bottom: 52px; }
+/* On a phone the open panel covers the bottom of the map: the legends wait until it closes. */
+@media (max-width: 700px) { .map-wrap.panel-open .map-legend { display: none; } }
+
+/* Toast */
+.toast {
+  position: absolute; left: 50%; bottom: 24px; z-index: 20;
+  transform: translate(-50%, 12px); opacity: 0;
+  padding: 8px 14px; border-radius: var(--r-sm);
+  background: var(--ink); color: var(--surface);
+  font-size: 13px; font-weight: 600; box-shadow: var(--shadow-lg);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.28s var(--ease);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Route planner ---------- */
+
+.p-actions { display: flex; gap: 8px; margin-top: 12px; }
+.btn {
+  flex: 1; height: 34px; padding: 0 12px;
+  border: 1px solid transparent; border-radius: var(--r-sm); background: var(--fill);
+  color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.btn:hover { background: var(--hover); }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.45; cursor: default; transform: none; }
+.btn:disabled:hover { background: var(--fill); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:disabled:hover { background: var(--accent); }
+
+/* Draw a line: the stops so far (sidePanel.js renderDrawLive), with a stripe in the line's colour. */
+.draw-stops { list-style: none; margin: 12px 0 0; padding: 0 0 0 14px; border-left: 4px solid currentColor; border-radius: 2px; }
+.draw-stops li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; color: var(--ink); font-size: 13px; }
+.draw-name { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.draw-remove { border: 0; background: none; color: var(--ink-muted); font-size: 16px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: var(--r-xs); }
+.draw-remove:hover { background: var(--hover); color: var(--ink); }
+
+.route-form { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+/* Above what follows it: the panel's entry animation (view-in, fill "both") leaves every part a
+   layer of its own, and later ones (the time buttons, the flight row) painted over the station
+   list dropping from the fields. */
+.side-panel .route-form { position: relative; z-index: 3; }
+/* The list as wide as the whole field, under the dot and label too. */
+.route-field .search-results { left: -76px; }
+.route-fields { flex: 1; display: grid; gap: 8px; position: relative; }
+.route-field { display: grid; grid-template-columns: 14px 50px 1fr; align-items: center; gap: 6px; }
+.route-label { font-size: 12px; color: var(--ink-muted); font-weight: 600; }
+.route-field .search { max-width: none; }
+/* Fields in the panel: a quiet fill, not the top bar's floating pill (.search input). */
+.route-input,
+.search input.route-input {
+  width: 100%; height: 36px; padding: 0 10px; /* (no search icon or key hint here) */
+  border: 1px solid transparent; border-radius: var(--r-sm); background: var(--fill); box-shadow: none; color: var(--ink);
+  font: inherit; outline: none;
+}
+.route-input:focus,
+.search input.route-input:focus { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
+.route-input::-webkit-search-cancel-button { display: none; }
+.route-dot { width: 10px; height: 10px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--surface); }
+.route-to .route-dot { background: var(--ink); }
+.route-swap {
+  flex: none; width: 34px; height: 34px; display: grid; place-items: center;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); cursor: pointer;
+}
+.route-swap:hover { background: var(--hover); }
+.route-hint { margin-top: 14px !important; }
+.route-here { margin-top: 8px; font-size: 12.5px; }
+
+/* A route from or to any point: the menu at the point (main.js), and the point on the map */
+.map-menu { position: fixed; z-index: 30; width: 0; height: 0; }
+.map-menu[hidden] { display: none; }
+.map-menu-pin {
+  position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--ink); border: 3px solid var(--surface); box-shadow: var(--shadow); box-sizing: border-box;
+}
+.map-menu-box {
+  position: absolute; left: 14px; top: 14px; display: grid; min-width: 168px; padding: 4px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: var(--r-sm);
+  box-shadow: var(--shadow-lg); animation: map-menu-in 0.14s var(--ease);
+}
+.map-menu.flip-x .map-menu-box { left: auto; right: 14px; }
+.map-menu.flip-y .map-menu-box { top: auto; bottom: 14px; }
+.map-menu-box button {
+  all: unset; box-sizing: border-box; padding: 9px 12px; border-radius: var(--r-xs); font-size: 14px; font-weight: 500;
+  cursor: pointer; white-space: nowrap;
+}
+.map-menu-box button:hover, .map-menu-box button:focus-visible { background: var(--hover); }
+@keyframes map-menu-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .map-menu-box { animation: none; } }
+.map .route-point { stroke-width: 3.5px; }
+
+.route-summary { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--separator); }
+.route-total { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; }
+
+.steps { margin: 12px 0 0; padding: 0; list-style: none; }
+.steps .step { position: relative; padding: 0 0 14px 20px; }
+.steps .step::before {
+  content: ''; position: absolute; left: 4px; top: 6px; bottom: -6px; width: 4px; border-radius: 2px;
+  background: currentColor;
+}
+.steps .step.walk { color: var(--ink-muted); }
+.steps .step.bus { color: #2f6fd0; }
+.steps .step.bus::before { background: repeating-linear-gradient(currentColor 0 7px, transparent 7px 11px); }
+.steps .step.walk::before { background: none; border-left: 3px dotted currentColor; width: 0; left: 5px; }
+.steps .step.bike { color: var(--bike); }
+.steps .step.bike::before { background: repeating-linear-gradient(currentColor 0 5px, transparent 5px 9px); }
+.steps .step.arrive::before { display: none; }
+.steps .step::after {
+  content: ''; position: absolute; left: 0; top: 2px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--surface); border: 2px solid currentColor;
+}
+.steps .step.arrive::after { background: var(--ink); border-color: var(--ink); }
+.step-title { display: flex; align-items: center; gap: 4px; color: var(--ink); font-weight: 600; }
+.step-title .badge { flex-shrink: 0; } /* (a long direction wraps beside it, never under it) */
+.step-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; color: var(--ink); font-size: 13px; }
+.step-meta { margin-top: 3px; color: var(--ink-muted); font-size: 12px; }
+
+/* Journey on the map */
+.map .route-casing { fill: none; stroke: var(--surface); stroke-width: 11px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.map .route-ride { fill: none; stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* A line being drawn (draw.js, mapRenderer.js showDraft). */
+.map .draft-line { fill: none; stroke-width: 6px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0.9; }
+.map .draft-next { stroke-width: 2.5px; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; opacity: 0.8; pointer-events: none; }
+.map .draft-stop { stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+.map .draft-stop.existing { fill: var(--surface); stroke-width: 3.5px; }
+.map .draft, .map .draft * { pointer-events: none; }
+.map.draft-mode { cursor: crosshair; }
+.map .route-walk { fill: none; stroke: var(--ink); stroke-width: 3px; stroke-dasharray: 2 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.map .route-bike { fill: none; stroke: var(--bike); stroke-width: 4px; stroke-dasharray: 7 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+/* The same journey by car (sidePanel.js "Other ways"), under the journey's own; not on the
+   schematic or travel-time map. */
+.map .car-casing { fill: none; stroke: var(--surface); stroke-width: 9px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0.9; }
+.map .car-line { fill: none; stroke: var(--car); stroke-width: 5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.map.schematic .car-way, .map.morphing .car-way { display: none; }
+.map .route-bus { fill: none; stroke: var(--bus); stroke-width: 6px; stroke-dasharray: 10 7; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.map .route-casing.route-busline { stroke-width: 7px; opacity: 0.8; }
+.map .route-bus.route-busline { stroke-width: 3.5px; stroke-dasharray: 6 5; opacity: 0.6; }
+.map .route-busstop { fill: var(--surface); stroke: var(--bus); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.map .stops-far .route-busstop { display: none; }
+.map .route-marker { stroke: var(--ink); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.map .route-start { fill: var(--surface); }
+.map .route-end { fill: var(--ink); }
+.map.route-mode .line, .map.route-mode .construction { opacity: 0.18; }
+.map.route-mode .station:not(.on-route) { opacity: 0.2; }
+.map.route-mode .station-name { opacity: 0.35; }
+
+/* ---------- Time slider (under the clock) ---------- */
+
+.sim-day {
+  position: relative;
+  flex: 1 0 100%;
+  height: 40px;
+  margin-top: 2px;
+  cursor: pointer;
+  touch-action: none; /* drag with a finger without scrolling the page */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sim-day.dragging { cursor: grabbing; }
+.sim-day-track {
+  position: absolute;
+  left: 0; right: 0; top: 4px;
+  width: 100%; height: 20px;
+  border-radius: var(--r-xs);
+  background: var(--border);
+  overflow: hidden;
+  pointer-events: none;
+}
+.sim-day-track .sky-night { stop-color: var(--sky-night); }
+.sim-day-track .sky-twilight { stop-color: var(--sky-twilight); }
+.sim-day-track .sky-day { stop-color: var(--sky-day); }
+.sim-day-track .closed { fill: color-mix(in srgb, var(--ink) 12%, transparent); }
+.sim-day-track .demand { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
+.sim-day-track .demand-past { fill: color-mix(in srgb, var(--accent) 52%, transparent); }
+.sim-day-track .demand-line { fill: none; stroke: color-mix(in srgb, var(--accent) 75%, transparent); stroke-width: 1.25px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* The time under the pointer (controls.js showHover). */
+.sim-day-hover {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  border-radius: var(--r-xs);
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.sim-day-hover[hidden] { display: none; }
+/* The range input is invisible: it takes keyboard focus and speaks to screen readers;
+   the bar handles the pointer and .sim-day-thumb is drawn by us. */
+.sim-day-range {
+  position: absolute;
+  left: 0; top: 0;
+  width: 100%; height: 28px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.sim-day-thumb {
+  position: absolute;
+  top: 0;
+  width: 12px; height: 28px;
+  margin-left: -6px;
+  border-radius: var(--r-xs);
+  background: var(--accent);
+  border: 3px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  transition: transform 0.12s ease;
+}
+.sim-day:hover .sim-day-thumb, .sim-day.dragging .sim-day-thumb { transform: scaleX(1.2); }
+.sim-day-range:focus-visible + .sim-day-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sim-day-ticks {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Line panel: service right now, and service hours. */
+.side-panel .p-status {
+  margin: 12px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.side-panel .p-status.closed { color: var(--ink-muted); }
+.side-panel .p-note { margin: 8px 0 0; font-size: 12px; }
+
+/* ---------- Travel-time map ---------- */
+.map .reach-seg { fill: none; stroke-width: 6px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.map .reach-dot { stroke: var(--ink); stroke-width: 1.2px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.map.reach-mode .line, .map.reach-mode .construction { opacity: 0.15; }
+.map.reach-mode .station .dot, .map.reach-mode .pulse { opacity: 0; }
+.map.reach-mode .crowd-label { opacity: 0; }
+.reach-legend { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.reach-legend li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.reach-legend .sw { width: 22px; height: 8px; border-radius: 4px; flex: none; }
+.reach-legend .n { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-muted); }
+/* Workplaces and people within reach (sidePanel.js accessSection). */
+.access-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.access-table th, .access-table td { padding: 3px 0 3px 8px; text-align: right; font-weight: 400; white-space: nowrap; }
+.access-table thead th { color: var(--ink-muted); font-size: 12px; }
+.access-table tbody th { padding-left: 0; text-align: left; }
+.access-table tbody td { font-weight: 700; }
+.access-table tr.sub th, .access-table tr.sub td { padding-top: 0; color: var(--ink-muted); font-weight: 400; font-size: 12px; }
+.access-table tr.sub th { padding-left: 10px; }
+.access-chart-wrap { position: relative; margin-top: 12px; }
+.access-chart .series { stroke: var(--ink); }
+.access-chart .series.base { stroke: var(--ink-muted); stroke-dasharray: 4 3; }
+.access-chart .guide { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 3; }
+.access-legend { display: flex; gap: 14px; margin-top: 4px; font-size: 12px; color: var(--ink-muted); }
+.access-legend span { display: flex; align-items: center; gap: 6px; }
+.access-legend .sw { width: 18px; height: 0; border-top: 2px solid var(--ink); }
+.access-legend .sw.base { border-top: 2px dashed var(--ink-muted); }
+
+/* ---------- What-if scenario ---------- */
+
+.p-actions { flex-wrap: wrap; }
+.p-actions .btn { flex: 1 1 40%; }
+
+/* "Open" button next to each line under construction in the Lines menu */
+.c-open {
+  flex: none; height: 26px; margin-left: 4px; padding: 0 9px;
+  border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--surface);
+  color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.c-open:hover:not(:disabled) { background: var(--hover); }
+.c-open.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.c-open:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.scenario-banner {
+  position: absolute; left: 50%; bottom: 16px; z-index: 6;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px;
+  max-width: calc(100% - 32px); padding: 8px 8px 8px 10px;
+  border: 1px solid var(--glass-border); border-radius: var(--r-md);
+  background: var(--glass-solid); color: var(--ink); box-shadow: var(--shadow-lg);
+  font-size: 13px;
+}
+.scenario-banner[hidden] { display: none; }
+.scenario-tag {
+  flex: none; padding: 2px 7px; border-radius: var(--r-xs);
+  background: #6a51a3; color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.scenario-text { min-width: 0; }
+.scenario-exit {
+  flex: none; height: 28px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);
+  color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.scenario-exit:hover { background: var(--hover); }
+.map-wrap.has-scenario .toast { bottom: 76px; }
+/* Leave room for the side panel on wide screens. */
+@media (min-width: 701px) {
+  .map-wrap.panel-open .scenario-banner { left: calc((100% - 340px) / 2); }
+}
+@media (max-width: 700px) {
+  .scenario-banner { bottom: auto; top: calc(var(--bar-h) + 64px); font-size: 12px; }
+}
+
+.route-compare { margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--ink-muted); }
+.route-compare.better { color: #6a51a3; }
+:root[data-theme="dark"] .route-compare.better { color: #bcbddc; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .route-compare.better { color: #bcbddc; }
+}
+
+/* Two-way switch (travel time / time saved) */
+.seg { display: flex; margin-top: 12px; padding: 3px; border-radius: var(--r-sm); background: var(--fill); }
+.seg-btn {
+  flex: 1; height: 28px; border: 0; border-radius: var(--r-sm); background: none;
+  color: var(--ink-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.seg-btn.on { background: var(--thumb); color: var(--ink); box-shadow: var(--shadow-sm); }
+
+/* ---------- Meeting point ---------- */
+
+.meet-form { flex-direction: column; align-items: stretch; }
+.meet-field { grid-template-columns: 22px 1fr auto; }
+.meet-field .search-results { left: -28px; }
+.meet-tag {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--ink); color: var(--surface); font-size: 11.5px; font-weight: 700;
+}
+.meet-tag.small { width: 16px; height: 16px; font-size: 9.5px; margin-right: 3px; }
+.meet-remove {
+  width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: none;
+  color: var(--ink-muted); font-size: 18px; cursor: pointer;
+}
+.meet-remove:hover { background: var(--hover); color: var(--ink); }
+.meet-add { align-self: flex-start; }
+.meet-list { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.meet-option {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);
+  color: var(--ink); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer;
+}
+.meet-option:hover { background: color-mix(in srgb, var(--border) 50%, var(--surface)); }
+.meet-option.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.meet-name { font-weight: 600; min-width: 0; display: grid; gap: 1px; }
+.meet-kind { font-size: 11.5px; font-weight: 500; color: var(--ink-muted); }
+.meet-about { font-size: 12.5px; font-weight: 600; color: var(--ink-muted); margin-top: 2px; }
+.meet-kinds { margin-top: 4px; }
+.meet-times { display: flex; gap: 8px; flex: none; font-variant-numeric: tabular-nums; color: var(--ink-muted); font-size: 12.5px; }
+.meet-time { display: inline-flex; align-items: center; }
+
+/* Transfers on foot (station panel) */
+.walk-transfers { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.walk-transfers li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.walk-transfers .p-badges { margin: 0; }
+
+/* Day of the week, next to the clock */
+.sim-weekday {
+  height: 28px;
+  padding: 0 22px 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 7px center;
+  color: var(--ink);
+  font: 600 13px/1 Inter, system-ui, sans-serif;
+  appearance: none;
+  cursor: pointer;
+}
+.sim-weekday:hover { background-color: var(--hover); }
+.sim-weekday:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Schematic map: no sea, place names or lines under construction; they fade out while
+   the stations move to their diagram positions (and back). */
+.map .water, .map .places, .map .construction, .map .landmarks { transition: opacity 0.45s ease; }
+.map.schematic .water, .map.schematic .places, .map.schematic .construction, .map.schematic .landmarks { opacity: 0; pointer-events: none; }
+.map.schematic .places *, .map.schematic .construction * { pointer-events: none; }
+/* While stations move, vehicles fade (they follow the moving tracks). */
+.map.morphing ~ .train-canvas { opacity: 0.35; transition: opacity 0.2s ease; }
+.train-canvas { transition: opacity 0.3s ease; }
+.zoom-controls button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.zoom-controls button[aria-pressed="true"]:hover { background: var(--accent-hover); }
+.scale-bar[hidden] { display: none; }
+
+/* ---- Narrow screens: the top bar's buttons fold into one menu ----
+   main.js adds .compact to the top bar whenever its buttons don't fit (phones, narrow
+   windows, longer Turkish labels). */
+.menu-toggle, .menu-only { display: none; }
+.topbar.compact { gap: 10px; }
+.topbar.compact .menu-toggle { display: inline-flex; flex: none; width: 40px; height: 40px; }
+.topbar.compact .menu-toggle[aria-expanded="true"] { background: var(--glass-solid); color: var(--accent-text); }
+.topbar.compact .topbar-actions {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 12px;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  display: none;
+}
+.topbar.compact .topbar-actions.open { display: flex; }
+.topbar.compact .topbar-actions .tb-button,
+.topbar.compact .topbar-actions .tb-button.icon-only { width: 100%; height: 42px; padding: 0 12px; justify-content: flex-start; border-radius: var(--r-sm); }
+.topbar.compact .topbar-actions .tb-button .label { display: inline; }
+.topbar.compact .topbar-actions .menu-only { display: inline; font-size: 14px; }
+.topbar.compact .topbar-actions .tb-button .strip { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
+/* Lines and View open inside the menu, below their button. */
+.topbar.compact .topbar-actions .legend-panel {
+  position: static;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  margin-top: 6px;
+  box-shadow: none;
+  transform: none;
+  display: none;
+}
+.topbar.compact .topbar-actions .legend-panel.open { display: block; }
+/* The "⋯" menu (language, theme, the link, help): a list under its button on the bar; in the
+   folded menu its buttons are in the list itself. */
+.more-menu { position: relative; }
+.more-panel { display: none; }
+.topbar:not(.compact) .more-menu.open .more-panel {
+  position: absolute; top: calc(100% + 8px); right: -3px; z-index: 30;
+  display: flex; flex-direction: column; gap: 2px; min-width: 220px; padding: 6px;
+  border: 1px solid var(--glass-border); border-radius: var(--r-lg);
+  background: var(--surface); box-shadow: var(--shadow-lg);
+  animation: map-menu-in 0.14s ease;
+}
+.topbar:not(.compact) .more-panel .tb-button, .topbar:not(.compact) .more-panel .tb-button.icon-only { width: 100%; height: 38px; padding: 0 12px; justify-content: flex-start; font-size: inherit; border-radius: var(--r-sm); font-weight: 500; }
+.more-panel .menu-only { display: inline; }
+.more-panel .help-q { display: inline-grid; place-items: center; width: 16px; font-weight: 700; }
+.topbar.compact .more-toggle { display: none; }
+.topbar.compact .more-menu, .topbar.compact .more-panel { display: contents; }
+.palette-toggle .palette-kbd { margin-left: auto; }
+@media (hover: none) { .palette-toggle .palette-kbd { display: none; } }
+
+/* The command palette (⌘K, palette.js). */
+.palette {
+  width: min(580px, calc(100vw - 24px)); max-height: min(520px, calc(100dvh - 120px));
+  margin: max(10vh, 64px) auto auto; padding: 0;
+  border: 1px solid var(--glass-border); border-radius: var(--r-lg);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.palette[open] { display: flex; flex-direction: column; animation: view-in 0.18s var(--ease) both; }
+.palette::backdrop { background: rgba(10, 12, 20, 0.3); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.palette-box { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--border); }
+.palette-icon { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--ink-muted); stroke-width: 2; stroke-linecap: round; }
+.palette-box input {
+  flex: 1; min-width: 0; height: 52px; border: 0; outline: 0; background: none; color: var(--ink);
+  font: inherit; font-size: 16px;
+}
+.palette-box input::placeholder { color: var(--ink-muted); }
+.palette-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 6px; list-style: none; }
+.pl-row {
+  display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 10px;
+  border-radius: var(--r-sm); cursor: pointer; font-size: 14px;
+}
+.pl-row.active { background: var(--accent-soft); }
+.pl-row.active .pl-label { color: var(--accent-text); }
+.pl-lead { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 34px; flex: none; color: var(--ink-muted); }
+.pl-lead svg { width: 17px; height: 17px; }
+.pl-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pl-badges { display: inline-flex; gap: 3px; flex: none; }
+.pl-sub { flex: none; font-size: 12px; color: var(--ink-muted); }
+.pl-row kbd { flex: none; }
+.pl-empty { padding: 14px 10px; color: var(--ink-muted); font-size: 14px; }
+.palette-foot { display: flex; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--ink-muted); }
+.palette-foot kbd { font-size: 11px; line-height: 15px; }
+@media (hover: none) { .palette-foot, .pl-row kbd { display: none; } }
+
+/* Interchange links (walking transfers) on the schematic map. */
+.map .walk-links { pointer-events: none; }
+.map:not(.schematic) .walk-links > :not(.complex) { display: none; }
+.map .walk-link, .map .walk-link-inner { stroke-linecap: round; vector-effect: non-scaling-stroke; }
+/* As wide as an interchange circle (radius lw * 0.55 + 2.5, mapRenderer.js radiusFor, and
+   its 2 px ring), so the pill and the circles at its ends read as one shape. */
+.map .walk-link { stroke: var(--transfer-stroke); stroke-width: calc(var(--lw, 5) * 1.1px + 7px); }
+.map .walk-link-inner { stroke: var(--transfer-fill); stroke-width: calc(var(--lw, 5) * 1.1px + 3px); }
+.map.route-mode .walk-links, .map.reach-mode .walk-links, .map.focus-mode .walk-links { opacity: 0.35; }
+
+/* Zoom/pan preview (viewport.js): the drawn map is moved as one picture while a gesture runs. */
+.map { transform-origin: 0 0; }
+.map.previewing { will-change: transform; }
+/* Following a vehicle or a passenger (viewport.js panTo): the picture is drawn past the map's
+   edges, with land around it, so moving it shows the map beyond instead of a blank strip
+   until it is drawn again (the station-name overlay copies the class, but not the land). */
+.map.previewing.bleed { overflow: visible; }
+.map.previewing.bleed:not(.map-overlay) { box-shadow: 0 0 0 100vmax var(--land); }
+
+/* Travel-time map: rings at 15, 30, 45, 60 and 90 minutes from the start station. */
+.map .time-rings { pointer-events: none; }
+.map .time-ring { fill: none; stroke: var(--ink-muted); stroke-width: 1px; stroke-dasharray: 4 5; opacity: 0.55; vector-effect: non-scaling-stroke; }
+.map .time-ring-label { fill: var(--ink-muted); font-weight: 600; opacity: 0.85; }
+.map .time-ring-label .halo { stroke: var(--land); stroke-width: 3px; }
+
+/* Time-lapse button (clock): highlighted while the day plays fast. */
+.sim-controls .sim-lapse { width: 34px; padding: 0; display: inline-grid; place-items: center; }
+.sim-controls .sim-lapse[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.sim-controls.is-lapse .sim-day-thumb { transition: none; }
+
+/* Sunlight (main.js): a warm tint at sunrise and sunset over the night shade; vehicles sit
+   above both, so at night they stand out with their glow (trainRenderer.js). */
+.sunlight {
+  --warm: 0;
+  --warm-color: #ff9a5c;
+  position: absolute; inset: 0; z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(130% 100% at 50% 100%, var(--warm-color) 0%, transparent 75%);
+  mix-blend-mode: soft-light;
+  opacity: calc(var(--warm) * 0.9);
+  transition: opacity 1.2s ease, background 1.2s ease;
+}
+/* On the dark map, soft-light turned the warm tint into a muddy brown over land and sea:
+   there it is a faint glow added on top instead. */
+:root[data-theme="dark"] .sunlight { mix-blend-mode: screen; opacity: calc(var(--warm) * 0.06); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sunlight { mix-blend-mode: screen; opacity: calc(var(--warm) * 0.06); } }
+.train-canvas { z-index: 2; }
+
+/* Opening animation (js/ui/intro.js): lines appear in the order they opened. */
+.map.intro .line { animation: none; }
+.map.intro .intro-hidden { opacity: 0; }
+.map.intro .stations, .map.intro .walk-links, .map.intro .names, .map.intro .crowd-labels { opacity: 0; }
+.map .stations, .map .names { transition: opacity 0.6s ease; }
+.map.intro ~ .train-canvas { opacity: 0; }
+.intro {
+  position: absolute; left: 24px; bottom: 40px; z-index: 5;
+  pointer-events: none;
+  display: grid; gap: 8px; justify-items: start;
+  transition: opacity 0.5s ease;
+}
+.intro.out { opacity: 0; }
+.intro-year {
+  font: 800 clamp(48px, 9vw, 96px)/1 Inter, system-ui, sans-serif;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+  text-shadow: 0 2px 24px var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+.intro-lines { display: flex; flex-wrap: wrap; gap: 6px; min-height: 22px; }
+.intro-lines .badge { animation: map-in 0.4s ease backwards; }
+.intro-hint { color: var(--ink-muted); font-size: 12px; }
+
+/* Departure board (js/ui/board.js): a full-screen LED sign. Always dark, like the real ones. */
+.board {
+  position: fixed; inset: 0; z-index: 60;
+  display: grid; grid-template-rows: auto 1fr;
+  padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 20px max(20px, env(safe-area-inset-left));
+  background: radial-gradient(120% 120% at 50% 0%, #15161a 0%, #050506 70%);
+  color: #ffc23a;
+  font-family: 'VT323', ui-monospace, 'SF Mono', Menlo, monospace;
+  text-shadow: 0 0 6px rgba(255, 170, 30, 0.55);
+  animation: map-in 0.25s ease;
+}
+.board[hidden] { display: none; }
+.board-head { display: flex; align-items: center; gap: 16px; padding-bottom: 12px; border-bottom: 2px solid rgba(255, 194, 58, 0.25); }
+.board-title { margin: 0; flex: 1; font: inherit; font-size: clamp(28px, 6vw, 64px); line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; }
+.board-clock { font-size: clamp(28px, 6vw, 64px); line-height: 1; }
+.board-close {
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 194, 58, 0.4);
+  background: transparent; color: #ffc23a; font: 400 28px/1 system-ui, sans-serif; cursor: pointer;
+}
+.board-close:hover { background: rgba(255, 194, 58, 0.12); }
+.board-rows { overflow-y: auto; padding-top: 8px; }
+.board-row {
+  display: grid; grid-template-columns: 4.2em 1fr 4.5em 4em; align-items: center; gap: 0.6em;
+  padding: 0.18em 0; font-size: clamp(22px, 4.2vw, 46px); line-height: 1.15;
+  border-bottom: 1px dashed rgba(255, 194, 58, 0.14);
+}
+.board-cols { font-size: clamp(14px, 2.2vw, 22px); opacity: 0.6; border-bottom: none; text-transform: uppercase; }
+.board-line {
+  justify-self: start; padding: 0.02em 0.3em; border-radius: 0.2em;
+  font-family: Inter, system-ui, sans-serif; font-weight: 800; font-size: 0.62em; text-shadow: none;
+}
+.board-to { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; }
+.board-when { text-align: right; }
+.board-load { text-align: right; letter-spacing: -0.05em; opacity: 0.85; }
+.board-row.soon .board-when { animation: board-blink 1s steps(2, start) infinite; }
+@keyframes board-blink { to { visibility: hidden; } }
+.board-empty { padding: 1em 0; font-size: clamp(20px, 3vw, 32px); opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) { .board-row.soon .board-when { animation: none; } }
+.btn.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+/* Following a vehicle: a banner with the line, where it is and where it goes next. */
+.follow-banner {
+  position: absolute; top: calc(var(--bar-h) + 12px); left: 50%; transform: translateX(-50%); z-index: 4;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100% - 32px);
+  padding: 8px 8px 8px 12px; border-radius: var(--r-pill);
+  background: var(--glass-solid); border: 1px solid var(--glass-border); box-shadow: var(--shadow-lg);
+  font-size: 14px;
+}
+.follow-banner[hidden] { display: none; }
+.follow-banner .f-text { display: grid; line-height: 1.2; min-width: 0; }
+.follow-banner .f-now { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.follow-banner .f-next { color: var(--ink-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.follow-banner .f-stop { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer; }
+.follow-banner.arrive .f-now { animation: follow-arrive 0.6s ease; }
+@keyframes follow-arrive { from { transform: scale(1.25); color: var(--logo-a); } to { transform: none; } }
+@media (max-width: 700px) { .follow-banner { top: auto; bottom: 64px; } }
+
+/* Landmarks (data/landmarks.json): quiet symbols under the lines. */
+.map .landmarks.is-hidden { display: none; }
+.map .lm-shape { fill: var(--ink-muted); opacity: 0.5; }
+.map .lm-name { fill: var(--ink-muted); font-size: 10px; font-weight: 600; opacity: 0; transition: opacity 0.3s ease; pointer-events: none; }
+.map .lm-name .halo { stroke: var(--land); stroke-width: 3px; }
+.map .landmarks.named .lm-name { opacity: 0.8; }
+.map .landmarks.far .lm { display: none; }
+.map .lm-bridge { stroke: var(--ink-muted); stroke-width: 3px; stroke-linecap: round; opacity: 0.45; vector-effect: non-scaling-stroke; }
+
+/* 3D view: the map (and the vehicles drawn over it) tilted away, with a sky behind.
+   Only the stage tilts; panels, buttons and the day/night tints stay flat. */
+.stage { position: absolute; inset: 0; transform-origin: 50% 65%; transition: transform 0.7s var(--ease); }
+.map-wrap.tilt .stage { transform: perspective(1100px) rotateX(52deg) scale(1.55); }
+.map-wrap.tilt { background: linear-gradient(to bottom, #8fb3d9 0%, #c9dbea 22%, var(--land) 45%); }
+:root[data-theme="dark"] .map-wrap.tilt { background: linear-gradient(to bottom, #050816 0%, #141b33 24%, var(--land) 45%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map-wrap.tilt { background: linear-gradient(to bottom, #050816 0%, #141b33 24%, var(--land) 45%); } }
+/* The map's own edge fades into the haze towards the horizon. */
+.map-wrap.tilt .stage { -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%); mask-image: linear-gradient(to bottom, transparent 0%, #000 14%); }
+@media (prefers-reduced-motion: reduce) { .stage { transition: none; } }
+
+/* Cinematic tour: panels and buttons step aside, a quiet hint at the bottom. */
+.map-wrap.touring .sim-controls, .map-wrap.touring .zoom-controls, .map-wrap.touring .panel-toggle,
+.map-wrap.touring .scale-bar, .map-wrap.touring .follow-banner { opacity: 0; pointer-events: none; transition: opacity 0.6s ease; }
+.tour-hint {
+  position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 5;
+  padding: 6px 14px; border-radius: var(--r-pill); font-size: 13px; color: var(--ink);
+  background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  animation: map-in 0.6s ease;
+  pointer-events: none;
+}
+.tour-hint[hidden] { display: none; }
+.record-hint { color: #fff; background: rgba(200, 30, 30, 0.85); border-color: transparent; font-variant-numeric: tabular-nums; }
+#record[aria-pressed="true"] { background: #d93025; color: #fff; }
+#record[aria-pressed="true"] svg { animation: rec-blink 1.2s steps(2, start) infinite; }
+@keyframes rec-blink { to { visibility: hidden; } }
+/* A day in Istanbul: the caption of each moment, above the hint. */
+.tour-caption {
+  position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 5;
+  width: min(560px, calc(100% - 32px)); display: grid; gap: 4px; text-align: center;
+  padding: 14px 20px 10px; border-radius: var(--r-md); color: var(--ink);
+  background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  pointer-events: none;
+}
+.tour-caption[hidden] { display: none; }
+
+/* A journey played on the map (render/journeyPlayer.js): the time, everyone's whereabouts. */
+.journey-hud {
+  position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 5;
+  width: min(430px, calc(100% - 24px)); padding: 10px 12px 10px; border-radius: var(--r-md); color: var(--ink);
+  background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var(--shadow-lg);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  animation: tour-caption-in 0.4s ease;
+}
+@media (min-width: 701px) { .map-wrap.panel-open .journey-hud { left: calc((100% - 352px) / 2); } }
+.journey-hud[hidden] { display: none; }
+/* While it plays, nothing else: the other lines barely there, no other stations, names, crowds,
+   buses, weather or 3D columns (the vehicles and extras are left out in main.js). */
+.map-wrap.journey-play .map .line, .map-wrap.journey-play .map .construction { opacity: 0.07; }
+.map-wrap.journey-play .map .station:not(.on-route) { opacity: 0; pointer-events: none; }
+.map-wrap.journey-play .map .names, .map-wrap.journey-play .map .crowd-labels, .map-wrap.journey-play .map .walk-links,
+.map-wrap.journey-play .map .bus-routes, .map-wrap.journey-play .map .heat, .map-wrap.journey-play .map .landmarks,
+.map-wrap.journey-play .map .flows, .map-wrap.journey-play .map .load-bands, .map-wrap.journey-play .map .critical,
+.map-wrap.journey-play .map .time-rings { display: none; }
+.map-wrap.journey-play .weather-canvas, .map-wrap.journey-play .fog, .map-wrap.journey-play .columns-canvas { display: none; }
+.jh-head { display: flex; align-items: center; gap: 10px; }
+.jh-time { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.jh-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jh-btns { display: flex; gap: 4px; }
+.jh-btns button {
+  width: 30px; height: 30px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);
+  color: var(--ink); font: inherit; font-size: 13px; cursor: pointer;
+}
+.jh-btns button:hover { background: var(--hover); }
+.jh-bar { height: 4px; margin: 8px 0 8px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.jh-bar span { display: block; height: 100%; background: var(--ink); border-radius: 2px; }
+.jh-people { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.jh-people li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.jh-tag { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 10.5px; font-weight: 700; }
+.jh-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-journey { flex: none; width: 100%; height: 36px; margin-top: 10px; font-size: 13.5px; }
+.tour-caption.show { animation: tour-caption-in 0.7s ease; }
+.tour-caption strong { font-size: 17px; letter-spacing: -0.01em; }
+.tour-caption span { font-size: 14px; line-height: 1.45; }
+.tour-caption .tour-dots { font-size: 9px; letter-spacing: 2px; color: var(--ink-muted); margin-top: 4px; }
+@keyframes tour-caption-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .tour-caption.show { animation: none; } }
+
+/* Crowd columns (3D view): drawn flat over the tilted map, standing up from each station. */
+.columns-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; opacity: 0; transition: opacity 0.6s ease; }
+.map-wrap.tilt .columns-canvas.on { opacity: 1; }
+
+/* ---- Weather (render/weather.js): rain streaks and fog, flat over the map ---- */
+:root { --rain: rgba(70, 95, 130, 1); --fog: 236, 238, 240; --overcast: rgba(60, 75, 95, 0.1); }
+:root[data-theme="dark"] { --rain: rgba(200, 215, 235, 1); --fog: 120, 130, 145; --overcast: rgba(10, 15, 25, 0.18); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rain: rgba(200, 215, 235, 1); --fog: 120, 130, 145; --overcast: rgba(10, 15, 25, 0.18); } }
+.weather-canvas, .fog {
+  position: absolute; inset: 0; z-index: 1;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1s ease;
+}
+.weather-canvas.on, .fog.on { opacity: 1; }
+/* Rain: the sky is overcast too. */
+.weather-canvas { background: var(--overcast); }
+/* Thicker towards the top (the horizon in the 3D view) and the edges. */
+.fog {
+  background:
+    linear-gradient(to bottom, rgba(var(--fog), 0.7) 0%, rgba(var(--fog), 0.32) 45%, rgba(var(--fog), 0.22) 100%),
+    radial-gradient(120% 90% at 50% 60%, transparent 40%, rgba(var(--fog), 0.35) 100%);
+}
+.map-wrap.tilt .fog.on { background: linear-gradient(to bottom, rgba(var(--fog), 0.95) 0%, rgba(var(--fog), 0.55) 40%, rgba(var(--fog), 0.15) 100%); }
+
+
+/* ---------- Breakdowns and delays (sim/incidents.js) ---------- */
+:root { --alert: #d62c27; --alert-bg: rgba(214, 44, 39, 0.08); --held: #b87503; --held-bg: rgba(242, 165, 22, 0.12); }
+:root[data-theme="dark"] { --alert: #ff6b62; --alert-bg: rgba(255, 107, 98, 0.12); --held: #f5b544; --held-bg: rgba(245, 181, 68, 0.12); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --alert: #ff6b62; --alert-bg: rgba(255, 107, 98, 0.12); --held: #f5b544; --held-bg: rgba(245, 181, 68, 0.12); }
+}
+
+.side-panel .disruptions h3 { color: var(--alert); }
+.incident-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.incident {
+  padding: 8px 10px;
+  border-left: 3px solid var(--alert);
+  border-radius: var(--r-xs);
+  background: var(--alert-bg);
+  font-size: 13px;
+}
+.incident.clearing { border-left-color: var(--held); background: var(--held-bg); }
+.incident-head { display: flex; align-items: center; gap: 6px; }
+.incident-place { margin-top: 2px; }
+.incident-meta { margin-top: 2px; font-size: 12px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
+.side-panel .p-alert {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  display: grid;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.side-panel .p-alert.broken { background: var(--alert-bg); border: 1px solid var(--alert); }
+.side-panel .p-alert.broken strong { color: var(--alert); }
+.side-panel .p-alert.held, .side-panel .p-alert.late { background: var(--held-bg); border: 1px solid var(--held); }
+.side-panel .p-alert.held strong { color: var(--held); }
+.side-panel .p-alert .btn { justify-self: start; margin-top: 4px; }
+
+.breakdown-row { display: flex; gap: 6px; }
+.breakdown-row .chip { cursor: pointer; }
+.breakdown-row .chip:hover { border-color: var(--alert); color: var(--alert); }
+
+.arr-meta .chip.late { color: var(--held); }
+.step-late { margin: 2px 0; font-size: 12px; font-weight: 600; color: var(--held); }
+.board-late { color: #ff5a4f; font-size: 0.8em; }
+
+/* ---------- Timeline (History button, Y): the network year by year ---------- */
+
+.timeline {
+  position: absolute; left: 50%; bottom: 16px; z-index: 6;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 32px));
+  padding: 10px 12px 8px;
+  border: 1px solid var(--glass-border); border-radius: var(--r-md);
+  background: var(--glass-solid); color: var(--ink); box-shadow: var(--shadow-lg);
+  font-size: 13px;
+}
+.timeline[hidden] { display: none; }
+.tl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 30px; }
+.tl-tag {
+  flex: none; padding: 2px 7px; border-radius: var(--r-xs);
+  background: #8c6d1f; color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.tl-year { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tl-opened { display: flex; flex-wrap: wrap; gap: 4px; }
+.tl-opened .badge { display: inline-flex; align-items: baseline; gap: 3px; animation: map-in 0.4s ease backwards; }
+.tl-plus { font-size: 10.5px; font-weight: 600; opacity: 0.85; }
+.tl-spacer { flex: 1; }
+.tl-stats { color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-exit, .tl-close {
+  flex: none; height: 28px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);
+  color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.tl-close { width: 28px; padding: 0; font-size: 16px; line-height: 1; }
+.tl-exit:hover, .tl-close:hover { background: var(--hover); }
+.tl-exit[hidden], .tl-close[hidden] { display: none; }
+
+.tl-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.tl-play {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px;
+  border: 0; border-radius: 50%; background: var(--ink); color: var(--surface); cursor: pointer;
+}
+.tl-track { position: relative; flex: 1; height: 34px; }
+.tl-ticks { position: absolute; left: 9px; right: 9px; top: 0; height: 100%; pointer-events: none; }
+.tl-tick { position: absolute; top: 9px; width: 1px; height: 9px; background: var(--ink-muted); opacity: 0.45; }
+.tl-tick[data-label]::after {
+  content: attr(data-label); position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  color: var(--ink-muted); font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.tl-tick[data-label]:first-child::after { left: 0; transform: none; }
+.tl-tick[data-label]:last-child::after { left: auto; right: 0; transform: none; }
+.tl-track input[type="range"] {
+  position: absolute; left: 0; right: 0; top: 4px; width: 100%; margin: 0;
+  accent-color: #8c6d1f; background: transparent; cursor: pointer;
+}
+.tl-note { margin-top: 2px; color: var(--ink-muted); font-size: 12px; }
+
+.map-wrap.has-timeline .scenario-banner { display: none; }
+.map-wrap.has-timeline .toast { bottom: 150px; }
+@media (min-width: 701px) {
+  .map-wrap.panel-open .timeline { left: calc((100% - 340px) / 2); width: min(640px, calc(100% - 372px)); }
+}
+@media (max-width: 700px) {
+  .timeline { bottom: 8px; width: calc(100% - 16px); padding: 8px 10px 6px; }
+  .tl-year { font-size: 18px; }
+  .tl-stats { display: none; }
+  .map-wrap.panel-open .timeline { display: none; }
+  .tl-tick.near-end::after { display: none; }
+}
+/* Where the card reaches the zoom buttons, they move up above it. */
+@media (max-width: 1100px) {
+  .map-wrap.has-timeline .zoom-controls { bottom: 144px; }
+}
+
+/* Preview: the year being looked at replaces the map's own lines, stations and vehicles. */
+.map.history-preview > :is(.lines, .line-hits, .stations, .names, .crowd-labels, .walk-links, .route, .reach, .heat, .construction, .time-rings) { display: none; }
+.map-wrap.history-preview :is(#trains, #columns) { opacity: 0; }
+.map .history-layer { pointer-events: none; }
+.map .history-layer :is(polyline, path) { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.map .history-layer .hp-edge { stroke: var(--land); stroke-width: 8px; }
+.map .history-layer .hp-line { stroke-width: 5px; }
+.map .history-layer .hp-bus { stroke-width: 4px; }
+.map .history-layer .hp-funicular { stroke-width: 3.5px; }
+.map .history-layer .hp-cablecar { stroke-width: 2.5px; }
+.map .history-layer .hp-ferry { stroke-width: 2px; stroke-dasharray: 6 5; stroke-linecap: butt; }
+.map .history-layer .hp-glow {
+  stroke-width: 11px; opacity: 0.45;
+  stroke-dasharray: 1 1; stroke-dashoffset: 1;
+  animation: hp-draw 0.9s ease-out forwards;
+}
+@keyframes hp-draw { to { stroke-dashoffset: 0; } }
+.map .history-layer .hp-dot-ring { stroke: var(--ink); stroke-width: 6px; }
+.map .history-layer .hp-dot-ring.big { stroke-width: 10px; }
+.map .history-layer .hp-dot-ring.fresh { stroke: #8c6d1f; }
+.map .history-layer .hp-dot { stroke: var(--surface); stroke-width: 3.5px; }
+.map .history-layer .hp-dot.big { stroke-width: 7px; }
+@media (prefers-reduced-motion: reduce) {
+  .map .history-layer .hp-glow { animation: none; stroke-dashoffset: 0; }
+}
+
+/* ---- Phones: room for the map credit at the bottom, a shorter button column ---- */
+@media (max-width: 700px) {
+  .attribution { left: 8px; right: 8px; bottom: 4px; font-size: 9px; line-height: 1.3; }
+  .panel-toggle { bottom: 30px; }
+  .scale-bar { bottom: 78px; }
+  .zoom-controls { bottom: 30px; right: 10px; }
+  .zoom-controls button { width: 38px; height: 38px; }
+  /* The bottom sheet covers where the credit sits: it waits until the sheet is closed. */
+  .map-wrap.panel-open .attribution,
+  .map-wrap.panel-open .scale-bar { display: none; }
+}
+/* Touch screens zoom with two fingers: no + and − buttons. */
+@media (max-width: 700px) and (pointer: coarse) {
+  #zoom-in, #zoom-out { display: none; }
+}
+
+/* Weather at sea (overview, station and line panels) */
+.sea-card { background: color-mix(in srgb, #4a7fb5 14%, transparent); border-color: color-mix(in srgb, #4a7fb5 45%, transparent); }
+.sea-lines { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0; }
+.sea-notice p { margin: 0; font-size: 13px; line-height: 1.6; }
+
+/* Fares in the route planner (sim/fares.js) */
+.route-fare { display: grid; gap: 6px; margin-top: 8px; font-size: 13px; }
+.route-fare strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.fare-swap { height: auto; min-height: 30px; padding: 4px 10px; justify-self: start; text-align: left; }
+.fare-swap.cheaper { border-color: color-mix(in srgb, #2e8b57 55%, transparent); color: #2e7d4f; }
+:root[data-theme="dark"] .fare-swap.cheaper { color: #7fd1a0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fare-swap.cheaper { color: #7fd1a0; }
+}
+.fare-chip { margin-left: auto; padding-left: 8px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.fare-chip small { font-weight: 400; color: var(--ink-muted); }
+.sea-box { display: grid; gap: 6px; }
+.sea-card.past { opacity: 0.6; }
+.sea-modes { display: grid; gap: 6px; margin-top: 6px; }
+.sea-every { align-self: center; font-size: 12px; }
+.map .station.merged { display: none; }
+.map .walk-links .merged { display: none; }
+
+/* ---------- Weather at sea on the map (mapRenderer.js setSeaWeather) ---------- */
+/* Lines whose boats (or cabins) stay put: fainter, with longer gaps. */
+.map .line.weather-stopped { opacity: 0.22; stroke-dasharray: 2 7; }
+.map .line.line-edge.weather-stopped, .map .line.casing.weather-stopped { opacity: 0.3; stroke-dasharray: none; }
+.map .sea-fog, .map .sea-foam { display: none; pointer-events: none; }
+/* Fog lies thickest on the water: a pale veil over the sea, the land under a lighter haze. */
+.map.sea-fog-on .sea-fog { display: inline; fill: rgb(var(--fog)); opacity: 0.6; }
+.fog.on.sea-only { opacity: 0.6; }
+/* A gale: whitecaps on the water around the piers it reaches, coming and going. */
+.map.sea-gale-on .sea-foam { display: inline; }
+.map .sea-churn { fill: #17405c; opacity: 0.16; }
+.map .sea-crests { animation: foam 2.6s ease-in-out infinite alternate; }
+.map .foam-marks { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
+@keyframes foam { from { opacity: 0.45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .map .sea-crests { animation: none; opacity: 0.8; } }
+.sea-lines-more summary { cursor: pointer; font-weight: 600; }
+.sea-lines-more .sea-lines { margin-top: 6px; }
+
+/* ---------- Line legend on the map (ui/lineLegend.js), bottom left ---------- */
+.line-legend {
+  position: absolute; left: 16px; bottom: 52px; z-index: 4;
+  display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 6px;
+  max-width: min(360px, calc(100% - 100px));
+}
+.line-legend-toggle {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 30px; padding: 0 10px;
+  border: 1px solid var(--glass-border); border-radius: 15px;
+  background: var(--glass); color: var(--ink); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.line-legend-toggle:hover { background: var(--surface); }
+.line-legend-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.line-legend-toggle .strip { display: inline-flex; gap: 2px; }
+.line-legend-toggle .strip i { width: 6px; height: 12px; border-radius: 3px; }
+.line-legend.open .line-legend-toggle .strip { display: none; }
+.line-legend-box {
+  display: grid; gap: 7px; padding: 10px 12px;
+  max-height: min(340px, calc(100vh - 320px)); overflow: auto;
+  border-radius: var(--r-md); font-size: 12px; color: var(--ink-muted);
+  background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.line-legend-box[hidden] { display: none; }
+.line-legend-row { display: grid; grid-template-columns: 74px 1fr; gap: 2px 8px; align-items: start; }
+.line-legend-kind { padding-top: 2px; font-weight: 600; color: var(--ink); }
+.line-legend-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.line-legend-badge { cursor: pointer; }
+.line-legend-badge:hover, .line-legend-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.line-legend-badge.off { opacity: 0.35; }
+.line-legend-more { grid-column: 1 / -1; }
+.line-legend-more summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.line-legend-more .line-legend-badges { margin-top: 6px; }
+/* The other legends (occupancy, critical stretches, crossings) sit above the Lines button. */
+.map-legend { bottom: 92px; }
+@media (max-width: 700px) { .map-wrap.panel-open .line-legend { display: none; } }
+.map-wrap.recording .line-legend, .map-wrap.touring .line-legend { display: none; }
+
+/* At night the stations' windows are lit: their white fill (and the interchange pills') warms
+   with the city lights, less on the light map, where it only turned them beige. */
+.map { --lit-share: 0.3; }
+:root[data-theme="dark"] .map { --lit-share: 0.7; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map { --lit-share: 0.7; } }
+.map .station.transfer .dot { fill: color-mix(in srgb, var(--transfer-fill), #ffd98a calc(var(--city-lights, 0) * var(--lit-share) * 100%)); }
+.map .station:not(.transfer) .dot { fill: color-mix(in srgb, var(--station-fill), #ffd98a calc(var(--city-lights, 0) * var(--lit-share) * 80%)); }
+.map .walk-link-inner { stroke: color-mix(in srgb, var(--transfer-fill), #ffd98a calc(var(--city-lights, 0) * var(--lit-share) * 100%)); }
+/* Phones: the Lines button goes above the scale bar and the Overview button (bottom left),
+   the other legends above it. */
+@media (max-width: 700px) {
+  .line-legend { bottom: 102px; max-width: calc(100% - 90px); }
+  .line-legend-box { max-height: min(300px, calc(100vh - 420px)); }
+  .map-legend { bottom: 142px; }
+}
+/* Route planner: leave now / at / arrive by (sidePanel.js whenRow). */
+.route-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.route-when .event-picker { flex: 1 1 auto; }
+.route-time { height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--fill); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.route-time:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.route-time[hidden] { display: none; }
+.route-when-note { margin-top: 4px; font-size: 12.5px; color: var(--ink); }
+.route-when-note.muted { color: var(--ink-muted); }
+/* To and from stations on foot or by bike; a flight's time; one-click airports. */
+.route-access, .route-flight-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.route-access-label { font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+.route-flight { margin-top: 2px; }
+.route-airports { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12.5px; }
+/* The same journey by car, bicycle, on foot. */
+.route-ways { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--separator); }
+.route-ways-title { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted); }
+.ways { margin: 8px 0 6px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.way-head { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; }
+.way-name { min-width: 84px; font-weight: 600; }
+.way-vs { margin-left: auto; font-size: 12px; color: var(--ink-muted); white-space: nowrap; }
+.way-vs.quicker { color: #b4441b; }
+.way-vs.slower { color: #2e7d4f; }
+.way-hours { margin: 0 2px; padding: 0 2px; font-size: 12px; vertical-align: baseline; }
+.way-onmap { margin-top: 6px; }
+:root[data-theme="dark"] .way-vs.quicker { color: #f09a73; }
+:root[data-theme="dark"] .way-vs.slower { color: #7fd1a0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .way-vs.quicker { color: #f09a73; }
+  :root:not([data-theme="light"]) .way-vs.slower { color: #7fd1a0; }
+}
+
+/* ---------- Following a passenger (sidePanel.js rider view) ---------- */
+.rider-now { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-sm); border-left: 4px solid #e5336b; background: color-mix(in srgb, #e5336b 7%, transparent); }
+.rider-state { font-size: 15px; font-weight: 650; color: var(--ink); }
+.rider-state.done { color: #1e8a4c; }
+.rider-state.gave-up { color: var(--alert); }
+.rider-steps { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.rider-step { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: baseline; }
+.rider-step .num { color: var(--ink-muted); font-size: 12px; }
+.rider-steps.ahead .rider-step { color: var(--ink-muted); }
+.rider-stats { grid-template-columns: repeat(3, 1fr); }
+/* Full fare or student (sidePanel.js fareBox) */
+.fare-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.fare-cards { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-sm); background: var(--fill); }
+.fare-cards button { font: inherit; font-size: 12px; font-weight: 600; padding: 3px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-muted); cursor: pointer; }
+.fare-cards button.on { background: var(--thumb); color: var(--ink); box-shadow: var(--shadow-sm); }
+/* The same way back costing something else; a distance fare's refund (sidePanel.js) */
+.fare-back { margin: 6px 0 0; font-size: 12px; line-height: 1.4; }
+.step-fare { margin: 3px 0 1px; font-size: 12px; line-height: 1.4; color: var(--ink-muted); }
+
+/* Meeting point: when, preferences, everyone's way there and home */
+.meet-when { margin-top: 12px; }
+.meet-prefs { margin-top: 10px; border-radius: var(--r-md); padding: 0 12px; background: var(--fill); }
+.meet-prefs > summary { cursor: pointer; padding: 10px 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; list-style: none; }
+.meet-prefs-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-sm); background: var(--accent); color: var(--on-accent); font-size: 11px; display: inline-grid; place-items: center; }
+.meet-prefs[open] { padding-bottom: 10px; }
+.meet-pref { display: grid; gap: 5px; margin-top: 8px; }
+.meet-pref:first-of-type { margin-top: 0; }
+.meet-people { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12.5px; }
+.meet-people li { display: flex; align-items: center; gap: 6px; }
+.meet-people li .meet-tag { flex: none; }
+.meet-people li.warn { color: #c62828; font-weight: 600; }
+.meet-people li.good { color: #1b7f45; }
+:root[data-theme="dark"] .meet-people li.warn { color: #ff8a80; }
+:root[data-theme="dark"] .meet-people li.good { color: #7bd88f; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .meet-people li.warn { color: #ff8a80; }
+  :root:not([data-theme="light"]) .meet-people li.good { color: #7bd88f; }
+}
+.meet-sub { margin-top: 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; color: var(--ink-muted); text-transform: uppercase; }
+
+/* How full a ride has been lately (route planner) */
+.crowd-chip { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: var(--r-sm); font-size: 11px; font-weight: 600; line-height: 17px; vertical-align: 1px; }
+.crowd-chip.seats { background: color-mix(in srgb, #2e8b57 16%, transparent); color: #2e7d4f; }
+.crowd-chip.standing { background: color-mix(in srgb, #d9a400 20%, transparent); color: #8a6a00; }
+.crowd-chip.crowded { background: color-mix(in srgb, #e06c00 20%, transparent); color: #a64f00; }
+.crowd-chip.packed { background: color-mix(in srgb, #d32f2f 18%, transparent); color: #b71c1c; }
+:root[data-theme="dark"] .crowd-chip.seats { color: #7fd1a0; }
+:root[data-theme="dark"] .crowd-chip.standing { color: #f0cf5a; }
+:root[data-theme="dark"] .crowd-chip.crowded { color: #ffb066; }
+:root[data-theme="dark"] .crowd-chip.packed { color: #ff8a80; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .crowd-chip.seats { color: #7fd1a0; }
+  :root:not([data-theme="light"]) .crowd-chip.standing { color: #f0cf5a; }
+  :root:not([data-theme="light"]) .crowd-chip.crowded { color: #ffb066; }
+  :root:not([data-theme="light"]) .crowd-chip.packed { color: #ff8a80; }
+}
+.calm-swap { margin-top: 8px; }
+
+/* Stops on the way (route planner) */
+.route-via .meet-tag { justify-self: center; }
+.route-field.route-via { grid-template-columns: 14px 50px 1fr auto; }
+.route-add-via { margin-top: 8px; display: inline-block; }
+.step.via .step-title { display: flex; align-items: center; gap: 4px; }
+
+/* Monthly cost (route planner) */
+.route-month { margin-top: 10px; border-radius: var(--r-md); padding: 0 12px; font-size: 13px; background: var(--fill); }
+.route-month > summary { cursor: pointer; padding: 10px 0; font-weight: 600; display: flex; align-items: center; gap: 6px; list-style: none; }
+/* Boxes that open in the planners: a chevron on the right, as the overview's rows. */
+.meet-prefs > summary::-webkit-details-marker, .route-month > summary::-webkit-details-marker { display: none; }
+.meet-prefs > summary::after, .route-month > summary::after {
+  content: ''; flex: none; width: 7px; height: 7px; margin: 0 3px 3px auto;
+  border: solid var(--ink-muted); border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg); transition: transform 0.22s var(--ease);
+}
+.meet-prefs[open] > summary::after, .route-month[open] > summary::after { transform: translateY(3px) rotate(-135deg); }
+.route-month[open] { padding-bottom: 8px; }
+.month-form { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.month-form label { display: inline-flex; align-items: center; gap: 4px; }
+.month-days { width: 52px; height: 28px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; }
+.month-rows { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.month-rows li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: var(--r-sm); }
+.month-rows li.best { background: color-mix(in srgb, #2e8b57 14%, transparent); }
+.month-verdict { margin: 6px 0 0; font-weight: 600; }
+.route-add-via { display: block; margin-top: 8px; }
+
+/* Live journey (ui/guide.js): what to do now, over the map, where the player's box goes */
+.guide-card {
+  position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 6;
+  width: min(440px, calc(100% - 24px)); padding: 10px 12px 12px; border-radius: var(--r-lg); color: var(--ink);
+  background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var(--shadow-lg);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  animation: tour-caption-in 0.4s ease;
+}
+@media (min-width: 701px) { .map-wrap.panel-open .guide-card { left: calc((100% - 352px) / 2); } }
+@media (max-width: 700px) { .guide-card { bottom: 56px; } }
+.guide-card[hidden] { display: none; }
+.gc-head { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.gc-live { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #1a73e8; }
+.gc-live i { width: 8px; height: 8px; border-radius: 50%; background: #1a73e8; animation: gc-blink 1.6s ease-in-out infinite; }
+@keyframes gc-blink { 50% { opacity: 0.25; } }
+.gc-eta { flex: 1; min-width: 0; font-weight: 600; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.gc-eta em { font-style: normal; color: #c62828; font-weight: 700; }
+.gc-btns { display: flex; gap: 4px; }
+.gc-btns button {
+  width: 30px; height: 30px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);
+  color: var(--ink); font: inherit; font-size: 14px; cursor: pointer;
+}
+.gc-btns button[aria-pressed="true"] { background: #1a73e8; border-color: #1a73e8; color: #fff; }
+.gc-now { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); }
+.gc-now.urgent { border-color: #1a73e8; box-shadow: 0 0 0 2px color-mix(in srgb, #1a73e8 35%, transparent); animation: gc-pulse 1.4s ease-in-out infinite; }
+.gc-now.done { border-color: #2e8b57; }
+@keyframes gc-pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, #1a73e8 15%, transparent); } }
+.gc-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.gc-main strong { font-size: 16px; line-height: 1.3; letter-spacing: -0.01em; }
+.gc-main span { font-size: 12.5px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.gc-line { display: inline-block; padding: 0 6px; border-radius: var(--r-xs); color: #fff; font-size: 12px; font-weight: 700; line-height: 19px; vertical-align: 2px; }
+.gc-count { flex: none; display: grid; justify-items: center; min-width: 46px; }
+.gc-count b { font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; }
+.gc-count small { font-size: 11px; color: var(--ink-muted); }
+.gc-next { margin-top: 6px; font-size: 12.5px; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-next > span:first-child { font-weight: 700; margin-right: 4px; }
+.gc-next .gc-line { font-size: 11px; line-height: 17px; vertical-align: 1px; }
+.gc-tip { margin-top: 5px; font-size: 12px; font-weight: 600; color: var(--ink); }
+.gc-bar { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.gc-bar span { display: block; height: 100%; background: #1a73e8; border-radius: 2px; }
+.gc-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; padding: 8px 10px; border-radius: var(--r-sm); font-size: 12.5px; font-weight: 600; }
+.gc-alert > span { flex: 1 1 200px; }
+.gc-alert.missed, .gc-alert.late { background: color-mix(in srgb, #d32f2f 14%, transparent); color: #b71c1c; }
+.gc-alert.faster { background: color-mix(in srgb, #2e8b57 14%, transparent); color: #1b6b3d; }
+.gc-alert button { border: 0; border-radius: var(--r-sm); padding: 5px 9px; background: var(--ink); color: var(--surface); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.gc-alert button.gc-x { background: none; color: inherit; padding: 2px 4px; }
+:root[data-theme="dark"] .gc-alert.missed, :root[data-theme="dark"] .gc-alert.late { color: #ff8a80; }
+:root[data-theme="dark"] .gc-alert.faster { color: #7fd1a0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gc-alert.missed, :root:not([data-theme="light"]) .gc-alert.late { color: #ff8a80; }
+  :root:not([data-theme="light"]) .gc-alert.faster { color: #7fd1a0; }
+}
+.gc-note { margin-top: 6px; font-size: 12px; font-weight: 600; color: #1a73e8; }
+.gc-sim { margin-top: 6px; font-size: 12px; color: var(--ink-muted); }
+.gc-actions { display: flex; gap: 6px; margin-top: 8px; }
+.gc-actions button {
+  flex: 1; min-height: 30px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);
+  color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.gc-actions button:hover, .gc-btns button:hover { background: var(--hover); }
+.map-wrap.guide-on .journey-hud { display: none; }
+
+/* A reminder going off: a banner at the top of the map until closed */
+.reminder-pop {
+  position: absolute; left: 50%; top: calc(var(--bar-h) + 12px); transform: translateX(-50%); z-index: 30;
+  display: flex; align-items: center; gap: 10px; width: min(420px, calc(100% - 24px)); padding: 10px 12px;
+  border-radius: var(--r-md); color: var(--ink); background: var(--glass); border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-lg); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  animation: tour-caption-in 0.4s ease;
+}
+.reminder-pop[hidden] { display: none; }
+/* (wide screens: beside the clock's box, not over it) */
+@media (min-width: 701px) {
+  .reminder-pop { left: auto; right: 72px; transform: none; width: min(380px, calc(100% - 700px)); min-width: 280px; animation: none; }
+  .map-wrap.panel-open .reminder-pop { right: calc(352px + 24px + 56px); }
+}
+.rp-icon { font-size: 20px; }
+.rp-text { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; }
+.rp-text span { color: var(--ink-muted); font-size: 12.5px; }
+.reminder-pop button { border: 0; background: none; color: var(--ink-muted); font-size: 15px; cursor: pointer; }
+
+/* Route planner: play, go live, be reminded */
+.route-actions { display: flex; gap: 8px; margin-top: 10px; }
+.route-actions .btn { flex: 1 1 auto; height: 36px; margin: 0; padding: 0 10px; font-size: 13.5px; white-space: nowrap; }
+.guide-start { border-color: #1a73e8; color: #1a73e8; font-weight: 700; }
+.guide-start.on { background: #1a73e8; color: #fff; }
+.route-remind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; font-size: 12.5px; }
+.route-remind.on { font-weight: 600; }
+.route-remind-btn { width: 100%; height: 32px; margin-top: 8px; font-size: 13px; }
+.route-sim { margin-top: 6px; }
+
+/* ---------- Side panel: actions, rows that open, the (i) ---------- */
+
+/* Buttons with an icon before the label. */
+.btn-icon { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.ico { display: inline-grid; place-items: center; flex: none; }
+.ico svg { display: block; }
+.btn-icon .ico svg { width: 16px; height: 16px; }
+
+/* A station's actions: the two routes, then tools under them. */
+.p-routes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.p-routes .btn { height: 38px; padding: 0 8px; }
+.p-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.tool {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  min-height: 62px; padding: 8px 4px;
+  border: 0; border-radius: var(--r-md); background: var(--fill); color: var(--ink);
+  font: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center;
+  cursor: pointer; transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.tool:hover { background: var(--hover); }
+.tool:active { transform: scale(0.97); }
+.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tool .ico { color: var(--accent-text); }
+.tool .ico svg { width: 20px; height: 20px; }
+
+/* The overview's parts that open (event day, weather at sea, crossings, critical stretches,
+   access to work): rows in a group, each with an icon in its colour and a chevron. What opens
+   goes under the row, as wide as the panel (tables and charts need it). */
+details.event-day { margin: 0 0 6px; }
+details.event-day:first-of-type { margin-top: 14px; }
+details.event-day[open] { padding-bottom: 10px; }
+details.event-day > summary {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 44px; padding: 6px 12px;
+  border-radius: var(--r-md); background: var(--fill);
+  color: var(--ink); font-size: 13.5px; font-weight: 600;
+  list-style: none;
+  transition: background-color 0.15s ease;
+}
+details.event-day[open] > summary { margin-bottom: 10px; }
+details.event-day > summary::-webkit-details-marker { display: none; }
+details.event-day > summary:hover { background: var(--hover); }
+details.event-day > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+details.event-day > summary::after {
+  content: ''; flex: none; width: 7px; height: 7px; margin: 0 3px 3px 0;
+  border: solid var(--ink-muted); border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg); transition: transform 0.22s var(--ease);
+}
+details.event-day[open] > summary::after { transform: translateY(3px) rotate(-135deg); }
+/* The name, and a figure under it (crossings per hour). */
+.sum-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sum-text .cx-sum { float: none; margin: 0; font-size: 12px; }
+.sum-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: #fff; }
+.sum-icon svg { width: 16px; height: 16px; }
+.sum-live { background: #1f9d55; }
+.live-lines.bad .sum-live { background: #d62c27; }
+.sum-event { background: #e8930c; }
+.sum-sea { background: #0e8fc7; }
+.sum-cross { background: var(--flow-0); }
+.sum-crit { background: var(--crit-1); }
+.sum-access { background: var(--acc-2); }
+
+/* Metro İstanbul's lines right now (data/live.js): the overview's first row, the notice in a
+   line's, a station's or a route's view, and a line's announcements. */
+.live-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; }
+.live-other { background: var(--ink-muted); color: var(--surface); }
+.live-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.live-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; font-size: 13px; line-height: 1.45; }
+.live-item .badge { min-width: 36px; text-align: center; }
+.live-when { font-size: 12px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.live-item .live-when { display: block; margin-top: 1px; }
+.live-sub { margin: 14px 0 2px; font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+.live-news { border-top: 1px solid var(--border); font-size: 13px; }
+.live-sub + .live-news, .line-news h3 + .live-news { border-top: 0; }
+.live-news > summary {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  padding: 8px 0; line-height: 1.4; cursor: pointer; list-style: none;
+}
+.live-news > summary::-webkit-details-marker { display: none; }
+.live-news > summary .live-when { flex: none; }
+.live-news > summary:hover span:first-child { text-decoration: underline; text-underline-offset: 2px; }
+.live-news > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+.live-text { padding-bottom: 10px; color: var(--ink-muted); line-height: 1.5; }
+.live-text p { margin: 0 0 6px; }
+
+/* Demand, and the (i) that shows where the figures come from. */
+.side-panel .p-demand { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.p-info {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink-muted); cursor: pointer;
+}
+.p-info:hover { background: var(--hover); color: var(--ink); }
+.p-info[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-text); }
+
+/* ---------- The map's tools: a menu beside the buttons ---------- */
+
+.tools-toggle { position: relative; }
+.zoom-controls.tools-open { z-index: 7; }
+.zoom-controls .tools-toggle[aria-expanded="true"] { background: var(--hover); color: var(--accent-text); }
+/* A dot while one is on (schematic, 3D, recording: red). */
+.tools-toggle.has-on::after {
+  content: ''; position: absolute; top: 8px; right: 8px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--surface);
+}
+.map-wrap.recording .tools-toggle.has-on::after { background: #e5322d; }
+
+.tools-panel {
+  position: absolute; right: calc(100% + 10px); bottom: 0;
+  display: grid; gap: 2px; min-width: 240px; padding: 6px;
+  border: 1px solid var(--glass-border); border-radius: var(--r-md);
+  background: var(--surface); box-shadow: var(--shadow-lg);
+  transform-origin: bottom right;
+  animation: tools-in 0.18s var(--ease);
+}
+.tools-panel[hidden] { display: none; }
+@keyframes tools-in { from { opacity: 0; transform: translateX(6px) scale(0.98); } }
+.zoom-controls .tools-panel .tool-item {
+  display: grid; grid-template-columns: 20px 1fr auto; place-items: center start; gap: 10px;
+  width: auto; height: 38px; padding: 0 10px;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink);
+  font: inherit; font-size: 13.5px; font-weight: 500; text-align: left; white-space: nowrap;
+}
+.zoom-controls .tools-panel .tool-item:hover { background: var(--hover); }
+.zoom-controls .tools-panel .tool-item[aria-pressed="true"],
+.zoom-controls .tools-panel .tool-item[aria-pressed="true"]:hover { background: var(--accent-soft); color: var(--accent-text); }
+.tool-item kbd {
+  justify-self: end; min-width: 20px; padding: 0 5px; border: 1px solid var(--border); border-radius: var(--r-xs);
+  color: var(--ink-muted); font: 600 11px/17px Inter, system-ui, sans-serif; text-align: center;
+}
+@media (max-width: 700px) {
+  .tools-panel { min-width: 0; width: min(260px, calc(100vw - 80px)); }
+  .tool-item kbd { display: none; }
+}
+
+/* ---------- Time controls on phones: the clock row, the rest on opening ---------- */
+.sim-more { display: none; }
+@media (max-width: 700px) {
+  .sim-controls { right: 16px; }
+  .sim-controls .sim-play { margin-left: auto; }
+  /* Closed: the day, the clock, play and this. Open: it ends the speeds' row, the slider last. */
+  .sim-controls .sim-more { display: grid; place-items: center; width: 32px; padding: 0; order: 1; }
+  .sim-controls.open .sim-more { margin-left: auto; }
+  .sim-controls .sim-day { order: 2; }
+  .sim-more svg { transition: transform 0.22s var(--ease); }
+  .sim-controls.open .sim-more svg { transform: rotate(180deg); }
+  .sim-controls:not(.open) .sim-month,
+  .sim-controls:not(.open) .sim-speeds,
+  .sim-controls:not(.open) .sim-lapse,
+  .sim-controls:not(.open) .sim-count,
+  .sim-controls:not(.open) .sim-day { display: none; }
+}
+
+/* ---- İETT bus panel (ui/busPanel.js) ---- */
+/* Its rail stations down a line in the bus's blue: how far along, the station and its lines, the
+   next bus there large on the right and the one after under it. */
+.bus-stops { margin: 4px 0 0; padding: 0; list-style: none; }
+.bus-stops .bs-row {
+  position: relative; display: grid; grid-template-columns: 34px 12px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  min-height: 38px; padding: 3px 0;
+}
+.bus-stops .bs-row::before { content: ''; position: absolute; left: 47px; top: 0; bottom: 0; width: 2px; background: var(--bus); opacity: 0.55; }
+.bus-stops .bs-row:first-child::before { top: 50%; }
+.bus-stops .bs-row:last-child::before { bottom: 50%; }
+.bs-off { font-size: 11.5px; font-weight: 600; color: var(--ink-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.bs-dot { position: relative; z-index: 1; width: 8px; height: 8px; border: 2px solid var(--bus); border-radius: 50%; background: var(--surface); }
+.bs-row:first-child .bs-dot, .bs-row:last-child .bs-dot { background: var(--bus); }
+.bs-name { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; min-width: 0; }
+.bs-name .link { font-weight: 600; text-align: left; }
+.bs-name .p-badges { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.bs-name .badge { min-width: 0; font-size: 10.5px; line-height: 15px; }
+.bs-this { padding: 1px 7px; border-radius: var(--r-pill); background: var(--bus); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.bs-here .bs-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bus) 30%, transparent); }
+.bs-when { display: grid; justify-items: end; min-width: 52px; text-align: right; }
+.bs-eta { font-size: 16px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bs-when.soon .bs-eta { color: var(--go); }
+.bs-then { font-size: 11px; font-weight: 600; color: var(--ink-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bs-dir { margin-bottom: 2px; }
+.bs-toggle {
+  flex: none; padding: 2px 9px; border: 0; border-radius: var(--r-pill); background: var(--hover); color: var(--ink);
+  font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.bs-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
+.bs-toggle:focus-visible, .bs-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Every stop: the bus stops between stations small, the stations as before. */
+.bus-stops .bs-stop { min-height: 28px; padding: 1px 0; }
+.bs-stop .bs-dot { width: 6px; height: 6px; margin-left: 1px; border-width: 1.5px; }
+.bs-stop .bs-name { font-size: 12.5px; }
+.bs-stop .bs-eta { font-size: 13px; font-weight: 600; }
+.bs-stop .bs-then { font-size: 10.5px; }
+.bus-stops.every .bs-row:not(.bs-stop) .bs-dot { background: var(--bus); }
+.bs-stop-of { flex-basis: 100%; font-size: 11px; color: var(--ink-muted); }
+/* Folded: "5 stops" on the line between two stations, opening every stop. */
+.bus-stops .bs-gap { min-height: 22px; padding: 0; }
+.bs-gap .bs-dot { visibility: hidden; }
+.bs-more {
+  justify-self: start; padding: 0 6px; border: 0; border-radius: var(--r-xs); background: none; color: var(--ink-muted);
+  font: inherit; font-size: 11.5px; cursor: pointer;
+}
+.bs-more:hover { background: var(--hover); color: var(--ink); }
+.side-panel .bs-meta { margin: 0 0 4px; }
+.side-panel .bs-full { margin: 0 0 4px; color: var(--held); font-weight: 600; }
+.bs-fill { display: grid; gap: 3px; margin: 2px 0 6px; font-size: 11.5px; }
+.bs-fill .bar { margin: 0; }
+/* Hour by hour today: buses an hour (one way up, the other down) and the trip time each way. */
+.bus-chart { display: block; width: 100%; height: auto; margin: 2px 0 4px; overflow: visible; }
+.bus-chart .hit { fill: transparent; }
+.bus-chart .bc-a { fill: var(--bus); }
+.bus-chart .bc-b { fill: var(--bus); opacity: 0.45; }
+.bus-chart .bc-hr:hover .bc-a, .bus-chart .bc-hr:hover .bc-b { filter: brightness(1.2); }
+.bus-chart .axis { stroke: var(--border); stroke-width: 1; }
+.bus-chart .grid { stroke: var(--separator); stroke-width: 1; }
+.bus-chart .now-line { stroke: var(--ink-muted); stroke-width: 1; stroke-dasharray: 2 2; }
+.bus-chart .tick { fill: var(--ink-muted); font-size: 10.5px; }
+.bus-chart .pc-line { fill: none; stroke: var(--bus); stroke-width: 2; stroke-linejoin: round; }
+.bus-chart .pc-line.pc-b { stroke-dasharray: 4 3; opacity: 0.7; }
+.bus-chart .pc-dot { fill: var(--surface); stroke: var(--bus); stroke-width: 2; }
+.bc-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--ink-muted); }
+.bc-key span { display: inline-flex; align-items: center; gap: 5px; }
+.bc-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--bus); }
+.bc-key i.bc-b { opacity: 0.45; }
+.bc-key i.pc-a, .bc-key i.pc-b { width: 14px; height: 0; border-radius: 0; background: none; border-top: 2px solid var(--bus); }
+.bc-key i.pc-b { border-top-style: dashed; opacity: 0.7; }
