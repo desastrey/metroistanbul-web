@@ -11,7 +11,9 @@
   --border: #dcdad3;
   --station-fill: #ffffff;
   --transfer-fill: #ffffff;
-  --transfer-stroke: #1d1d1b;
+  --transfer-stroke: #222d40;
+  --track-edge: #fff;
+  --line-light: 0%;
   --shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
   --land: #f4f2ec;
   --water: #cfe7f5;
@@ -57,7 +59,9 @@
     --border: #3a3b40;
     --station-fill: #ecebe6;
     --transfer-fill: #ecebe6;
-    --transfer-stroke: #16171a;
+    --transfer-stroke: #10141c;
+    --track-edge: #131822;
+    --line-light: 18%;
     --shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
     --land: #25282d;
     --water: #0f1d29;
@@ -99,7 +103,9 @@
   --border: #3a3b40;
   --station-fill: #ecebe6;
   --transfer-fill: #ecebe6;
-  --transfer-stroke: #16171a;
+  --transfer-stroke: #10141c;
+  --track-edge: #131822;
+  --line-light: 18%;
   --shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
   /* The sea darker than the land (it was lighter, and the coast hard to see: the dark map
      read as one murky field), the land a little lighter than the panels. */
@@ -449,7 +455,9 @@ p, .p-note, .p-meta { text-wrap: pretty; }
   --ink-muted: #6b6b66;
   --station-fill: #ffffff;
   --transfer-fill: #ffffff;
-  --transfer-stroke: #1d1d1b;
+  --transfer-stroke: #222d40;
+  --track-edge: #fff;
+  --line-light: 0%;
 }
 .tile-credit::before { content: ' · '; }
 
@@ -504,34 +512,36 @@ p, .p-note, .p-meta { text-wrap: pretty; }
   vector-effect: non-scaling-stroke;
 }
 
-/* A thin edge in the land colour under each line: where lines cross, the one drawn later
-   passes over the other with a small gap, and lines side by side on shared track get a
-   hairline between them (SHARED_GAP in mapRenderer.js leaves room for it). */
-.map .line.line-edge { stroke: var(--land); stroke-width: calc(var(--lw, 5) * 1px + 3px); }
-.map.zoom-plain .line.line-edge { stroke-width: calc(var(--lw, 5) * 1px + 2px); }
-.map .line.line-edge.edge-funicular { stroke-width: calc(var(--lw, 5) * 0.7px + 3px); }
-.map .line.line-edge.edge-cablecar { stroke-width: calc(var(--lw, 5) * 0.5px + 3px); }
+/* Crisp separation at crossings, even on satellite imagery. On shared track
+   SHARED_EDGE in mapRenderer.js leaves space for the same narrow seam. */
+.map .line.line-edge {
+  stroke: var(--track-edge);
+  stroke-width: calc(var(--lw, 5) * var(--track-scale, 1) * 1px + 3px);
+}
+.map .edge-funicular { --track-scale: 0.7; }
+.map .edge-cablecar { --track-scale: 0.5; }
+
+.map .line.deep-color { stroke: color-mix(in srgb, var(--line-color), white var(--line-light)); }
 
 /* Metrobüs: pale line on a dark casing; funiculars thinner. */
-.map .line.casing { stroke: #66645c; stroke-width: calc(var(--lw, 5) * 0.8px + 3px); }
+.map .line.casing { stroke: #454553; stroke-width: calc(var(--lw, 5) * 0.8px + 3px); }
 .map.zoom-plain .line.casing { stroke-width: calc(var(--lw, 5) * 0.8px + 2px); }
 .map .line.type-bus { stroke-width: calc(var(--lw, 5) * 0.8px); }
 .map .line.type-funicular { stroke-width: calc(var(--lw, 5) * 0.7px); }
 /* Ferries: a thin dashed line like a sea lane, no casing, so they stay quieter than rail. */
 .map .line.casing.casing-ferry { display: none; }
-.map .line.type-ferry { stroke-width: 1.6px; stroke-dasharray: 5 5; stroke-linecap: butt; opacity: 0.55; }
+.map .line.type-ferry { stroke: color-mix(in srgb, var(--line-color), white calc(var(--line-light) * 2.5)); stroke-width: 1.8px; stroke-dasharray: 5 6; opacity: 0.72; }
 /* Zoomed out, fainter: the Bosphorus's thirty lanes were a tangle of dashes. */
-.map.zoom-plain .line.type-ferry { stroke-width: 1.1px; stroke-dasharray: 2 4; stroke-opacity: 0.7; }
+.map.zoom-plain .line.type-ferry { stroke-width: 1.5px; stroke-dasharray: 2.5 5; stroke-opacity: 0.75; }
 .map.zoom-far .line.type-ferry { stroke-opacity: 0.5; } /* (not opacity: that fades, also at the start) */
-.map.zoom-plain .line.type-ferry.focused { stroke-width: 2px; opacity: 1; stroke-opacity: 1; }
 /* Cable cars: a thin cable. */
 .map .line.type-cablecar { stroke-width: calc(var(--lw, 5) * 0.5px); }
 /* Close up (mapRenderer.js ZOOM.splitTracks): a line is its two tracks, one each way, with a
-   gap in the land colour down the middle (MID of its width); the Metrobüs's two roadways
+   contrasting gap down the middle (MID of its width); the Metrobüs's two roadways
    are parted by its casing's colour. */
-.map .line.line-mid { display: none; stroke: var(--land); stroke-width: calc(var(--lw, 5) * 0.18px); }
+.map .line.line-mid { display: none; stroke: var(--track-edge); stroke-width: calc(var(--lw, 5) * 0.18px); }
 .map.tracks-split .line.line-mid { display: inline; }
-.map .line.line-mid.mid-bus { stroke: #66645c; stroke-width: calc(var(--lw, 5) * 0.8px * 0.18); }
+.map .line.line-mid.mid-bus { stroke: #454553; stroke-width: calc(var(--lw, 5) * 0.8px * 0.18); }
 .map .line.line-mid.weather-stopped { display: none; }
 
 .map .station { cursor: pointer; }
@@ -555,8 +565,9 @@ p, .p-note, .p-meta { text-wrap: pretty; }
   stroke-width: 2px;
 }
 /* The plain map (config.js PLAIN_ZOOM): a station is a small dot on its line, a pier a quiet
-   one; only where people change is it a ring. */
-.map.zoom-plain .station:is(:not(.transfer), .pier):not(.selected, .hover, .on-focus) .dot { stroke: none; }
+   one. Rings mark interchanges and line ends. */
+.map .station.terminal .dot { stroke-width: 2.5px; }
+.map.zoom-plain .station:is(:not(.transfer, .terminal), .pier):not(.selected, .hover, .on-focus) .dot { stroke: none; }
 .map.zoom-plain .station.pier:not(.selected, .hover, .on-focus) .dot { opacity: 0.6; }
 
 .map .station.hover .dot {
@@ -1572,15 +1583,15 @@ button { -webkit-tap-highlight-color: transparent; }
 .map .station-name.major { fill: var(--ink); font-weight: 700; }
 .map .station-name.major .halo { stroke-width: 4px; }
 
-/* Overview zoom: only transfer stations (and the selected one). */
-.map.zoom-far .station:not(.transfer):not(.selected):not(.on-focus):not(.hub) { display: none; }
+/* Overview zoom: interchanges, termini, hubs and the current selection. */
+.map.zoom-far .station:not(.transfer, .terminal):not(.selected):not(.on-focus):not(.hub) { display: none; }
 
 /* Line badges (mapRenderer.js placeBadges): each line's name in its colour at its ends, over
-   the vehicles, edged in the land's colour. Not while a journey, the travel times or the
+   the vehicles with a contrasting rim. Not while a journey, the travel times or the
    access map are shown, nor over a past year or a line being drawn. */
 .map .line-badges { pointer-events: none; animation: map-in 0.4s ease backwards; }
-.map .line-badge rect { stroke: var(--land); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
-.map .line-badge text { font-weight: 700; letter-spacing: 0.02em; }
+.map .line-badge rect { stroke: var(--track-edge); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.map .line-badge text { font-weight: 800; letter-spacing: 0.01em; }
 .map:is(.route-mode, .reach-mode, .access-mode, .history-preview, .intro, .draft-mode) .line-badges,
 .map-wrap.journey-play .map .line-badges { display: none; }
 
@@ -1611,9 +1622,11 @@ button { -webkit-tap-highlight-color: transparent; }
 .map.focus-mode .construction { opacity: 0.12; }
 .map.focus-mode .station:not(.on-focus) { opacity: 0.18; }
 /* (Only the focused line's stations are named in focus mode: layoutNames.) */
-.map.focus-mode .line.focused:not(.casing):not(.line-edge):not(.line-mid) { stroke-width: calc(var(--lw, 5) * 1.3px); }
-/* A wider edge in the land colour sets the focused line off from what it crosses. */
-.map.focus-mode .line.line-edge.focused { stroke-width: calc(var(--lw, 5) * 1.3px + 6px); }
+.map.focus-mode .line.focused:not(.casing, .line-edge, .line-mid, .type-ferry) { stroke-width: calc(var(--lw, 5) * 1.2px); }
+.map.focus-mode .line.type-ferry.focused { stroke-width: 3px; stroke-dasharray: 7 6; opacity: 1; stroke-opacity: 1; }
+.map.focus-mode .line.casing-bus.focused { stroke-width: calc(var(--lw, 5) * 1.2px + 3px); }
+/* A wider edge sets the focused line off from what it crosses. */
+.map.focus-mode .line.line-edge.focused { stroke-width: calc(var(--lw, 5) * 1.2px + 5px); }
 /* Its stations a little larger, with a thicker ring in the line's colour. */
 .map.focus-mode .station.on-focus .dot { stroke-width: 3px; }
 .map.focus-mode .station.on-focus:not(.transfer) .dot { transform-box: fill-box; transform-origin: center; transform: scale(1.3); }
@@ -1821,7 +1834,7 @@ button.badge.badge-bus:focus-visible { outline: 2px solid var(--accent); outline
 /* ---- Load bands (line panel's load profile, mapRenderer.showLoad): a band each way beside the line ---- */
 .map .load-band {
   fill: none; stroke-linecap: butt; stroke-linejoin: round; vector-effect: non-scaling-stroke;
-  opacity: 0.55; pointer-events: stroke; cursor: pointer; transition: opacity 0.15s ease;
+  opacity: 0.38; pointer-events: stroke; cursor: pointer; transition: opacity 0.15s ease;
 }
 .map .load-band:hover { opacity: 0.85; }
 .map .load-bands.has-focus .load-band { opacity: 0.18; }

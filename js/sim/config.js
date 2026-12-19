@@ -163,8 +163,8 @@ export const PLAIN_ZOOM = 10; // (where lines part into two tracks: mapRenderer.
 // Line width on screen (px) by zoom, up to where a line is drawn as its two tracks: thin over
 // the whole city, bolder as the map stops being plain.
 export const lineWidthAt = (zoom) => {
-  const z = Math.max(zoom, 0.01);
-  return z <= 4 ? Math.max(3, 3 + Math.log2(z)) : Math.min(8, 5 + 3 * Math.min(1, Math.log2(z / 4)));
+  const z = Math.log2(Math.max(1, zoom));
+  return z <= 2 ? 4.25 + z : Math.min(8.5, 6.25 + 2.25 * (z - 2));
 };
 
 // Simulated minutes before SIM_START, so stations and trains aren't empty at the start.

@@ -35,14 +35,15 @@ const MID = 0.18;
 // them is as wide as the circles); 5.25 px at a 5 px line.
 // On the plain map (PLAIN_ZOOM) other stations, and piers with nothing but boats, are small
 // dots that fit on their line.
-const radiusFor = (s, lw, plain) => {
+const radiusFor = (s, lw, plain, terminal) => {
+  if (terminal && plain) return lw * 0.55 + 1;
   if (plain && (!s.isTransfer || s.pier)) return Math.max(1.6, lw * 0.36);
   return s.isTransfer ? lw * 0.55 + (plain ? 1.8 : 2.5) : RADIUS.station + (lw - 5) * 0.5;
 };
 
 // Zoom levels (1 = whole network fits) at which things appear.
 const ZOOM = {
-  regularStations: 1.8, // below this only transfer stations are drawn
+  regularStations: 1.8, // below this only interchanges, termini, hubs and the selection
   transferNames: 2.4, // names of transfer stations (the busiest first, without overlapping)
   allNames: 6, // names of every station
   crowdedCounts: 2, // waiting counts of overcrowded stations show from here, of busy ones from LABEL_ZOOM
@@ -68,7 +69,7 @@ const LANDCOVER = { href: 'data/landcover.webp', phone: 'data/landcover-phone.we
 // A phone gets both at half the size (2000 pixels across): 2.2 MB less to download, and 24 MB of
 // memory for the two once decoded instead of 95, which had iPhones close the page at times.
 export const ON_PHONE = Math.min(window.screen?.width || Infinity, window.screen?.height || Infinity) <= 500;
-const SHARED_EDGE = 1; // px between lines drawn side by side on shared track (line width + this)
+const SHARED_EDGE = 1.5; // px between lines drawn side by side on shared track (line width + this)
 const LINE_HIT = 14; // px, click target width for lines
 
 function el(name, attrs = {}) {
@@ -673,12 +674,12 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   // ---- Load bands (showLoad): beside a line, a band each way between two stations, as wide
   // as the passengers it carries (the busiest LOAD_WIDTH line widths), on the right-hand side
   // of its direction of travel.
-  const LOAD_WIDTH = 3;
+  const LOAD_WIDTH = 2.4;
   let load = null; // { code, d (drawn), els: [[band each way] per segment], widths, focus }
   function placeLoad() {
     if (!load) return;
-    // Outside the focused line and its edge (1.3 × the line width + 3 px each side), with a gap.
-    const inner = 0.65 * lw + 4;
+    // Outside the focused line and its edge (1.2 × the line width + 2.5 px each side), with a gap.
+    const inner = 0.6 * lw + 3.5;
     load.d.segs.forEach((s, i) => {
       load.els[i].forEach((e, dir) => {
         const w = (load.widths[i * 2 + dir] ?? 0) * LOAD_WIDTH * lw;
@@ -761,8 +762,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       }
     }
     // Bus rapid transit gets a dark casing so it reads differently from rail;
-    // ferries a pale one, so their thin lines stand out on the water. Every other line
-    // a thin edge in the land colour, drawn just before it: it then crosses over the
+    // other land routes get a contrasting edge so they cross over the
     // lines drawn earlier with a small gap.
     if (line.type !== 'bus' && line.type !== 'ferry') {
       const edge = el('polyline', { class: `line line-edge edge-${line.type}`, points, 'data-line': line.code });
@@ -774,6 +774,11 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       els.push(casing);
     }
     const pl = el('polyline', { class: `line type-${line.type}`, points, stroke: line.color, 'data-line': line.code });
+    // Dark colours (the ones with white badge text) need more contrast on dark land.
+    if (line.type === 'ferry' || textOn(line.color) === '#fff') {
+      pl.classList.add('deep-color');
+      pl.style.setProperty('--line-color', line.color);
+    }
     lineLayer.append(pl);
     els.push(pl);
     // Close up: the gap between its two tracks (shown by css from ZOOM.splitTracks).
@@ -857,6 +862,8 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   }
 
   // Regular stations first so transfer stations sit on top.
+  // A line-coloured ring caps each end. Interchanges keep their shared symbol.
+  const ends = new Set(lines.filter((l) => !l.loop && l.type !== 'ferry').flatMap((l) => [l.stationIds[0], l.stationIds.at(-1)]));
   const ferryCodes = new Set(lines.filter((l) => l.type === 'ferry').map((l) => l.code));
   for (const s of stations.values()) s.pier = s.lines.every((code) => ferryCodes.has(code));
   const ordered = [...stations.values()].sort((a, b) => Number(a.isTransfer) - Number(b.isTransfer));
@@ -865,7 +872,8 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   let selectedId = null;
 
   for (const s of ordered) {
-    const g = el('g', { class: `station${s.isTransfer ? ' transfer' : ''}${HUB_RANK.has(s.id) ? ' hub' : ''}${s.pier ? ' pier' : ''}`, 'data-id': s.id, 'data-lines': s.lines.join(' ') });
+    const terminal = !s.isTransfer && ends.has(s.id);
+    const g = el('g', { class: `station${terminal ? ' terminal' : ''}${s.isTransfer ? ' transfer' : ''}${HUB_RANK.has(s.id) ? ' hub' : ''}${s.pier ? ' pier' : ''}`, 'data-id': s.id, 'data-lines': s.lines.join(' ') });
     const hit = el('circle', { class: 'hit', cx: s.x, cy: s.y });
     const pill = sideBySide.get(s.id) ?? null;
     const dot = pill ? el('rect', { class: 'dot pill' }) : el('circle', { class: 'dot', cx: s.x, cy: s.y });
@@ -877,7 +885,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     if (pill) pill.axis = pillAxis(pill);
     // Name labels: bigger interchanges win when labels would overlap.
     const priority = s.pier ? 0 : s.lines.length * 10 + s.transfers.size + (s.isTransfer ? 5 : 0);
-    dots.push({ s, g, hit, dot, pill, r, hx: r, hy: r, label: null, name: null, priority, count: 0, level: 0 });
+    dots.push({ s, g, hit, dot, pill, terminal, r, hx: r, hy: r, label: null, name: null, priority, count: 0, level: 0 });
 
     g.addEventListener('pointerenter', () => {
       g.classList.add('hover');
@@ -901,8 +909,8 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   // In the overlay, over the vehicles; placed by layoutNames (placeBadges), out of the end
   // along the line where there is room. Not for ferries (dozens of lanes ending at the piers)
   // nor a line shown under another's name (M2's Seyrantepe shuttle).
-  const BADGE_FONT = 10; // px
-  const BADGE_H = 15; // px
+  const BADGE_FONT = 11; // px
+  const BADGE_H = 18; // px
   const BADGE_REACH = 10; // world units (~110 m) along the track, for its way out of the end
   const BADGE_REACH_PX = 20; // and at least this far on screen (zoomed out, 110 m is a pixel)
   const BADGE_STEP_PX = 34; // a badge moved aside or out (another is there) at most this much
@@ -922,11 +930,11 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       const label = lineLabel(line.code);
       if (line.type === 'ferry' || !d.segs.length || seen.has(label) || (label !== line.code && codes.has(label))) continue;
       seen.add(label);
-      const w = Math.round(textWidth(label, BADGE_FONT) + 9);
+      const w = Math.round(textWidth(label, BADGE_FONT) + 12);
       const ids = line.stationIds;
       for (const [id, end] of line.loop ? [[ids[0], 0]] : [[ids[0], 0], [ids.at(-1), 1]]) {
         const g = el('g', { class: 'line-badge', 'data-line': line.code });
-        g.append(el('rect', { x: -w / 2, y: -BADGE_H / 2, width: w, height: BADGE_H, rx: 4, fill: line.color }));
+        g.append(el('rect', { x: -w / 2, y: -BADGE_H / 2, width: w, height: BADGE_H, rx: BADGE_H / 2, fill: line.color }));
         const text = el('text', { y: BADGE_FONT * 0.36, 'text-anchor': 'middle', 'font-size': BADGE_FONT, fill: textOn(line.color) });
         text.textContent = label;
         g.append(text);
@@ -1142,6 +1150,8 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   // (the centre's interchanges lay in a heap: Eminönü, Sirkeci, Karaköy, their piers); the
   // selected one and those of a focused line always show, and from ZOOM.allNames every one.
   const MERGE_GAP = 2; // px between dots
+  const showDot = (d) =>
+    zoom >= ZOOM.regularStations || d.s.isTransfer || d.terminal || HUB_RANK.has(d.s.id) || d.s.id === selectedId || (focusCode && d.s.lines.includes(focusCode));
   function mergeDots() {
     const merge = zoom < ZOOM.allNames;
     const rank = (d) => (d.s.id === selectedId ? 2000 : 0) + (focusCode && d.s.lines.includes(focusCode) ? 1000 : 0) + d.priority;
@@ -1149,7 +1159,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     const CELL = 24; // px; dots are at most ~8 px across here
     const grid = new Map();
     for (const d of byImportance) {
-      const drawn = !stationHidden(d.s) && (zoom >= ZOOM.regularStations || d.s.isTransfer || HUB_RANK.has(d.s.id) || rank(d) >= 1000);
+      const drawn = !stationHidden(d.s) && showDot(d);
       const sx = d.s.x / upp;
       const sy = d.s.y / upp;
       const cx = Math.floor(sx / CELL);
@@ -1234,7 +1244,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       return n;
     };
     // Every drawn station's dot is kept clear, not just those of named ones.
-    const drawnDot = (d) => !stationHidden(d.s) && !d.merged && (zoom >= ZOOM.regularStations || d.s.isTransfer || HUB_RANK.has(d.s.id));
+    const drawnDot = (d) => !stationHidden(d.s) && !d.merged && showDot(d);
     for (const d of dots) {
       if (!drawnDot(d)) continue;
       const sx = d.s.x / upp;
@@ -1740,7 +1750,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     stationMark(id) {
       const d = dotById.get(id);
       if (!d || stationHidden(d.s) || d.merged || markless()) return null;
-      if (zoom < ZOOM.regularStations && !d.s.isTransfer && !HUB_RANK.has(d.s.id) && d.s.id !== selectedId) return null;
+      if (!showDot(d)) return null;
       return {
         x: d.s.x,
         y: d.s.y,
@@ -2071,7 +2081,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
         svg.style.setProperty('--lw', lw);
       }
       for (const d of dots) {
-        d.r = radiusFor(d.s, lw, zoom < PLAIN_ZOOM);
+        d.r = radiusFor(d.s, lw, zoom < PLAIN_ZOOM, d.terminal);
         placeDot(d);
       }
       placePulse();
