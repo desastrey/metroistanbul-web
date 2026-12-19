@@ -96,18 +96,21 @@ export function createLineLegend(el, lines, { badge, onSelect, onHover }) {
     label.textContent = t('Lines');
     el.classList.toggle('open', open);
   }
-  toggle.addEventListener('click', () => {
-    open = !open;
-    try {
+  function setOpen(next, remember = true) {
+    open = next;
+    show();
+    if (remember) try {
       localStorage.setItem(STORE_OPEN, open ? '1' : '0');
     } catch {
       /* not remembered */
     }
-    show();
-  });
+  }
+  toggle.addEventListener('click', () => setOpen(!open));
   show();
 
   return {
+    isOpen: () => open,
+    setOpen,
     // Lines hidden in the lines menu: faded here.
     setHidden(hidden) {
       for (const [code, b] of badges) b.classList.toggle('off', hidden.has(code));

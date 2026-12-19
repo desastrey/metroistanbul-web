@@ -23,7 +23,7 @@ export function createSheet(panel, { onClose, onChange }) {
   // The tallest it can be (css .side-panel[data-sheet="full"]: up to the top bar), in pixels.
   const fullPx = () => {
     const wrapH = panel.offsetParent?.clientHeight || window.innerHeight;
-    const bar = parseFloat(getComputedStyle(panel).getPropertyValue('--bar-h')) || 64;
+    const bar = document.querySelector('.topbar')?.offsetHeight || 64;
     return wrapH - bar - 8;
   };
 
@@ -79,6 +79,29 @@ export function createSheet(panel, { onClose, onChange }) {
   panel.addEventListener('pointerup', end);
   panel.addEventListener('pointercancel', end);
   narrow.addEventListener?.('change', () => (panel.style.maxHeight = ''));
+
+  // Typing in the sheet on a touch screen: the keyboard covers its lower half, with the field and
+  // the list under it, so it goes up while a field is in use and back down after.
+  const typing = (el) => el instanceof HTMLInputElement && ['search', 'text'].includes(el.type);
+  const touch = window.matchMedia('(pointer: coarse)');
+  let before = null; // the height to go back to
+  panel.addEventListener('focusin', (e) => {
+    if (!narrow.matches || !touch.matches || !typing(e.target)) return;
+    panel.classList.add('sheet-typing'); // (css: full height, however little is in it)
+    if (snap === 'full') return;
+    before = snap;
+    set('full');
+  });
+  panel.addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (panel.contains(document.activeElement) && typing(document.activeElement)) return;
+      panel.classList.remove('sheet-typing');
+      if (!before) return;
+      const back = before;
+      before = null;
+      if (snap === 'full') set(back);
+    }, 150); // (on to the next field: it stays up)
+  });
 
   return {
     snap: () => snap,

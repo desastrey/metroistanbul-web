@@ -19,7 +19,7 @@ import { createParkSpaces, loadParks } from './data/parks.js';
 import { loadTimetables, withTimetables } from './data/timetables.js';
 import { createHistoryLayer } from './render/historyLayer.js';
 import { createTimeline } from './ui/timeline.js';
-import { HILLSHADE, projectStations, renderMap, SAVED_BANDS, savedBand } from './render/mapRenderer.js';
+import { HILLSHADE, ON_PHONE, projectStations, renderMap, SAVED_BANDS, savedBand } from './render/mapRenderer.js';
 import { createViewport } from './render/viewport.js';
 import { schematicInput, schematicLayout, schematicLayoutAsync } from './render/schematic.js';
 import { createTrainRenderer } from './render/trainRenderer.js';
@@ -77,6 +77,7 @@ const PANEL_REFRESH_MS = 250;
 
 const PANEL_WIDTH = 340; // keep in sync with .side-panel width + margin in style.css
 const NARROW = 700; // below this the panel is a bottom sheet
+const LOW = 500; // a phone held sideways (css: max-height 500px)
 
 // note: optional extra line (e.g. travel time in the travel-time view).
 function showTooltip(station, dot, colorOf, note) {
@@ -297,6 +298,13 @@ createThemeToggle(document.getElementById('theme-toggle'));
   for (const b of items) watch.observe(b, { attributes: true, attributeFilter: ['aria-pressed'] });
   mark();
 })();
+
+// The big files for offline use, fetched once the page has settled (sw.js LATER); not for
+// someone saving data.
+function keepForOffline() {
+  if (!('serviceWorker' in navigator) || navigator.connection?.saveData) return;
+  navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ keep: ON_PHONE ? 'phone' : 'computer' }));
+}
 
 async function main() {
   const linkState = readLink();
@@ -1275,11 +1283,39 @@ async function main() {
     jumpTo(dayOf(date) * DAY + tod, true);
   }
 
-  // Run the passenger model for a while before time t so the network isn't empty.
+  // Run the passenger model for a while before time t so the network isn't empty: about 200 000
+  // people in the morning peak, a second's work on a computer and four on a phone. It is done a
+  // little in each frame (runPassengers), so the map moves and answers meanwhile and people fill
+  // it within seconds; in one go it stopped the page that long at the start and after every jump.
+  let paxTime = start; // the passengers are worked out up to here; behind the clock while they fill up
+  let warmSince = null; // when the filling up started (performance.now()), or null: up to the clock
+  const WARM_STEP = 5; // s simulated at a time
   function warmUp(t) {
     incidents.ensure(t);
     if (sea.ensure(t)) passengers.weatherChanged();
-    for (let w = t - WARMUP_SECONDS; w < t; w += 10) passengers.advance(w, w + 10);
+    paxTime = t - WARMUP_SECONDS;
+    warmSince = performance.now();
+  }
+  // The passengers on to the clock: all the way, or while they fill up as far as fits in this
+  // frame: less while the map is being moved, more the longer it takes (a fast clock on a slow
+  // phone is caught up with too).
+  function runPassengers(now) {
+    if (warmSince === null) {
+      passengers.advance(paxTime, clock.time);
+      paxTime = Math.max(paxTime, clock.time);
+      return;
+    }
+    const end = performance.now() + (now - lastInput < 300 ? 5 : 12) + (now - warmSince) / 400;
+    while (paxTime < clock.time) {
+      const to = Math.min(clock.time, paxTime + WARM_STEP);
+      passengers.advance(paxTime, to);
+      paxTime = to;
+      if (performance.now() >= end) break;
+    }
+    if (paxTime < clock.time) return;
+    warmSince = null;
+    performance.mark('mi:warm');
+    sampleHistory();
   }
   // ---- Event day: a match or concert adds its crowd before the start and after the end ----
   let eventOn = null; // { event, gen (events.js eventTrips) }
@@ -1365,6 +1401,7 @@ async function main() {
   // (Not called `history`: that would hide window.history, which the shareable link uses.)
   const statsHistory = [];
   function sampleHistory() {
+    if (warmSince !== null) return; // (the numbers still filling up aren't the day's)
     const t = clock.time;
     if (statsHistory.length && t - statsHistory.at(-1).t < HISTORY_STEP) return;
     const s = passengers.stats;
@@ -2383,7 +2420,7 @@ async function main() {
     onChange: () => onPanelLayout?.(),
   });
   showOverview();
-  setPanelOpen(wrap.clientWidth > NARROW); // closed by default on phones
+  setPanelOpen(wrap.clientWidth > NARROW && wrap.clientHeight > LOW); // closed by default on phones, held either way
   if (!userMoved) initialView?.(); // again, now that the time controls take their room
 
   panelToggle.addEventListener('click', () => {
@@ -2628,7 +2665,7 @@ async function main() {
     showToast(tr('Preparing the picture…'));
     try {
       const lib = await import('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm');
-      const skip = ['side-panel', 'line-legend', 'zoom-controls', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro'];
+      const skip = ['side-panel', 'line-legend', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro'];
       const canvas = await lib.toCanvas(wrap, {
         pixelRatio: Math.min(3, Math.max(2, window.devicePixelRatio || 1)),
         skipFonts: true,
@@ -2724,7 +2761,7 @@ async function main() {
     requestAnimationFrame(recordFrame);
     backgroundLoop();
   }
-  const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'tour-hint', 'tour-caption', 'train-canvas', 'columns-canvas', 'weather-canvas'];
+  const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'tour-hint', 'tour-caption', 'train-canvas', 'columns-canvas', 'weather-canvas'];
   async function snapBackground() {
     if (!rec) return;
     try {
@@ -3204,6 +3241,33 @@ async function main() {
     onHover: (code) => showFocus(code ?? focusedLine),
   });
   lineLegend.setHidden(hiddenNow);
+  // The map tiles' credit makes a second line on phones: the bar moves up for it (css).
+  const tileCredit = document.getElementById('tile-credit');
+  const noteCredit = () => wrap.classList.toggle('tile-credited', !tileCredit.hidden);
+  new MutationObserver(noteCredit).observe(tileCredit, { attributes: true, attributeFilter: ['hidden'] });
+  noteCredit();
+  // Phones: the bar at the bottom (index.html .phone-bar) opens what is one tap away on a wide
+  // screen. Its Lines opens the legend's box above it (closed when a visit starts).
+  (function phoneBar() {
+    const bar = document.getElementById('phone-bar');
+    const linesButton = bar.querySelector('[data-does="lines"]');
+    const phone = window.matchMedia(`(max-width: ${NARROW}px)`);
+    const showLines = (open) => {
+      lineLegend.setOpen(open, false);
+      linesButton.setAttribute('aria-expanded', String(open));
+    };
+    if (phone.matches) showLines(false);
+    bar.addEventListener('click', (e) => {
+      const does = e.target.closest('button')?.dataset.does;
+      if (!does) return;
+      showLines(does === 'lines' && !lineLegend.isOpen());
+      if (does === 'route') document.getElementById('route-toggle').click();
+      if (does === 'near') nearMe();
+      if (does === 'overview') panelToggle.click();
+    });
+    // (The map touched: the box goes.)
+    document.getElementById('stage').addEventListener('pointerdown', () => phone.matches && lineLegend.isOpen() && showLines(false));
+  })();
   createSearch(
     { input: document.getElementById('search'), results: document.getElementById('search-results') },
     [...network.stations.values()],
@@ -3626,7 +3690,7 @@ async function main() {
     toast.textContent = text;
     toast.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), Math.max(2200, text.length * 65)); // (time to read it)
   }
   document.getElementById('share-link').addEventListener('click', async () => {
     writeLink();
@@ -3647,6 +3711,8 @@ async function main() {
     incidents.ensure(t);
     if (sea.ensure(t)) passengers.weatherChanged();
     passengers.reset();
+    paxTime = t;
+    warmSince = null;
     if (final) warmUp(t);
     statsHistory.length = 0;
     sampleHistory();
@@ -3724,7 +3790,7 @@ async function main() {
   const noteInput = () => (lastInput = performance.now());
   for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchmove']) window.addEventListener(ev, noteInput, { capture: true, passive: true });
   function frameGap(now) {
-    if (now - lastInput < INPUT_HOLD_MS) return 0;
+    if (now - lastInput < INPUT_HOLD_MS || warmSince !== null) return 0;
     if (viewport.isAnimating() || following || (riderFollow && riderShown()) || tour || rec || player?.playing()) return 0;
     if (svg.classList.contains('morphing')) return 0;
     if (!clock.playing) return 1000 / PAUSED_FPS;
@@ -3749,7 +3815,7 @@ async function main() {
       showToast(`⚠ ${lineLabel(inc.line.code)} · ${incidentLabel(inc.kind)} · ${incidentPlace(inc)}`);
       incidentsChanged({ redraw: false });
     }
-    passengers.advance(before, clock.time);
+    runPassengers(now);
     draw();
     updateFollow();
     updateRider();
@@ -3780,13 +3846,23 @@ async function main() {
   // Installable app / offline use (sw.js). Service workers need https or localhost.
   if ('serviceWorker' in navigator && window.isSecureContext) {
     const firstInstall = !navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (!e.data?.kept) return;
+      performance.mark('mi:kept');
+      if (firstInstall && e.data.added) showToast(tr('App ready to use offline'));
+    });
     navigator.serviceWorker
       .register('sw.js')
       .then((reg) => {
-        if (!firstInstall) return;
-        const worker = reg.installing ?? reg.waiting;
-        worker?.addEventListener('statechange', () => {
-          if (worker.state === 'activated') showToast(tr('App ready to use offline'));
+        // A new version came while this one runs: the next visit opens it.
+        reg.addEventListener('updatefound', () => {
+          const worker = reg.installing;
+          if (firstInstall) return;
+          worker?.addEventListener('statechange', () => {
+            if (worker.state !== 'activated') return;
+            showToast(tr('A new version is ready: reload the page to open it'));
+            keepForOffline();
+          });
         });
       })
       .catch((err) => console.warn('Service worker not registered:', err));
@@ -3845,7 +3921,7 @@ async function main() {
 
   // The streets to walk along (sim/walkgraph.js), fetched once the map is up: then walks to,
   // from and between stations go along them (journeys planned again), drawn that way too.
-  fetch('data/walkgraph.bin')
+  const streets = fetch('data/walkgraph.bin')
     .then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((buf) => buf && loadWalkGraph(buf)) // (read in a worker)
     .then((ok) => {
@@ -3858,7 +3934,7 @@ async function main() {
     .catch((err) => console.warn('No streets to walk along:', err));
   // Where people live and work (sim/access.js): the travel-time view's workplaces and people
   // within reach.
-  fetch('data/access.bin')
+  const people = fetch('data/access.bin')
     .then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((buf) => {
       accessCells = buf && readAccess(buf);
@@ -3868,7 +3944,7 @@ async function main() {
     .catch((err) => console.warn('No workplaces and people to reach:', err));
   // The roads to drive along (sim/roadgraph.js), after the streets: the car and the taxi in a
   // journey's "Other ways" go along them.
-  fetch('data/roadgraph.bin')
+  const roads = fetch('data/roadgraph.bin')
     .then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((buf) => buf && loadRoadGraph(buf)) // (read in a worker)
     .then((ok) => {
@@ -3891,6 +3967,7 @@ async function main() {
 
   // The schematic map, laid out in the background once the map has been up a moment.
   setTimeout(prepareSchematic, 2000);
+  Promise.all([streets, people, roads]).then(() => setTimeout(keepForOffline, 4000));
 }
 
 main();

@@ -1,20 +1,27 @@
-// Service worker: lets MetroIstanbul open without a connection (installed on a phone's
-// home screen, or offline).
+// Service worker: lets MetroIstanbul open at once on a later visit, and without a connection
+// (installed on a phone's home screen, or offline).
 //
-// Network first: every request goes to the network as usual (so edits show up at once,
-// like serve.py's no-cache), and each answer is kept in the cache. Without a connection the
-// cached copy is used. The app's files are cached when the worker installs, so the app
-// opens offline even before every file has been fetched once.
-// Our files are asked for with cache: 'no-cache': the server is always asked, but a file the
-// browser already has and that hasn't changed comes back as a short "not modified" (it was
-// 'no-store', which downloaded every file again on every visit: ~7 MB). The same when the worker
-// installs: what the page has just loaded isn't downloaded a second time (27 → 16 MB on a first
-// visit, where the server lets files be kept).
+// Published (RELEASE, set by tools/build_site.py): cache first. The app opens from the copy kept on
+// the last visit without asking the network, which on a phone's connection took seconds (~120
+// files, each asked about). An update comes as a new sw.js, which browsers look for at every
+// visit: it fetches the new files while the page runs, and the next visit opens with them
+// (main.js says so). build_site.py puts a mark of all the files in VERSION, so any change in
+// them is a new version, and files of two versions never mix in a cache.
+// While developing (serve.py): network first, so edits show up at once; the kept copy is used
+// only without a connection.
+//
+// Kept in two steps: what the app starts with when the worker installs; the big files (LATER) once
+// the page says it is up and idle (main.js keepForOffline), so they don't compete with the
+// first picture of the map. A phone keeps its own, smaller pictures of the land only.
+//
+// Our files are asked for with cache: 'no-cache': a file the browser already has and that
+// hasn't changed comes back as a short "not modified".
 //
 // Add new files to APP_FILES (and modules the page starts with to index.html's
-// modulepreload list); bump VERSION to drop old caches.
+// modulepreload list).
 
-const VERSION = 'metroistanbul-v79';
+const RELEASE = true;
+const VERSION = 'metroistanbul-v80-76565290a1';
 const APP_FILES = [
   './',
   'css/style.css',
@@ -25,10 +32,12 @@ const APP_FILES = [
   'data/busstops.json',
   'data/streets.bin',
   'data/hillshade.jpg',
+  'data/hillshade-phone.jpg',
   'data/facilities.json',
   'data/parks.json',
   'data/lakes.json',
   'data/landcover.webp',
+  'data/landcover-phone.webp',
   'data/landmarks.json',
   'data/lines.json',
   'data/places.json',
@@ -141,11 +150,20 @@ const APP_FILES = [
   'manifest.webmanifest',
 ];
 
+// Not needed for the first picture: kept later (see above).
+const PICTURES = {
+  phone: ['data/hillshade-phone.jpg', 'data/landcover-phone.webp'],
+  computer: ['data/hillshade.jpg', 'data/landcover.webp'],
+};
+const LATER = [...PICTURES.phone, ...PICTURES.computer, 'data/busstops.json', 'data/streets.bin', 'data/walkgraph.bin', 'data/roadgraph.bin', 'data/access.bin', 'data/search.json'];
+
+const fresh = (f) => new Request(f, { cache: 'no-cache' });
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(VERSION)
-      .then((cache) => cache.addAll(APP_FILES.map((f) => new Request(f, { cache: 'no-cache' }))))
+      .then((cache) => cache.addAll(APP_FILES.filter((f) => !LATER.includes(f)).map(fresh)))
       .then(() => self.skipWaiting()),
   );
 });
@@ -159,25 +177,46 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// The page is up and idle: keep the rest, one after the other. { keep: 'phone' | 'computer' };
+// answers { kept: true, added } once everything is there.
+self.addEventListener('message', (event) => {
+  const { keep } = event.data ?? {};
+  if (!PICTURES[keep]) return;
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(VERSION);
+      const others = Object.entries(PICTURES).flatMap(([kind, files]) => (kind === keep ? [] : files));
+      let added = 0;
+      for (const f of LATER) {
+        if (others.includes(f) || (await cache.match(f))) continue;
+        await cache.add(fresh(f));
+        added++;
+      }
+      event.source?.postMessage({ kept: true, added });
+    })().catch(() => {}), // (the connection went: asked again on the next visit)
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
-  const url = new URL(request.url);
-  // Our own files and the web font; anything else goes straight to the network.
-  const ours = url.origin === self.location.origin;
-  const font = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
-  if (!ours && !font) return;
+  if (new URL(request.url).origin !== self.location.origin) return; // (map tiles, live services)
   event.respondWith(
     (async () => {
       const cache = await caches.open(VERSION);
+      // (The page itself for any navigation, e.g. with a #link.)
+      const kept = async () => (await cache.match(request, { ignoreSearch: true })) ?? (request.mode === 'navigate' ? await cache.match('./') : undefined);
+      if (RELEASE) {
+        const have = await kept();
+        if (have) return have;
+      }
       try {
-        const response = await fetch(request, ours ? { cache: 'no-cache' } : undefined);
-        if (response.ok || response.type === 'opaque') cache.put(request, response.clone());
+        const response = await fetch(request, { cache: 'no-cache' });
+        if (response.ok) cache.put(request, response.clone());
         return response;
       } catch (err) {
-        // Offline: the cached copy (the page itself for any navigation, e.g. with a #link).
-        const cached = (await cache.match(request, { ignoreSearch: true })) ?? (request.mode === 'navigate' ? await cache.match('./') : undefined);
-        if (cached) return cached;
+        const have = await kept();
+        if (have) return have;
         throw err;
       }
     })(),

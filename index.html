@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MetroIstanbul</title>
   <meta name="description" content="İstanbul raylı sistem simülasyonu: tarifeye göre çalışan trenler, rota planlayıcı, seyahat süreleri. Resmî uygulama değildir.">
   <link rel="stylesheet" href="css/style.css">
@@ -199,7 +199,7 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
         <span class="label menu-only" data-i18n>Copy link</span>
       </button>
-      <button type="button" id="help-toggle" class="tb-button icon-only" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" data-i18n-attr="title,aria-label"><span class="icon help-q" aria-hidden="true">?</span><span class="label menu-only" data-i18n>Keyboard shortcuts</span></button>
+      <button type="button" id="help-toggle" class="tb-button icon-only" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" data-i18n-attr="title,aria-label"><span class="icon help-q" aria-hidden="true">?</span><span class="label menu-only touch-only" data-i18n>Help</span><span class="label menu-only key-only" data-i18n>Keyboard shortcuts</span></button>
         </div>
       </div>
     </div>
@@ -275,16 +275,25 @@
       </div>
     </div>
 
+    <!-- Phones: what one does most, under the thumb (css .phone-bar; main.js phoneBar). It makes
+         way for the bottom sheet, and for what else sits at the bottom of the map. -->
+    <nav id="phone-bar" class="phone-bar" aria-label="Main menu" data-i18n-attr="aria-label">
+      <button type="button" data-does="route"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg><span data-i18n>Route</span></button>
+      <button type="button" data-does="near"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg><span data-i18n>Near me</span></button>
+      <button type="button" data-does="lines" aria-expanded="false" aria-controls="line-legend-box"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor"/></svg><span data-i18n>Lines</span></button>
+      <button type="button" data-does="overview"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-10"/></svg><span data-i18n>Overview</span></button>
+    </nav>
+
     <aside id="side-panel" class="side-panel" aria-label="Details" data-i18n-attr="aria-label" inert></aside>
     <button type="button" id="panel-toggle" class="panel-toggle" hidden data-i18n>Overview</button>
     <div id="tooltip" class="tooltip" role="tooltip"></div>
-    <div class="attribution"><button type="button" id="about-link" class="about-link" data-i18n>Not an official app</button> · <span data-i18n-html="attribution">Coastline and streets © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Terrain: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · Land cover: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a></span><span id="tile-credit" class="tile-credit" hidden></span></div>
+    <div class="attribution"><button type="button" id="about-link" class="about-link" data-i18n>Not an official app</button> · <span data-i18n-html="attribution"><span class="at-long">Coastline and streets </span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><span class="at-long"> contributors</span> · <span class="at-long">Terrain: </span><a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen<span class="at-long"> / AWS</span></a> · <span class="at-long">Land cover: </span><a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA<span class="at-long"> WorldCover</span></a></span><span id="tile-credit" class="tile-credit" hidden></span></div>
     <div id="error" class="error" hidden></div>
   </main>
 
   <dialog id="help" class="help">
-    <header><h2 data-i18n>Keyboard shortcuts</h2><button type="button" class="p-close" data-close aria-label="Close" data-i18n-attr="aria-label">×</button></header>
-    <dl>
+    <header><h2 class="key-only" data-i18n>Keyboard shortcuts</h2><h2 class="touch-only" data-i18n>Help</h2><button type="button" class="p-close" data-close aria-label="Close" data-i18n-attr="aria-label">×</button></header>
+    <dl class="key-only">
       <dt><kbd data-i18n>Space</kbd></dt><dd data-i18n>Play / pause</dd>
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd data-i18n>Zoom in / out</dd>
       <dt><kbd>0</kbd></dt><dd data-i18n>Fit the whole network</dd>

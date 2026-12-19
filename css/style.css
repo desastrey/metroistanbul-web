@@ -133,6 +133,8 @@
 html, body {
   margin: 0;
   height: 100%;
+  overflow: hidden; /* (the map fills the window: nothing to scroll, and no pull to reload) */
+  overscroll-behavior: none;
 }
 
 body {
@@ -165,7 +167,7 @@ p, .p-note, .p-meta { text-wrap: pretty; }
   justify-content: space-between;
   gap: 12px;
   height: var(--bar-h);
-  padding: 12px 16px 0;
+  padding: calc(12px + var(--safe-t)) calc(16px + var(--safe-r)) 0 calc(16px + var(--safe-l));
   pointer-events: none;
 }
 
@@ -1211,7 +1213,12 @@ button.arr-when:hover .arr-eta { color: var(--accent-text); }
   --go: #13843d; /* a train at the platform or about to come (departure board) */
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.10), 0 1px 1px rgba(15, 23, 42, 0.04);
   /* The top bar floats over the map: what sits at the top of the map starts below it. */
-  --bar-h: 52px;
+  /* What a notch, rounded corners or the home indicator take (index.html viewport-fit=cover). */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --bar-h: calc(52px + var(--safe-t));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -3478,8 +3485,11 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
 
 /* ---------- Time controls on phones: the clock row, the rest on opening ---------- */
 .sim-more { display: none; }
-@media (max-width: 700px) {
-  .sim-controls { right: 16px; }
+@media (max-width: 700px) { .sim-controls { right: 16px; } }
+/* (Up to 960 px the whole box reached under the side panel; a phone held sideways has no height
+   for it.) */
+@media (max-width: 960px), (max-height: 500px) {
+  .sim-controls { max-width: min(400px, calc(100% - 32px)); }
   .sim-controls .sim-play { margin-left: auto; }
   /* Closed: the day, the clock, play and this. Open: it ends the speeds' row, the slider last. */
   .sim-controls .sim-more { display: grid; place-items: center; width: 32px; padding: 0; order: 1; }
@@ -3487,6 +3497,7 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
   .sim-controls .sim-day { order: 2; }
   .sim-more svg { transition: transform 0.22s var(--ease); }
   .sim-controls.open .sim-more svg { transform: rotate(180deg); }
+  .sim-controls:not(.open) { flex-wrap: nowrap; }
   .sim-controls:not(.open) .sim-month,
   .sim-controls:not(.open) .sim-speeds,
   .sim-controls:not(.open) .sim-lapse,
@@ -3567,3 +3578,144 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
 .bc-key i.pc-b { border-top-style: dashed; opacity: 0.7; }
 /* (after the general p.muted) */
 .side-panel :is(.facilities, .parking, .my-places, .park-cost, .lift-notice) .p-note { margin-top: 8px; font-size: 12px; }
+
+/* =====================================================================
+   Phones and touch screens
+   ===================================================================== */
+
+/* Words for a keyboard or for fingers only (help). */
+@media (hover: none) { .key-only { display: none !important; } }
+@media (hover: hover) { .touch-only { display: none !important; } }
+
+/* The route planner's shortcuts (a friend, my location, airports): under each other as links; on
+   phones one row of chips to slide, which left the journey itself below the sheet's edge. */
+.route-quick { display: contents; }
+.route-summary { scroll-margin-top: 26px; } /* (under the sheet's grip) */
+
+.phone-bar { display: none; }
+
+@media (max-width: 700px) {
+  /* The bar at the bottom and the credits under it (two lines of them with Esri's pictures). */
+  .map-wrap { --credit: 14px; --dock: calc(64px + var(--credit) + var(--safe-b)); }
+  .map-wrap.tile-credited { --credit: 26px; } /* (main.js; not :has(), looked at again with every change on the map) */
+  .brand { padding-right: 6px; } /* (its mark alone) */
+
+  .topbar .search input { padding-right: 12px; } /* (no key hint here) */
+
+  .phone-bar {
+    position: absolute; z-index: 4; left: 12px; right: 12px; bottom: calc(6px + var(--credit) + var(--safe-b));
+    display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px;
+    border: 1px solid var(--glass-border); border-radius: var(--r-lg);
+    background: var(--glass-solid); box-shadow: var(--shadow);
+  }
+  .phone-bar button {
+    display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; height: 48px; padding: 0 2px;
+    border: 0; border-radius: var(--r-md); background: none; color: var(--ink); cursor: pointer;
+    font: inherit; font-size: 11.5px; line-height: 1.2; white-space: nowrap;
+    transition: background-color 0.15s ease, transform 0.12s ease;
+  }
+  .phone-bar button:active { background: var(--hover); transform: scale(0.96); }
+  .phone-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .phone-bar button[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-text); }
+  /* It makes way for the sheet and for what else comes to the bottom of the map. */
+  .map-wrap:is(.panel-open, .has-timeline, .touring, .recording) .phone-bar,
+  .map-wrap:is(.journey-play, .guide-on) :is(.phone-bar, .zoom-controls) { display: none; }
+
+  /* What the bar does needn't be in the menu and on the map a second time. */
+  .panel-toggle, .line-legend-toggle, #near-me, .topbar.compact .topbar-actions #route-toggle { display: none; }
+  .line-legend { left: 12px; right: 12px; bottom: calc(var(--dock) + 8px); max-width: none; align-items: stretch; z-index: 5; }
+  .line-legend-box { max-height: min(420px, calc(100vh - 300px)); padding: 14px; background: var(--glass-solid); overscroll-behavior: contain; }
+  .line-legend-badges { gap: 8px; }
+  .line-legend-badge { padding: 5px 9px; font-size: 13px; }
+  .line-legend-row { align-items: center; }
+  .line-legend-more summary { padding: 6px 0; }
+  .line-legend-more[open] summary { margin-bottom: 4px; }
+
+  .attribution { bottom: calc(2px + var(--safe-b)); left: 50%; right: auto; width: max-content; max-width: calc(100% - 12px); margin: 0; transform: translateX(-50%); text-align: center; line-height: 12px; padding-block: 0; }
+  .timeline, .map-wrap.panel-open .timeline { bottom: calc(18px + var(--safe-b)); }
+  .map-wrap.has-timeline .zoom-controls { bottom: calc(154px + var(--safe-b)); }
+  .tour-hint { width: max-content; max-width: calc(100% - 24px); bottom: calc(22px + var(--safe-b)); }
+  .side-panel.sheet-typing { height: calc(100% - var(--bar-h) - 8px); }
+  .scale-bar { left: 19px; bottom: calc(var(--dock) + 8px); }
+  .map-legend { bottom: calc(var(--dock) + 38px); }
+  .zoom-controls { right: 12px; bottom: calc(var(--dock) + 8px); }
+  .zoom-controls button { width: 44px; height: 44px; }
+  .follow-banner { bottom: calc(var(--dock) + 8px); }
+  .side-panel { padding-bottom: calc(18px + var(--safe-b)); overscroll-behavior: contain; }
+
+  /* A message goes under the clock: at the bottom it lay over the sheet and the bar. */
+  .toast { top: calc(var(--bar-h) + 76px); bottom: auto; transform: translate(-50%, -12px); }
+
+  .route-quick { display: flex; gap: 8px; margin: 12px -16px 0; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+  .route-quick::-webkit-scrollbar { display: none; }
+  .route-quick .route-airports { display: contents; }
+  .route-quick .link-button {
+    flex: none; margin: 0; min-height: 36px; padding: 0 12px; border-radius: var(--r-pill);
+    background: var(--fill); font-size: 13px; text-decoration: none; white-space: nowrap;
+  }
+  .route-quick .route-here { order: -1; }
+}
+.toast { width: max-content; max-width: calc(100% - 32px); text-align: center; text-wrap: balance; }
+
+/* The credits in one line where there is little room: the names alone. */
+@media (max-width: 700px), (max-height: 500px) { .at-long { display: none; } }
+
+/* The Lines row of the folded menu: the first colours in one row, as on the bar (all of them made
+   four rows). */
+.topbar.compact .topbar-actions .tb-button .strip {
+  flex-wrap: nowrap; justify-content: flex-start; max-width: 90px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, #000 70%, transparent); mask-image: linear-gradient(to right, #000 70%, transparent);
+}
+.topbar.compact .topbar-actions .tb-button .strip span { flex: none; }
+
+/* A phone held sideways: the panel takes the right side from top to bottom, the bar the rest. */
+@media (max-height: 500px) and (min-width: 701px) {
+  .brand-text, .search-kbd { display: none; }
+  .side-panel { top: 8px; bottom: calc(8px + var(--safe-b)); right: calc(8px + var(--safe-r)); max-height: none; }
+  .topbar { justify-content: flex-start; }
+  .topbar:has(+ .panel-open) { right: calc(328px + var(--safe-r)); padding-right: 8px; }
+  .topbar .search { max-width: none; }
+  .topbar.compact .topbar-actions { max-height: calc(100dvh - 64px); }
+  .sim-controls { left: calc(16px + var(--safe-l)); padding: 6px 10px; }
+  .scale-bar { left: calc(16px + var(--safe-l)); }
+  .line-legend { left: calc(16px + var(--safe-l)); }
+  .line-legend-box { max-height: calc(100vh - 220px); }
+  .attribution { left: calc(8px + var(--safe-l)); }
+  .zoom-controls { right: calc(16px + var(--safe-r)); bottom: calc(10px + var(--safe-b)); }
+  .map-wrap.panel-open .zoom-controls { right: calc(340px + var(--safe-r)); }
+  .panel-toggle { right: calc(16px + var(--safe-r)); }
+}
+@media (max-height: 500px) and (pointer: coarse) { #zoom-in, #zoom-out { display: none; } }
+
+/* Fingers: things to press are at least 36 px high, 44 where they stand alone. And text to type is
+   16 px: below that iPhones zoom the whole page in when a field is touched, and leave it so. */
+@media (pointer: coarse) {
+  input:not([type="range"], [type="checkbox"], [type="radio"]), select, textarea,
+  .search input.route-input, .draw-title .draw-input { font-size: 16px; }
+  .sim-controls button { height: 38px; }
+  .sim-controls .sim-more, .sim-controls .sim-play, .sim-controls .sim-lapse { width: 42px; }
+  .sim-controls .sim-speeds button { height: 34px; }
+  .side-panel .p-close { width: 38px; height: 38px; }
+  .side-panel .p-back { padding-block: 8px; margin-block: -8px 0; }
+  .btn { height: 42px; }
+  .event-picker .btn { min-height: 38px; padding: 6px 13px; }
+  .seg-btn { height: 34px; }
+  .route-input, .search input.route-input { height: 44px; }
+  .route-swap { width: 42px; height: 42px; }
+  .legend-row { min-height: 44px; }
+  .row-focus { width: 40px; height: 40px; }
+  .follow-banner .f-stop { width: 38px; height: 38px; }
+  .search-results li { min-height: 44px; }
+}
+/* The help's close button, as the panel's (it had the browser's own look). */
+.help .p-close {
+  flex: none; width: 38px; height: 38px; border: 0; border-radius: var(--r-pill);
+  background: var(--fill); color: var(--ink-muted); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.help .p-close:hover { background: var(--hover); color: var(--ink); }
+@media (max-width: 350px) {
+  .sim-controls { gap: 8px 6px; padding: 8px; }
+  .sim-clock { gap: 6px; }
+  .sim-time { font-size: 18px; }
+  .topbar.compact { gap: 8px; }
+}

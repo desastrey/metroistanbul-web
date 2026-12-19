@@ -994,7 +994,7 @@ export function createSidePanel(root, ctx, handlers) {
   function renderCharts() {
     if (!chartsEl || !ctx.history) return;
     const hist = ctx.history();
-    if (hist.length === chartsLen) return;
+    if (!hist.length || hist.length === chartsLen) return; // (none while the passengers fill up)
     chartsLen = hist.length;
     chartsEl.replaceChildren(
       h('h3', {}, t('Today so far')),
@@ -2910,6 +2910,16 @@ export function createSidePanel(root, ctx, handlers) {
     replan();
   }
 
+  // Phones: both ends given, the journey comes up to the top of the sheet; it was below what shows
+  // of it, under the fields. (Once the sheet has settled: it goes down after typing, sheet.js.)
+  const onSheet = window.matchMedia('(max-width: 700px)');
+  function showResult() {
+    if (!onSheet.matches) return;
+    setTimeout(() => {
+      if (view.kind === 'route' && !root.contains(document.activeElement)) root.querySelector('.route-summary')?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }, 550);
+  }
+
   // route.fast: the fastest journey; route.cheap: one that costs less (fares.js) and takes at
   // most CHEAP_SLOWER longer, or null; route.plan: the one shown (route.useCheap).
   const CHEAP_SLOWER = 45 * 60;
@@ -3022,7 +3032,8 @@ export function createSidePanel(root, ctx, handlers) {
       ctx.stopGuide();
     }
     const key = `${endKey(route.from)}>${endKey(route.to)}`;
-    if (key !== route.key) route.useCheap = route.useCalm = route.carWay = false;
+    const newEnds = key !== route.key;
+    if (newEnds) route.useCheap = route.useCalm = route.carWay = false;
     route.key = key;
     const at = whenTime();
     const arriving = route.when.mode === 'arrive';
@@ -3081,6 +3092,7 @@ export function createSidePanel(root, ctx, handlers) {
     // (step-free: the fastest way with steps, setting off when this one does)
     route.withSteps = route.stepFree && route.fast && !only ? ctx.plan(route.from, route.to, arriving ? route.fast.depart : at, { bike: route.bike }) : null;
     if (liveEl && view.kind === 'route') patch(liveEl, renderRouteLive());
+    if (newEnds && route.plan) showResult();
     handlers.onRouteChange?.(route.from, route.to, route.plan);
     showCarWay();
   }
@@ -3940,9 +3952,7 @@ export function createSidePanel(root, ctx, handlers) {
     setRoot(
       header({ title: t('Plan a route'), sub: t('Simulation time {time}', { time: hhmm(ctx.now()) }), back: true }),
       h('div', { className: 'route-form' }, h('div', { className: 'route-fields' }, from.box, ...viaBoxes, to.box), swap),
-      addVia,
-      here,
-      fly,
+      h('div', { className: 'route-quick' }, addVia, here, fly), // (css: a row of chips on phones)
       whenRow(),
       liveEl,
     );

@@ -62,9 +62,12 @@ const HUB_RANK = new Map(HUBS.map((id, i) => [id, i]));
 // Relief shading of the land (tools/build_hillshade.py): grey, 128 = flat, over this box.
 // The same box is as far as the map can be panned (viewport.js panLimit) and as far as the
 // terrain and satellite tiles are loaded (basemap.js): Istanbul and a little around it.
-export const HILLSHADE = { href: 'data/hillshade.jpg', south: 40.55, west: 28.3, north: 41.45, east: 29.9 };
+export const HILLSHADE = { href: 'data/hillshade.jpg', phone: 'data/hillshade-phone.jpg', south: 40.55, west: 28.3, north: 41.45, east: 29.9 };
 // Forests, fields and the built-up city (tools/build_landcover.py), over the same box.
-const LANDCOVER = 'data/landcover.webp';
+const LANDCOVER = { href: 'data/landcover.webp', phone: 'data/landcover-phone.webp' };
+// A phone gets both at half the size (2000 pixels across): 2.2 MB less to download, and 24 MB of
+// memory for the two once decoded instead of 95, which had iPhones close the page at times.
+export const ON_PHONE = Math.min(window.screen?.width || Infinity, window.screen?.height || Infinity) <= 500;
 const SHARED_EDGE = 1; // px between lines drawn side by side on shared track (line width + this)
 const LINE_HIT = 14; // px, click target width for lines
 
@@ -238,10 +241,10 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   if (project) {
     const [x0, y0] = project(HILLSHADE.west, HILLSHADE.north);
     const [x1, y1] = project(HILLSHADE.east, HILLSHADE.south);
-    for (const [cls, href] of [['landcover', LANDCOVER], ['hillshade', HILLSHADE.href]]) {
+    for (const [cls, href] of [['landcover', ON_PHONE ? LANDCOVER.phone : LANDCOVER.href], ['hillshade', ON_PHONE ? HILLSHADE.phone : HILLSHADE.href]]) {
       const image = el('image', { class: cls, x: x0, y: y0, width: x1 - x0, height: y1 - y0, preserveAspectRatio: 'none' });
       waterLayer.append(image);
-      // Each is 4000 × 2981 pixels: decoded away from the page first (decode()), then shown.
+      // Each is 4000 × 2981 pixels (on a computer): decoded away from the page first (decode()), then shown.
       // Given to the map at once, it was decoded while the page drew its first picture,
       // which then came ~0.2 s later (Safari) and the map stood still meanwhile. Fetched
       // once, as a blob both use (the picture and the map each asked for the file).

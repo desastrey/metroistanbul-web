@@ -72,7 +72,7 @@ export const weekdayName = (i) => WEEKDAY_NAMES[lang][i];
 export const TR_HTML = {
   legendHint:
     'Göstermek ya da gizlemek için bir hatta dokunun. Yapım aşamasındaki hatlar kesikli çizilir; <strong>Aç</strong> bir hattı bitmiş gibi çalıştırır, seyahat süreleri bugünle karşılaştırılır.',
-  attribution: 'Kıyı çizgisi ve sokaklar © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları · Arazi: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · Arazi örtüsü: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a>',
+  attribution: '<span class="at-long">Kıyı çizgisi ve sokaklar </span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><span class="at-long"> katkıcıları</span> · <span class="at-long">Arazi: </span><a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen<span class="at-long"> / AWS</span></a> · <span class="at-long">Arazi örtüsü: </span><a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA<span class="at-long"> WorldCover</span></a>',
   about:
     '<p>MetroIstanbul bağımsız bir projedir. Resmî bir uygulama değildir; Metro İstanbul, İBB, İETT, Şehir Hatları ya da TCDD ile bir bağlantısı yoktur. Araçlar, yolcular ve kalabalık bir simülasyondur: yola çıkmadan önce saatleri ve ücretleri işletmecilerden kontrol et.</p><p>Veriler: istasyonlar, raylar, sokaklar ve kıyı © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları (ODbL) · binişler, İETT otobüsleri ve trafik: <a href="https://data.ibb.gov.tr/" target="_blank" rel="noopener">İBB Açık Veri Portalı</a> (İBB Açık Veri Lisansı) · tarifeler: Metro İstanbul ve Şehir Hatları · asansörler, yürüyen merdivenler ve aksamalar: Metro İstanbul · otoparklar: İSPARK · nüfus: Avrupa Komisyonu JRC, <a href="https://human-settlement.emergency.copernicus.eu/" target="_blank" rel="noopener">GHSL</a> (CC BY 4.0) · arazi örtüsü: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0) · yükselti: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · hava tahmini: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) · arazi ve uydu karoları: Esri</p>',
 };
@@ -274,6 +274,7 @@ export const TR = {
   '2–5 min faster': '2–5 dk daha hızlı',
   'About the same': 'Hemen hemen aynı',
   'App ready to use offline': 'Uygulama internetsiz kullanıma hazır',
+  'A new version is ready: reload the page to open it': 'Yeni sürüm hazır: açmak için sayfayı yenileyin',
 
   // ---- Vehicles and times (labels.js)
   train: 'tren',
@@ -747,6 +748,8 @@ export const TR = {
   'Stations near me (L)': 'Yakınımdaki istasyonlar (L)',
   'Stations near me': 'Yakınımdaki istasyonlar',
   'Near me': 'Yakınımda',
+  'Main menu': 'Ana menü',
+  Help: 'Yardım',
   'Closest stations': 'En yakın istasyonlar',
   'Your position is known to about {n} m': 'Konumun yaklaşık {n} m hassasiyetle biliniyor',
   'Times are by timetable at the time in Istanbul now, not live: Metro İstanbul’s and Şehir Hatları’s own for their lines, an estimate for the others. A crossed-out train leaves before you could walk there.':
