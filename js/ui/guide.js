@@ -12,6 +12,11 @@
 // "I missed it" plans again from the platform you are on, now; "Plan from where I am" from
 // the place the browser says you are. Taking a new way keeps the part already travelled.
 //
+// With "Follow my real location" (asked for once, then kept in this browser) it watches where the phone
+// is, while the clock is at the real time, and compares that with the plan (sim/onWay.js): a train
+// missed, one behind its times, a stop ridden past, another way taken. Two fixes in a row have to say
+// so. Without a fix (a tunnel) it goes by the timetable, and says that. The place never leaves the page.
+//
 // For a phone in a pocket, it sets reminders (ui/reminders.js) for each step: time to leave,
 // time to be on the platform, where to change, and the stop before the one to get off at.
 //
@@ -20,27 +25,32 @@
 //   end (through the stops still to make). opts: { stations, clock, vehicles(), legRoad(leg, plan), wrap, t, lineLabel,
 //   reminders, pan(x, y, first) (first: zoom in to it too), onPlan(plan), onStop(), onTrip(id)
 //   (a ride's badge clicked: that vehicle), locate() -> Promise<point|null>,
-//   isLive(), goLive() }
+//   isLive(), goLive(), point(lat, lng) -> a point (main.js makePoint) }
 
 import { END, START } from '../sim/planner.js';
+import { onOwn } from '../sim/points.js';
 import { createLocator } from '../render/journeyPlayer.js';
 import { formatTL, textOn } from './labels.js';
 import { realTime, shiftsOf } from '../sim/scheduler.js';
+import { ACCURACY, judge, wayOf } from '../sim/onWay.js';
 
 const CHECK_EVERY = 60; // s of simulated time
 const MIN_GAIN = 180; // s: "a faster way"
 const LATE_SHOW = 120; // s: "running late"
 const AHEAD = 120; // s: reminders this long before boarding and leaving
 const COLOR = '#1a73e8';
+const GPS_KEY = 'metroistanbul.guide-gps';
+const FIX_FRESH = 45_000; // ms: an older fix says nothing about now
+const SURE = 12_000; // ms between two fixes that say the same, to believe it
 
 const hhmm = (t) => {
   const s = ((Math.floor(t) % 86400) + 86400) % 86400;
   return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const isRide = (leg) => leg.kind === 'ride' || leg.kind === 'bus';
+const isRide = (leg) => !onOwn(leg);
 
-export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, lineLabel, reminders, pan, onPlan, onStop, onTrip, locate, isLive, goLive }) {
+export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, lineLabel, reminders, pan, onPlan, onStop, onTrip, locate, isLive, goLive, point: pointOf }) {
   const { where } = createLocator({ stations, vehicles, legRoad });
   let g = null;
 
@@ -57,6 +67,7 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     if (!b || !g) return;
     const act = b.dataset.act;
     if (act === 'close') stop();
+    else if (act === 'gps') watch(g.watching === null, true);
     else if (act === 'follow') {
       g.follow = !g.follow;
       g.lastPan = null;
@@ -96,7 +107,9 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
   const nameOf = (plan, id) =>
     id === START ? plan.points?.[START]?.label ?? tr('your start')
       : id === END ? plan.points?.[END]?.label ?? tr('your destination')
-        : stations.get(id)?.name ?? '';
+        : plan.points?.[id]?.label ?? stations.get(id)?.name ?? ''; // (a car park: parkRide.js PARK)
+  // A leg on one's own, as what to do.
+  const goOn = (plan, leg) => tr(leg.kind === 'car' ? 'Drive to {name}' : leg.kind === 'bike' ? 'Cycle to {name}' : 'Walk to {name}', { name: nameOf(plan, leg.to) });
   const lineOf = (leg) => (leg.kind === 'bus' ? leg.code : lineLabel(leg.line.code));
   const colorOf = (leg) => (leg.kind === 'bus' ? '#3a7bd5' : leg.line.color);
   const towards = (leg) => (leg.kind !== 'ride' ? tr('İETT bus') : leg.svc.loop ? tr('Loop') : tr('towards {to}', { to: leg.svc.terminus.name }));
@@ -153,9 +166,9 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     const w = where({ plan }, t);
     const k = plan.legs.indexOf(w.leg);
     const leg = w.leg;
-    const station = (id) => (id === START ? plan.points?.[START] : id === END ? null : id);
+    const station = (id) => (id === END ? null : plan.points?.[id] ?? (id === START ? null : id));
     if (w.state === 'start') return { origin: station(plan.legs[0].from), at: t, k: 0 };
-    if (w.state === 'walk' || w.state === 'bike') return leg.to === END ? null : { origin: leg.to, at: leg.end, k: k + 1 };
+    if (onOwn(leg) && w.state === leg.kind) return leg.to === END ? null : { origin: station(leg.to), at: leg.end, k: k + 1 };
     if (w.state === 'wait' || w.state === 'change') return { origin: station(leg.from), at: t, k };
     if (w.state === 'ride' || w.state === 'bus') return leg.to === END ? null : { origin: leg.to, at: Math.max(t, leg.arrive + shiftOf(leg).arrive), k: k + 1 };
     return null;
@@ -180,10 +193,91 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
       firstBoard: plan.firstBoard,
       leaveBy: plan.leaveBy,
       duration: alt.arrive - plan.depart,
-      points: { [START]: plan.points?.[START] ?? null, [END]: alt.points?.[END] ?? plan.points?.[END] ?? null },
+      points: { ...plan.points, ...alt.points, [START]: plan.points?.[START] ?? null, [END]: alt.points?.[END] ?? plan.points?.[END] ?? null },
     };
   }
+  // ---- Where one really is ----
+  // Watch the phone's location or stop. asked: by a press (then remembered).
+  function watch(on, asked = false) {
+    if (!g) return;
+    if (asked) {
+      try { localStorage.setItem(GPS_KEY, on ? '1' : '0'); } catch { /* not kept */ }
+    }
+    if (g.watching !== null) navigator.geolocation.clearWatch(g.watching);
+    g.watching = null;
+    g.fix = g.told = g.verdict = null;
+    if (!on) return;
+    if (!navigator.geolocation) return say(tr('This browser can’t tell where you are.'));
+    const mine = g;
+    g.watching = navigator.geolocation.watchPosition(
+      (pos) => g === mine && fixed({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, at: Date.now() }),
+      (err) => {
+        if (g !== mine || err.code !== 1) return; // (no fix for now: a tunnel)
+        say(tr('Location access was refused.'));
+        watch(false, true);
+        render(true);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 30_000 },
+    );
+  }
+  const fresh = () => (g.fix && Date.now() - g.fix.at < FIX_FRESH ? g.fix : null);
+  // A new fix: what it says about the journey, once two in a row say the same.
+  function fixed(fix) {
+    g.fix = fix;
+    const now = isLive() ? judge(wayOf(g.plan, { stations, shiftOf }), clock.time, fix) : null;
+    if (!now) return;
+    const sig = `${now.kind}|${now.k}|${now.id ?? ''}`;
+    if (g.told?.sig !== sig) g.told = { sig, at: fix.at };
+    const sure = now.kind === 'ok' || fix.at - g.told.at >= SURE;
+    if (!sure) return;
+    const was = g.verdict;
+    g.verdict = { ...now, sig };
+    if (was?.sig !== sig || (now.kind === 'late' && Math.abs(now.late - was.late) >= 120)) {
+      g.checkedAt = clock.time;
+      check(clock.time);
+    }
+  }
+  // What to say about it, with a way on from there; or null: nothing wrong.
+  function whereAlert(t) {
+    const v = fresh() && isLive() ? g.verdict : null;
+    if (!v || v.kind === 'ok') return null;
+    const plan = g.plan;
+    const leg = plan.legs[v.k];
+    if (!leg) return null;
+    if (v.kind === 'missed') {
+      const left = leg.board + shiftOf(leg).board;
+      const alt = g.replan(plan.points?.[leg.from] ?? leg.from, Math.max(t, left + 1), viasFrom(v.k));
+      return { kind: 'missed', text: tr('By your location you are still at {name}: {line} left at {time}.', { name: nameOf(plan, leg.from), line: lineOf(leg), time: hhmm(left) }), plan: alt, merge: v.k === 0 ? false : v.k, title: tr('Missed it?') };
+    }
+    if (v.kind === 'passed') {
+      return { kind: 'missed', text: tr('By your location you have ridden past {name}.', { name: nameOf(plan, leg.to) }), plan: g.replan(v.id, t, viasFrom(v.k + 1)), merge: false, title: tr('Past your stop') };
+    }
+    if (v.kind === 'off') {
+      return { kind: 'missed', text: tr('By your location you are away from this way.'), plan: g.replan(pointOf(g.fix.lat, g.fix.lng), t, viasFrom(v.k)), merge: false, title: tr('Another way?') };
+    }
+    // Behind the timetable: is the next connection gone?
+    const n = Math.round(v.late / 60);
+    const off = leg.arrive + v.late;
+    const k = plan.legs.findIndex((x, i) => i > v.k && isRide(x));
+    const next = plan.legs[k];
+    const change = next ? next.board - Math.max(0, next.wait ?? 0) - leg.arrive : 0;
+    if (next && off + change > next.board + shiftOf(next).board) {
+      return { kind: 'missed', text: tr('By your location {line} is about {n} min behind: you would miss {next} at {name}.', { line: lineOf(leg), n, next: lineOf(next), name: nameOf(plan, next.from) }), plan: leg.to === END ? null : g.replan(leg.to, off, viasFrom(v.k + 1)), merge: v.k + 1, title: tr('Connection in danger') };
+    }
+    return next ? null : { kind: 'late', text: tr('By your location {line} is about {n} min behind.', { line: lineOf(leg), n }), plan: null, merge: false, title: tr('Running late') };
+  }
+  // Puts an alert up, unless it was closed before; said out loud when it first comes up.
+  function raise(alert, altSig) {
+    if (alert) {
+      alert.sig = `${alert.kind}|${alert.text.replace(/\d+/g, '')}|${altSig}`;
+      if (g.dismissed.has(alert.sig)) alert = null;
+    }
+    if (alert && alert.sig !== g.alert?.sig && alert.kind !== 'faster') reminders.notify(alert.title, alert.text);
+    g.alert = alert;
+  }
   function check(t) {
+    const seen = whereAlert(t);
+    if (seen) return raise(seen, seen.plan ? sigOf(seen.plan.legs) : '');
     const r = resumePoint(t);
     if (!r || !r.origin) {
       g.alert = null;
@@ -211,17 +305,14 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     }
     if (alert) {
       alert.merge = r.k === 0 ? false : r.k; // (from the start: the whole journey anew)
-      alert.sig = `${alert.kind}|${altSig}`;
-      if (g.dismissed.has(alert.sig)) alert = null;
+      alert.title = alert.kind === 'missed' ? tr('Connection in danger') : tr('Running late');
     }
-    // (said out loud once, when it first comes up)
-    if (alert && alert.sig !== g.alert?.sig && alert.kind !== 'faster') reminders.notify(alert.kind === 'missed' ? tr('Connection in danger') : tr('Running late'), alert.text);
-    g.alert = alert;
+    raise(alert, altSig);
   }
   // Take a new way: from leg k on (merge), or the whole journey.
   function take(alt, k, note = null) {
     g.plan = k === false || k === undefined || k === null ? alt : merged(alt, k);
-    g.alert = null;
+    g.alert = g.told = g.verdict = null;
     say(note ?? tr('New way: arrive {time}', { time: hhmm(g.plan.arrive) }));
     g.checkedAt = clock.time;
     g.trail = [];
@@ -234,10 +325,10 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     let k = g.plan.legs.indexOf(w.leg);
     // (riding by the timetable, but still on the platform: plan from where that ride starts)
     if (k < 0) return;
-    if (w.state === 'walk' || w.state === 'bike') k += 1;
+    if (w.state === w.leg.kind && onOwn(w.leg)) k += 1;
     const leg = g.plan.legs[k];
     if (!leg) return;
-    const origin = leg.from === START ? g.plan.points?.[START] : leg.from;
+    const origin = g.plan.points?.[leg.from] ?? leg.from;
     // (the one missed has gone, even if the timetable says it is still there)
     const after = isRide(leg) ? Math.max(t, leg.board + shiftOf(leg).board + 1) : t;
     const alt = g.replan(origin, after, viasFrom(k));
@@ -263,7 +354,7 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     const first = plan.legs[0];
     add('leave', (plan.leaveBy ?? plan.depart) - AHEAD, tr('Time to leave'), isRide(first)
       ? tr('{line} {towards} from {name} at {time}', { line: lineOf(first), towards: towards(first), name: nameOf(plan, first.from), time: hhmm(first.board) })
-      : tr('Walk to {name}', { name: nameOf(plan, first.to) }));
+      : goOn(plan, first));
     plan.legs.forEach((leg, k) => {
       if (!isRide(leg)) return;
       const prev = plan.legs[k - 1];
@@ -292,15 +383,19 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
 
   // ---- Start, stop ----
   function start(plan, replan) {
-    g = { plan, replan, follow: true, alert: null, dismissed: new Set(), checkedAt: -Infinity, note: null, lastPan: null, trail: [], arrivedAt: null };
+    g = { plan, replan, follow: true, alert: null, dismissed: new Set(), checkedAt: -Infinity, note: null, lastPan: null, trail: [], arrivedAt: null, watching: null, fix: null, told: null, verdict: null };
     card.hidden = false;
     wrap.classList.add('guide-on');
     onPlan(plan);
     setReminders();
+    let gps = null;
+    try { gps = localStorage.getItem(GPS_KEY); } catch { /* as if never asked */ }
+    if (gps === '1') watch(true);
     render(true);
   }
   function stop() {
     if (!g) return;
+    watch(false);
     g = null;
     card.hidden = true;
     card.replaceChildren();
@@ -349,23 +444,24 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
       const pick = via ? `${tr('Pick up your friend at {name}', { name: nameOf(plan, via.id) })} · ` : '';
       if (!n) return tr('Arrive at {name} · {time}', { name: nameOf(plan, legs.at(-1).to), time: hhmm(exp.arrive) });
       if (isRide(n)) return `${pick}${badge(n)} ${esc(towards(n))} · ${hhmm(n.board + shiftOf(n).board)}`;
-      return pick + esc(n.kind === 'bike' ? tr('Cycle to {name}', { name: nameOf(plan, n.to) }) : tr('Walk to {name}', { name: nameOf(plan, n.to) }));
+      return pick + esc(goOn(plan, n));
     };
     if (w.state === 'arrived') {
       g.arrivedAt ??= t;
+      if (g.watching !== null && t - g.arrivedAt > 120 && (g.verdict?.kind ?? 'ok') === 'ok') watch(false); // (there: no more need of it)
       return { main: esc(tr('You have arrived ✓')), sub: esc(`${nameOf(plan, legs.at(-1).to)} · ${hhmm(plan.arrive)}`), count: null, next: null, done: true };
     }
     if (w.state === 'start') {
       const first = legs[0];
       const leave = plan.leaveBy ?? plan.depart;
       if (isRide(first)) return { main: `${badge(first)} ${esc(tr('Board at {name}', { name: nameOf(plan, first.from) }))}`, sub: esc(`${towards(first)} · ${hhmm(first.board + shiftOf(first).board)}`), count: first.board + shiftOf(first).board - t, next: nextOf(1) };
-      return { main: esc(first.kind === 'bike' ? tr('Cycle to {name}', { name: nameOf(plan, first.to) }) : tr('Walk to {name}', { name: nameOf(plan, first.to) })), sub: esc(tr('Leave by {time}', { time: hhmm(leave) })), count: leave - t, next: nextOf(1) };
+      return { main: esc(goOn(plan, first)), sub: esc(tr('Leave by {time}', { time: hhmm(leave) })), count: leave - t, next: nextOf(1) };
     }
-    if (w.state === 'walk' || w.state === 'bike') {
-      return { main: esc(w.state === 'bike' ? tr('Cycle to {name}', { name: nameOf(plan, leg.to) }) : tr('Walk to {name}', { name: nameOf(plan, leg.to) })), sub: esc(tr('There at {time}', { time: hhmm(leg.end) })), count: leg.end - t, next: nextOf(k + 1) };
+    if (w.state === leg.kind && onOwn(leg)) {
+      return { main: esc(goOn(plan, leg)), sub: esc(tr('There at {time}', { time: hhmm(leg.end) })), count: leg.end - t, next: nextOf(k + 1) };
     }
     if (w.state === 'wait' || w.state === 'change') {
-      if (!isRide(leg)) return { main: esc(tr('Walk to {name}', { name: nameOf(plan, leg.to) })), sub: '', count: leg.start - t, next: nextOf(k + 1) };
+      if (!isRide(leg)) return { main: esc(goOn(plan, leg)), sub: '', count: leg.start - t, next: nextOf(k + 1) };
       const s = shiftOf(leg).board;
       // Its vehicle standing at this platform: on you get.
       const v = leg.kind === 'ride' ? vehicles().find((x) => x.id === leg.trip) : null;
@@ -424,6 +520,8 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
       alert +
       (g.note && performance.now() - g.noteAt < NOTE_MS ? `<div class="gc-note">${esc(g.note)}</div>` : '') +
       (isLive() ? '' : `<div class="gc-sim">${esc(tr('Times follow the simulation clock.'))} <button type="button" class="link-button" data-act="live">${esc(tr('Use the real time'))}</button></div>`) +
+      (g.watching === null ? '' : `<div class="gc-gps">📍 ${esc(!isLive() ? tr('Your location is compared with the journey at the real time only') : fresh() ? (g.fix.accuracy <= ACCURACY ? tr('Following your real location') : tr('Your location is too rough here: going by the timetable')) : tr('No location now (a tunnel?): going by the timetable'))}</div>`) +
+      (ins.done || !navigator.geolocation ? '' : `<button type="button" class="link-button gc-watch" data-act="gps" aria-pressed="${g.watching !== null}">${esc(g.watching === null ? tr('Follow my real location') : tr('Stop following my location'))}</button>`) +
       (ins.done ? '' : `<div class="gc-actions"><button type="button" data-act="missed">${esc(tr('I missed it'))}</button><button type="button" data-act="here">📍 ${esc(tr('Plan from where I am'))}</button></div>`);
     if (force || card.innerHTML !== html) card.innerHTML = html;
   }
@@ -449,6 +547,20 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
+      }
+      // The phone's own place: a ring as wide as it is sure of.
+      const fix = g.watching === null || !isLive() ? null : fresh();
+      const at = fix && pointOf(fix.lat, fix.lng);
+      if (at && Number.isFinite(at.x)) {
+        const [fx, fy] = toScreen(at.x, at.y);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#e8710a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
       }
       const [x, y] = toScreen(w.x, w.y);
       const ph = (now / 1400) % 1;

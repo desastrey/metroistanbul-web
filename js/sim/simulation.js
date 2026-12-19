@@ -2,12 +2,16 @@
 
 import { trainStateAt } from '../model/train.js';
 import { activeTrips, buildServices, realTime } from './scheduler.js';
+import { applyTimedClosures } from './timedClosures.js';
 
-export function createSimulation(network) {
-  const services = buildServices(network);
+// closures: those for part of the day (timedClosures.js), [] for none.
+export function createSimulation(network, closures = []) {
+  const timed = applyTimedClosures(network, buildServices(network), closures);
+  const { services } = timed;
 
   return {
     services,
+    timed,
     trainsAt(t) {
       return activeTrips(services, t).map(({ id, service, k, start, elapsed, held, late, shifts }) => {
         const s = trainStateAt(service.profile, elapsed);

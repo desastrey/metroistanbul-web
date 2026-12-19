@@ -17,13 +17,10 @@
 //   only the links it is true for (one line's, the bus panel). A bus's id is the same whichever
 //   of these are given.
 
+import { dayNumber } from './calendar.js';
 import { busDepartures, busPace, busPaceMax } from './buses.js';
 
 const DAY = 86400;
-const dayType = (d) => {
-  const wd = ((d % 7) + 7) % 7;
-  return wd < 5 ? 0 : wd === 5 ? 1 : 2;
-};
 // One look for every İETT bus (trainRenderer.js LOOKS.cityBus).
 export const IETT = { code: 'İETT', type: 'cityBus', color: '#1E6FD9', name: 'İETT' };
 
@@ -223,7 +220,7 @@ export function busesAt(network, t, project = null, box = null, keep = null) {
     if (!(length > 0)) continue;
     const d0 = Math.floor(t / DAY);
     for (let d = d0 - 1; d <= d0; d++) {
-      const deps = busDepartures(link, dayType(d));
+      const deps = busDepartures(link, dayNumber(d));
       if (!deps) break;
       const base = d * DAY;
       // Buses on the way: left the first station in [t − length, t].

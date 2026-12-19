@@ -33,25 +33,26 @@ export function createLoadRecorder(network) {
   let started = null; // time of the first departure after starting over
   let since = Infinity; // counted from this time on
 
-  // Segment of the line that a service runs from stop i to i + 1 (-1: not on the line).
+  // Segments of the line that a service runs from stop i to i + 1: [first, how many] (first -1:
+  // not on the line; several where it passes a station without stopping).
   const segsOf = new Map();
   function segOf(svc, i) {
     let segs = segsOf.get(svc);
     if (!segs) {
       const { index } = byLine.get(svc.line.code) ?? {};
       const stops = svc.profile.stops;
-      segs = new Int16Array(Math.max(0, stops.length - 1)).fill(-1);
+      segs = Array.from({ length: Math.max(0, stops.length - 1) }, () => [-1, 0]);
       if (index) {
         for (let k = 0; k < segs.length; k++) {
           const a = index.get(stops[k].station.id);
           const b = index.get(stops[k + 1].station.id);
           if (a === undefined || b === undefined) continue;
-          segs[k] = svc.line.loop ? a : Math.min(a, b);
+          segs[k] = [svc.line.loop ? a : Math.min(a, b), 1 + (stops[k].via?.length ?? 0)];
         }
       }
       segsOf.set(svc, segs);
     }
-    return segs[i] ?? -1;
+    return segs[i] ?? [-1, 0];
   }
 
   // The ring slot for absolute slot s, emptied first if it still holds an older one.
@@ -77,15 +78,18 @@ export function createLoadRecorder(network) {
       }
       if (time < since) return;
       const l = byLine.get(svc.line.code);
-      const seg = l ? segOf(svc, i) : -1;
+      const [seg, count] = l ? segOf(svc, i) : [-1, 0];
       if (seg < 0) return;
       if (!l.vol) {
         l.vol = new Float32Array(SLOTS * l.width);
         l.cap = new Float32Array(SLOTS * l.width);
       }
-      const k = slot(Math.floor(time / SLOT)) * l.width + seg * 2 + (svc.dir === 1 ? 1 : 0);
-      l.vol[k] += load;
-      l.cap[k] += capacity;
+      const base = slot(Math.floor(time / SLOT)) * l.width + (svc.dir === 1 ? 1 : 0);
+      for (let n = 0; n < count; n++) {
+        const k = base + ((seg + n) % l.segs) * 2;
+        l.vol[k] += load;
+        l.cap[k] += capacity;
+      }
     },
 
     // Totals for the line over [a, b), as far as counted by time `now`:

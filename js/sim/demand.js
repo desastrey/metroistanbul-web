@@ -7,6 +7,8 @@
 //   Friday and Saturday nights: more people out late (the night metro runs, config.js).
 // Time t counts from Monday 00:00 (see WEEKDAYS in config.js).
 
+import { crowdDay } from './calendar.js';
+
 const gauss = (h, mu, sigma) => Math.exp(-0.5 * ((h - mu) / sigma) ** 2);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const hourOf = (t) => (((t % 86400) + 86400) % 86400) / 3600;
@@ -33,7 +35,7 @@ const DAYS = {
     level: 0.6,
   },
 };
-const dayOf = (wd) => (wd === 5 ? DAYS.saturday : wd === 6 ? DAYS.sunday : DAYS.weekday);
+const dayOf = (t) => [DAYS.weekday, DAYS.saturday, DAYS.sunday, DAYS.sunday, DAYS.sunday, DAYS.saturday][crowdDay(Math.floor(t / 86400))];
 
 // Extra trips in the small hours after a Friday or Saturday night out (Saturday and
 // Sunday 00:00–04:00), and on those evenings themselves.
@@ -58,7 +60,7 @@ export function demandFactor(t) {
 function modelFactor(t) {
   const h = hourOf(t);
   const wd = weekdayOf(t);
-  const d = dayOf(wd);
+  const d = dayOf(t);
   // Ramps up 05:00–06:30, down 22:30–24:00.
   const day = clamp01((h - 5) / 1.5) * clamp01((24 - h) / 1.5);
   return 0.15 + d.level * day + d.morning(h) + d.evening(h) + d.other(h) + nightOut(wd, h);
@@ -67,7 +69,7 @@ function modelFactor(t) {
 // Fractions of all demand at time t that come from the morning and evening commute.
 export function peakShares(t) {
   const h = hourOf(t);
-  const d = dayOf(weekdayOf(t));
+  const d = dayOf(t);
   const f = modelFactor(t);
   return { morning: d.morning(h) / f, evening: d.evening(h) / f };
 }

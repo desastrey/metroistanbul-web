@@ -39,6 +39,9 @@ const WALK_MORE = 3;
 export const metresBetween = (a, b) => Math.hypot((b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180) * 111320, (b.lat - a.lat) * 110574);
 export const walkSeconds = (metres) => (metres / WALK_M_PER_MIN) * 60;
 export const isPoint = (end) => end !== null && typeof end === 'object';
+// A leg of a journey (planner.js) on one's own: on foot, by bicycle, by car to a car park
+// (parkRide.js); the others are on a train, a boat or a bus, and paid for.
+export const onOwn = (leg) => leg.kind !== 'ride' && leg.kind !== 'bus';
 export const sameSide = (a, b) => sideOf(a.lat, a.lng) === sideOf(b.lat, b.lng);
 
 export const ROAD_FACTOR = 1.35; // streets against the straight line (Istanbul's hills and water)

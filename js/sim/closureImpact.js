@@ -12,6 +12,9 @@
 // buses and stretches full in that hour, until none is over (the next one may fill up too); where
 // that takes more than QUEUE longer, or there is no other way, they wait for room instead.
 //
+// Closures for part of the day (timed, timedClosures.js) are in the way of the trips halfway
+// at those hours: routed without what is shut then, from and to the nearest open stations.
+//
 // estimateClosure({ sampleTrip, rate, scale, router, baseRouter, routerWithout, substitutes,
 //                   labelOf, dayStart, samples })
 //   sampleTrip(t): { origin, dest } | null on the network before; rate(t): simulated
@@ -29,9 +32,9 @@
 
 import { busKey, busRoom } from './buses.js';
 import { TRAIN_CAPACITY } from './config.js';
+import { startsOn } from './scheduler.js';
 
 const DAY = 86400;
-const KINDS = ['weekday', 'weekday', 'weekday', 'weekday', 'friday', 'saturday', 'sunday'];
 
 // lineRoom for a network's services (scheduler.js): the departures that hour of every
 // service leaving that stop that way × the line's capacity (real passengers).
@@ -40,9 +43,12 @@ export function lineRoomOf(services) {
   for (const svc of services) {
     const stops = svc.profile.stops;
     for (let i = 0; i + 1 < stops.length; i++) {
-      const k = `${svc.dirKey}|${stops[i].station.id}`;
-      if (!at.has(k)) at.set(k, []);
-      at.get(k).push({ svc, depart: stops[i].depart });
+      // (Those it passes without stopping too: timedClosures.js.)
+      for (const id of [stops[i].station.id, ...(stops[i].via ?? [])]) {
+        const k = `${svc.dirKey}|${id}`;
+        if (!at.has(k)) at.set(k, []);
+        at.get(k).push({ svc, depart: stops[i].depart });
+      }
     }
   }
   const count = (starts, a, b) => {
@@ -67,8 +73,8 @@ export function lineRoomOf(services) {
     for (const { svc, depart } of list) {
       const cap = svc.line.capacity ?? TRAIN_CAPACITY[svc.line.type] ?? TRAIN_CAPACITY.metro;
       // Trips of that day, and the day before's that run past midnight.
-      const today = svc.starts[KINDS[((d % 7) + 7) % 7]];
-      const before = svc.starts[KINDS[(((d - 1) % 7) + 7) % 7]];
+      const today = startsOn(svc, d);
+      const before = startsOn(svc, d - 1);
       const n = count(today, h0 - depart, h0 + 3600 - depart) + count(before, h0 + DAY - depart, h0 + DAY + 3600 - depart);
       room += n * cap;
     }
@@ -81,7 +87,7 @@ const NOTICE = 60; // s: a trip this much longer (or more) counts as affected
 const MAX_ROUNDS = 6; // times buses are filled and the rest sent another way
 const QUEUE = 1800; // s: those who don't fit and wait for room wait this long on average
 
-export function estimateClosure({ sampleTrip, rate, scale, router, baseRouter, routerWithout = null, lineRoom = null, substitutes, labelOf = (c) => c, dayStart, samples = 4000 }) {
+export function estimateClosure({ sampleTrip, rate, scale, router, baseRouter, routerWithout = null, lineRoom = null, substitutes, timed = null, labelOf = (c) => c, dayStart, samples = 4000 }) {
   const slots = 86400 / SLOT;
   const cum = new Float64Array(slots);
   let total = 0;
@@ -98,7 +104,15 @@ export function estimateClosure({ sampleTrip, rate, scale, router, baseRouter, r
     return dayStart + (lo + Math.random()) * SLOT;
   };
   // A station of the network before -> [station now, seconds walked to it].
-  const now = (id) => (router.has(id) ? [id, 0] : substitutes.has(id) ? [substitutes.get(id).id, substitutes.get(id).seconds] : [null, 0]);
+  const now = (id, t) => {
+    const [st, walked] = router.has(id) ? [id, 0] : substitutes.has(id) ? [substitutes.get(id).id, substitutes.get(id).seconds] : [null, 0];
+    if (!st || !timed?.isShut(st, t)) return [st, walked];
+    const sub = timed.substitute(st, t);
+    return sub ? [sub.id, walked + sub.seconds] : [null, 0];
+  };
+  // The router at time t: without what a closure for part of the day shuts then.
+  const shutAt = (t) => timed?.blockedAt(t) ?? [];
+  const routerAt = (t) => (shutAt(t).length ? router.without(shutAt(t)) : router);
   // Lines ridden (an İETT bus as "bus:<code>").
   const linesOf = (route) => new Set((route ?? []).filter((l) => !l.walk || l.bus).map((l) => (l.bus ? `bus:${l.bus}` : labelOf(l.line))));
   const busLegs = (route) => (route ?? []).filter((l) => l.bus);
@@ -131,10 +145,11 @@ export function estimateClosure({ sampleTrip, rate, scale, router, baseRouter, r
     if (!trip) continue;
     const before = baseRouter.seconds(trip.origin, trip.dest);
     if (before === null) continue;
-    const [o, wo] = now(trip.origin);
-    const [d, wd] = now(trip.dest);
-    const ride = o && d ? router.seconds(o, d) : null;
-    trips.push({ trip, t, before, o, wo, d, wd, ride, route: ride && o !== d ? router.route(o, d) : null });
+    const mid = t + before / 2;
+    const [o, wo] = now(trip.origin, mid);
+    const [d, wd] = now(trip.dest, mid);
+    const ride = o && d ? routerAt(mid).seconds(o, d) : null;
+    trips.push({ trip, t, mid, before, o, wo, d, wd, ride, route: ride && o !== d ? routerAt(mid).route(o, d) : null });
   }
   const made = trips.length;
   if (!made) return null;
@@ -201,10 +216,11 @@ export function estimateClosure({ sampleTrip, rate, scale, router, baseRouter, r
         add(lineAway, labelOf(st.code), n - room);
       }
       if (!fits.size) break;
-      const routers = new Map(); // hour -> router without what is full then
-      const otherAt = (h) => {
-        if (!routers.has(h)) routers.set(h, routerWithout(new Set(at(h).buses), [...at(h).stops.values()]));
-        return routers.get(h);
+      const routers = new Map(); // hour (and closures then) -> router without what is full then
+      const otherAt = (h, mid) => {
+        const key = `${h}|${timed?.key(mid) ?? ''}`;
+        if (!routers.has(key)) routers.set(key, routerWithout(new Set(at(h).buses), [...at(h).stops.values(), ...shutAt(mid)]));
+        return routers.get(key);
       };
       for (const x of trips) {
         const next = [];
@@ -222,7 +238,7 @@ export function estimateClosure({ sampleTrip, rate, scale, router, baseRouter, r
           }
           // Those who don't fit go another way, or wait for room (QUEUE) where that is quicker
           // or there is no other way.
-          const other = otherAt(hourOf(x.t));
+          const other = otherAt(hourOf(x.t), x.mid);
           const ride = other.seconds(x.o, x.d);
           next.push({ ...way, w: way.w * share });
           if (ride === null || ride > way.ride + QUEUE) next.push({ ...way, w: way.w * (1 - share), ride: way.ride + QUEUE, queued: true });

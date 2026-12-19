@@ -19,7 +19,7 @@
 
 import { BUS } from '../sim/config.js';
 import { END, START } from '../sim/planner.js';
-import { isPoint } from '../sim/points.js';
+import { isPoint, onOwn } from '../sim/points.js';
 
 export const PEOPLE_COLORS = ['#e5336b', '#2f7fe0', '#ee8a1c', '#1f9d5a'];
 const PLAY_SECONDS = 16; // real seconds for the whole journey
@@ -36,7 +36,7 @@ const hhmm = (t) => {
 
 // Where someone on a journey is at time t: createLocator({ stations, vehicles, legRoad }) ->
 // { where(person, t), posOf(plan, id), placeOf(at), placeName(at) }. where -> { x, y, state,
-// leg } (state: start | walk | bike | wait | ride | bus | change | arrived; riding in a vehicle
+// leg } (state: start | walk | bike | car (driving, then parking) | wait | ride | bus | change | arrived; riding in a vehicle
 // on the map, x and y are its own and `vehicle` is it). Used by the player and the live
 // journey guide (ui/guide.js). legRoad(leg, plan) -> a leg's way along the streets ([x, y]: a
 // bus from the stop near its first station to the one near its last, a walk or a ride by
@@ -66,7 +66,7 @@ export function createLocator({ stations, vehicles, legRoad = () => null }) {
   const startOf = (leg) => (leg.kind === 'ride' ? leg.board - leg.wait : leg.start);
   const endOf = (leg) => (leg.kind === 'ride' || leg.kind === 'bus' ? leg.arrive : leg.end);
 
-  // { x, y, state, leg } at time t. state: start | walk | bike | wait | ride | bus | change | arrived.
+  // { x, y, state, leg } at time t. state: start | walk | bike | car | wait | ride | bus | change | arrived.
   function where(person, t) {
     const { plan } = person;
     if (!plan) {
@@ -78,8 +78,10 @@ export function createLocator({ stations, vehicles, legRoad = () => null }) {
     for (const leg of legs) {
       if (t < startOf(leg)) return { ...posOf(plan, leg.from), state: 'change', leg };
       if (t > endOf(leg)) continue;
-      if (leg.kind === 'walk' || leg.kind === 'bike') {
-        const f = clamp(leg.end > leg.start ? (t - leg.start) / (leg.end - leg.start) : 1, 0, 1);
+      if (onOwn(leg)) {
+        // (a car is at the car park when its drive is over; the rest is parking)
+        const secs = leg.drive ?? leg.end - leg.start;
+        const f = clamp(secs > 0 ? (t - leg.start) / secs : 1, 0, 1);
         const road = legRoad(leg, plan);
         if (road) return { ...alongPts(road.map(([x, y]) => ({ x, y })), f), state: leg.kind, leg };
         return { ...lerp(posOf(plan, leg.from), posOf(plan, leg.to), f), state: leg.kind, leg };
@@ -221,6 +223,7 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
   // ---- HUD content ----
   const stationName = (plan, id) => (id === START || id === END ? null : stations.get(id)?.name);
   function status(p, w) {
+    const t = clock.time;
     // (the end a meeting place off the network: its own name)
     const name = (id) => (id === END ? (p.plan.points?.[END]?.spot ? p.plan.points[END].label : null) : stationName(p.plan, id));
     switch (w.state) {
@@ -232,6 +235,8 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
         return !name(w.leg.to) ? tr('Walking to the destination') : tr('Walking to {name}', { name: name(w.leg.to) });
       case 'bike':
         return !name(w.leg.to) ? tr('Cycling to the destination') : tr('Cycling to {name}', { name: name(w.leg.to) });
+      case 'car':
+        return t > w.leg.start + w.leg.drive ? tr('Parking at {name}', { name: w.leg.park.name }) : tr('Driving to {name}', { name: w.leg.park.name });
       case 'wait':
         return tr('Waiting for {line} at {name}', { line: w.leg.kind === 'bus' ? w.leg.code : lineLabel(w.leg.line.code), name: name(w.leg.from) });
       case 'change':
@@ -320,12 +325,12 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
       ctx.arc(x, y + 5, 4.6, 0, Math.PI, true);
       ctx.fill();
     }
-    if (w.state === 'bike' || w.state === 'walk') {
-      // A small badge: on foot or by bike.
-      ctx.font = '11px system-ui, -apple-system, sans-serif';
+    if (w.state === 'bike' || w.state === 'walk' || w.state === 'car') {
+      // A small badge: on foot, by bike or at the wheel.
+      ctx.font = '700 11px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(w.state === 'bike' ? '🚲' : '🚶', x + r + 6, y - r);
+      ctx.fillText(w.state === 'bike' ? '🚲' : w.state === 'car' ? '🚗' : '🚶', x + r + 6, y - r);
     }
   }
 

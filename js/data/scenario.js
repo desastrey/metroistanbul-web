@@ -8,7 +8,8 @@
 //     walking transfer; otherwise they are new stations (id "new-<name>"). A station
 //     with "transfer": "<id>" gets a walking transfer to that station whatever the distance
 //     (official transfers); lines with an official station list ("ordered") only get those.
-//     A drawn line (data/drawn.js: "ordered" and "drawn") keeps its order but gets walks too.
+//     A drawn line (data/drawn.js: "ordered" and "drawn") keeps its order but gets walks too, to
+//     the new stations of the lines drawn before it as well.
 //   - stations are put in order along the line (nearest neighbour from one end) and
 //     split into pieces where they are more than PIECE_GAP_M apart — unless the project
 //     is "ordered" (an official station list), which is kept as listed.
@@ -172,7 +173,7 @@ export function openProjects(data, tracks, projects, codes) {
         ? { s: official, d: metres(raw, official) }
         : project.ordered && !project.drawn
           ? { s: null }
-          : nearest(raw, [...known.values()].filter((s) => s.id !== id && inService.has(s.id)));
+          : nearest(raw, [...known.values()].filter((s) => s.id !== id && (inService.has(s.id) || (project.drawn && !newStations.includes(s.id)))));
       if (w.s && (official || w.d <= WALK_M)) walks.push({ between: [w.s.id, id], seconds: Math.round(w.d / WALK_SPEED + WALK_EXTRA), note: `What-if: ${project.code}` });
     }
     if (list.length < 2) {

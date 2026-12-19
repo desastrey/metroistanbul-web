@@ -25,7 +25,7 @@
 //     section 10A; its July amounts aren't on the page above, so these are February's × 1.1 too).
 // Metro, tram, funicular, cable car, Şehir Hatları ferry and İETT bus boardings all count as
 // one flat boarding. Walking between stations is free, and the planner's bicycle legs are
-// left out (a bike is one's own or paid to its company). Changing between M1A and M1B, or
+// left out (a bike is one's own or paid to its company), as is the car of a park and ride journey. Changing between M1A and M1B, or
 // onto the Seyrantepe shuttle, needs no new validation. Not modelled: the double fares of
 // rail, bus and ferry runs between 00:30 and 05:30, the islands ferries' and the private
 // operators' own fares, the other discounted cards (teachers and over 60s, students over 30).
@@ -34,7 +34,10 @@
 // A new line can be free for its first days (lines.json `freeUntil`, its last free day: M12 to the
 // end of 2026). How its gates count then isn't published. Here they are as if they weren't there:
 // a free boarding is no transfer and starts no window, so a journey can come out dearer here than
-// at the gates.
+// at the gates. On a public holiday announced as free (data/holidays.js `free: true`) every boarding
+// but the airport buses' is, with an İstanbulkart in one's name.
+
+import { holidayOn } from '../data/holidays.js';
 
 export const FARES = {
   full: 46.2,
@@ -142,12 +145,13 @@ export const isFree = (line, day = todayInIstanbul()) => Boolean(line?.freeUntil
 export function fareOf(plan, card = 'full', day = todayInIstanbul()) {
   const F = FARE_CARDS[card] ?? FARES;
   const out = [];
+  const freeDay = Boolean(day) && holidayOn(day)?.free === true;
   let windowFrom = -Infinity;
   let used = 0; // discounted transfers in this window
   let lastCode = null;
   let lastTo = null;
   plan.legs.forEach((leg, index) => {
-    if (leg.kind === 'walk' || leg.kind === 'bike') {
+    if (leg.kind !== 'ride' && leg.kind !== 'bus') {
       lastCode = null;
       return;
     }
@@ -170,8 +174,8 @@ export function fareOf(plan, card = 'full', day = todayInIstanbul()) {
     lastTo = leg.to;
     const at = leg.board;
     const name = leg.kind === 'bus' ? leg.code : leg.line.code;
-    if (leg.kind === 'ride' && isFree(leg.line, day)) {
-      out.push({ index, last: index, code: name, kind: 'free', n: 0, board: at, fare: 0, limits: 0, until: leg.line.freeUntil });
+    if (freeDay ? !(leg.kind === 'bus' && AIRPORT_BUSES[leg.code]) : leg.kind === 'ride' && isFree(leg.line, day)) {
+      out.push({ index, last: index, code: name, kind: 'free', n: 0, board: at, fare: 0, limits: 0, until: freeDay ? null : leg.line.freeUntil });
       return;
     }
     const fresh = at - windowFrom > F.window;

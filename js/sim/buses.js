@@ -24,18 +24,17 @@
 // busPaceMax(link) -> the most busPace is for it, any day and hour
 // busAt(link, i, dep) -> seconds after leaving the first station at dep that it reaches stop i
 
+import { dayNumber, trafficDay } from './calendar.js';
 import { BUS } from './config.js';
 
 const DAY = 86400;
-const dayType = (t) => {
-  const wd = ((Math.floor(t / DAY) % 7) + 7) % 7;
-  return wd < 5 ? 0 : wd === 5 ? 1 : 2;
-};
+const dayType = (t) => dayNumber(Math.floor(t / DAY));
+const roadDay = (t) => trafficDay(Math.floor(t / DAY));
 const hourOf = (t) => Math.floor((((t % DAY) + DAY) % DAY) / 3600);
 
 export const busKey = (link) => `${link.code}/${link.dir}`;
 
-export const busPace = (link, t) => (link.pace ? link.pace[dayType(t)][hourOf(t)] / 100 : 1);
+export const busPace = (link, t) => (link.pace ? link.pace[roadDay(t)][hourOf(t)] / 100 : 1);
 export const busAt = (link, i, dep) => link.stops[i][1] * busPace(link, dep);
 
 export function busesInHour(link, t) {

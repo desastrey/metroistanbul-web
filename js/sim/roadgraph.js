@@ -26,6 +26,7 @@
 //   (within ACCESS_FAR), or null.
 // geohash5(lat, lng), dayType(t), hourOf(t): the traffic data's cells, day kinds and hours.
 
+import { trafficDay } from './calendar.js';
 import { ROUTE_TL_PER_KM, TOLLS, TOLL_ROADS } from './tolls.js';
 
 const M_LAT = 110574; // m a degree of latitude
@@ -74,10 +75,7 @@ export function geohash5(lat, lng) {
   }
   return out;
 }
-export const dayType = (t) => {
-  const wd = ((Math.floor(t / DAY) % 7) + 7) % 7;
-  return wd < 5 ? 0 : wd === 5 ? 1 : 2;
-};
+export const dayType = (t) => trafficDay(Math.floor(t / DAY)); // (a public holiday: a Sunday's)
 export const hourOf = (t) => Math.floor((((t % DAY) + DAY) % DAY) / 3600);
 
 // How much slower than at its quietest hour each cell is: ratio[cell × 72 + day kind × 24 +

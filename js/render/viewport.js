@@ -247,6 +247,7 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
 
   // Show area `b` (world bounds) as large as fits, without changing what zoom 1 means
   // (that stays the whole network). top / right / bottom: screen pixels covered by panels.
+  // Returns the view it goes to (as getView gives it).
   function frame(b, { animate = false, top = 0, right = 0, bottom = 0 } = {}) {
     const { w, h } = size();
     const aw = Math.max(1, w - right);
@@ -255,6 +256,8 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
     const tx = (b.minX + b.maxX) / 2 - (aw * target) / 2;
     const ty = (b.minY + b.maxY) / 2 - (top + ah / 2) * target;
     animateTo(tx, ty, target, animate ? ANIM_MS * 2 : 0);
+    const [vx, vy] = clampView(tx, ty, target);
+    return { cx: vx + (w * target) / 2, cy: vy + (h * target) / 2, zoom: fitUpp / target };
   }
 
   // Target view for zooming by `factor` (>1 = in) keeping screen point (px, py) fixed.

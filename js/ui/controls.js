@@ -32,14 +32,16 @@ function demandArea(dayStart) {
 
 // onJump(t, final): the slider moved to time t (final when released).
 // onDay(weekday): another day of the week was picked (0 = Monday).
-// closedHours(weekday): [[fromMin, toMin], ...] when the metro doesn't run that day, shaded on the track.
-export function createControls(root, { clock, speeds, onJump, onDay, onMonth, month = 1, closedHours = () => [] }) {
+// closedHours(day): [[fromMin, toMin], ...] when the metro doesn't run that day, shaded on the track.
+// holiday(day): the public holiday it is (its name is the select's title then), or null.
+export function createControls(root, { clock, speeds, onJump, onDay, onMonth, month = 1, closedHours = () => [], holiday = () => null }) {
   const DAY_LEN = 86400;
   const weekdayNow = () => ((Math.floor(clock.time / DAY_LEN) % 7) + 7) % 7;
   const daySelect = document.createElement('select');
   daySelect.className = 'sim-weekday';
   daySelect.setAttribute('aria-label', t('Day of the week'));
-  daySelect.title = t('Day of the week: weekends have their own timetable, and the metro runs all night on Friday and Saturday nights');
+  const DAY_TITLE = t('Day of the week: weekends have their own timetable, and the metro runs all night on Friday and Saturday nights');
+  daySelect.title = DAY_TITLE;
   WEEKDAYS.forEach((_, i) => {
     const o = document.createElement('option');
     o.value = String(i);
@@ -196,7 +198,7 @@ export function createControls(root, { clock, speeds, onJump, onDay, onMonth, mo
     if (d === drawnDay) return;
     drawnDay = d;
     closedLayer.replaceChildren();
-    for (const [a, b] of closedHours(weekdayNow())) {
+    for (const [a, b] of closedHours(d)) {
       const r = document.createElementNS(SVG_NS, 'rect');
       r.setAttribute('class', 'closed');
       r.setAttribute('x', a);
@@ -210,6 +212,9 @@ export function createControls(root, { clock, speeds, onJump, onDay, onMonth, mo
     areaPast.setAttribute('d', shape.area);
     curve.setAttribute('d', shape.line);
     daySelect.value = String(weekdayNow());
+    const h = holiday(d);
+    daySelect.classList.toggle('is-holiday', Boolean(h && !h.eve));
+    daySelect.title = h ? t(h.name) : DAY_TITLE;
   }
   drawDay();
   const slider = document.createElement('input');
@@ -378,6 +383,13 @@ export function createControls(root, { clock, speeds, onJump, onDay, onMonth, mo
   return {
     // The buttons follow a clock changed elsewhere (a journey played on the map).
     sync,
+    // The month follows the date (main.js watchDay); another calendar may shade the day otherwise.
+    setMonth(m) {
+      monthSelect.value = String(m);
+      drawSky(m);
+      drawnDay = null;
+    },
+    redrawDay: () => (drawnDay = null),
     // Real time: speed 1×, playing, no time-lapse ("near me").
     goLive() {
       lapse = null;

@@ -5,7 +5,7 @@
 // day d = floor(t / DAY) and its weekday is d mod 7. Each service has departure times
 // from its first stop for each kind of day (`starts[kind]`, seconds after that day's
 // midnight, sorted): weekdays, Fridays (weekday plus the night metro), Saturdays (plus
-// the night metro) and Sundays. From the line's first to its last departure a train
+// the night metro) and Sundays; a public holiday runs one of these (startsOn, calendar.js). From the line's first to its last departure a train
 // leaves every `headway` × the factor for that hour and day type (HEADWAY_BANDS); a
 // night service continues after midnight, so a day's departures can run past 24:00.
 // A line with a timetable (the ferries Şehir Hatları publishes departures for, in lines.json;
@@ -17,7 +17,8 @@
 // Because a train's position is a pure function of time, the simulation can run at
 // any speed (or jump) without trains drifting.
 
-import { dayTypeOf, DEFAULT_DWELL, DEFAULT_HEADWAY, HEADWAY_BANDS, MIN_RUN_TIME, NIGHT_SERVICE, SERVICE_HOURS, SPEED_KMH } from './config.js';
+import { holidayOf, nightAs, runsAs } from './calendar.js';
+import { DEFAULT_DWELL, DEFAULT_HEADWAY, HEADWAY_BANDS, MIN_RUN_TIME, NIGHT_SERVICE, SERVICE_HOURS, SPEED_KMH } from './config.js';
 import { makePath } from '../model/path.js';
 
 const EARTH_RADIUS_M = 6371000;
@@ -38,16 +39,14 @@ const timetablesOf = (line) => [line.timetable, ...(line.services ?? []).map((p)
 
 export const dayIndex = (t) => Math.floor(t / DAY);
 export const weekdayOf = (t) => ((dayIndex(t) % 7) + 7) % 7;
-// Kind of timetable day d runs: 'weekday' | 'friday' | 'saturday' | 'sunday'.
 const DAY_KINDS = ['weekday', 'weekday', 'weekday', 'weekday', 'friday', 'saturday', 'sunday'];
-const kindOfDay = (d) => DAY_KINDS[((d % 7) + 7) % 7];
 const bandsOfKind = (kind) => HEADWAY_BANDS[kind === 'friday' ? 'weekday' : kind];
 const nightAfter = (kind) => NIGHT_SERVICE.weekdays.some((w) => DAY_KINDS[w] === kind);
 
 // Headway multiplier at time t (see HEADWAY_BANDS), by the hour and the day type.
 export function headwayFactor(t) {
   const h = timeOfDay(t) / 3600;
-  const bands = HEADWAY_BANDS[dayTypeOf(weekdayOf(t))];
+  const bands = bandsOfKind(runsAs(dayIndex(t)));
   return bands.find((b) => h >= b.from && h < b.to)?.factor ?? 1;
 }
 const factorAt = (bands, tod) => {
@@ -86,6 +85,13 @@ export function hasNightService(line) {
   return timetables.some((tt) => ['0', '1'].some((d) => departuresOn(tt[d], 'friday').some((x) => x >= NIGHT_FROM)));
 }
 
+// Does the night metro run after day d (on a line; on any, without one)? After Friday and Saturday,
+// and after a day whose trains run on all night (New Year's Eve, data/holidays.js).
+export function nightMetroAfter(d, line = null) {
+  if (holidayOf(d)?.night?.some((n) => !n.until && (!line || n.lines.includes(line.code)))) return true;
+  return nightAfter(nightAs(d)) && (!line || hasNightService(line));
+}
+
 // Departure times over one day of the given kind, sorted (seconds after that day's
 // midnight; a night service runs on past 24:00 until the next morning's first train).
 function buildStarts(headway, offset, [open, close], kind, night) {
@@ -114,12 +120,42 @@ function lowerBound(starts, x) {
   return lo;
 }
 
-export const startsOn = (svc, d) => svc.starts[kindOfDay(d)];
+// The departures of day d: of its day of the week, or on a public holiday (calendar.js) the
+// timetable it runs up to midnight, and after it the night its day of the week has: a Friday that runs
+// as a Sunday still has the night metro, a Monday that runs as a Saturday hasn't. (svc.midnight: where
+// that is for a part of a trip, timedClosures.js.) Kept per service for each such mix.
+const mixes = new WeakMap(); // svc.starts -> Map(key -> departures)
+export function startsOn(svc, d) {
+  const run = runsAs(d);
+  const night = nightAs(d);
+  const extra = holidayOf(d)?.night?.find((n) => n.lines.includes(svc.line.code)) ?? null;
+  if (run === night && !extra) return svc.starts[run];
+  let kept = mixes.get(svc.starts);
+  if (!kept) mixes.set(svc.starts, (kept = new Map()));
+  const key = `${run}|${night}|${extra ? (extra.until ?? runsAs(d + 1)) : ''}`;
+  let starts = kept.get(key);
+  if (!starts) {
+    const midnight = svc.midnight ?? DAY;
+    const list = [...svc.starts[run].filter((x) => x < midnight), ...svc.starts[night].filter((x) => x >= midnight)];
+    if (extra && list.length) {
+      // On past its usual hours, until a time or the next morning's first train.
+      const gap = Math.max(svc.headway, NIGHT_SERVICE.headway);
+      const end = extra.until ? parseHM(extra.until) + midnight - DAY + 1 : DAY + (svc.starts[runsAs(d + 1)][0] ?? 0);
+      for (let t = list.at(-1) + gap; t < end; t += gap) list.push(t);
+    }
+    kept.set(key, (starts = Float64Array.from(list)));
+  }
+  return starts;
+}
 
 // Weather at sea (seaWeather.js): svc.cancel = [[t0, t1], …] in simulation time; the trips of
 // svc setting off from their first stop within one of them don't run (the ones already under
 // way finish). Every search below leaves them out; their trip numbers k stay as they are.
+// A closure for part of the day (timedClosures.js): svc.when = [{ from, len, inside }], the
+// times of day its trips set off at (inside: true) or don't (false), in seconds; all must hold.
+export const insideWindow = ({ from, len }, t) => timeOfDay(t - from) < len;
 export function cancelledAt(svc, t) {
+  if (svc.when && !svc.when.every((w) => insideWindow(w, t) === w.inside)) return true;
   const c = svc.cancel;
   if (!c) return false;
   for (const [a, b] of c) if (t >= a && t < b) return true;
@@ -230,7 +266,7 @@ function gapAround(starts, x) {
 // The usual (median) gap (s) between a service's departures on a kind of day between two hours;
 // null with fewer than two of them.
 export function usualGap(svc, kind, from, to) {
-  const starts = svc.starts[kind];
+  const starts = (svc.allStarts ?? svc.starts)[kind];
   const gaps = [];
   for (let i = Math.max(1, lowerBound(starts, from * 3600)); i < starts.length && starts[i] <= to * 3600; i++) if (starts[i - 1] >= from * 3600) gaps.push(starts[i] - starts[i - 1]);
   gaps.sort((a, b) => a - b);
@@ -249,16 +285,16 @@ export function serviceAt(svc, t) {
     const last = base + starts[starts.length - 1];
     if (svc.timetabled) {
       if (t < base + starts[0] || t > last) continue;
-      const night = t - base > DAY + 1800 && nightAfter(kindOfDay(d)) && hasNightService(svc.line);
+      const night = t - base > DAY + 1800 && nightMetroAfter(d, svc.line);
       return { kind: night ? 'night' : 'day', headway: starts.length > 1 ? gapAround(starts, t - base) : svc.headway };
     }
-    const hours = serviceHoursOn(svc.line, kindOfDay(d)) ?? svc.hours;
+    const hours = serviceHoursOn(svc.line, runsAs(d)) ?? svc.hours;
     const allDay = hours[1] - hours[0] >= DAY;
     // A line running day and night is always in service (also across midnight).
     if (allDay ? t >= base && t < base + DAY : t >= base + starts[0] && t <= last) {
       const night = !allDay && t - base > hours[1];
       if (night) return { kind: 'night', headway: Math.max(svc.headway, NIGHT_SERVICE.headway) };
-      return { kind: 'day', headway: svc.headway * factorAt(bandsOfKind(kindOfDay(d)), t) };
+      return { kind: 'day', headway: svc.headway * factorAt(bandsOfKind(runsAs(d)), t) };
     }
   }
   return null;
@@ -451,8 +487,10 @@ export function refreshGeometry(services) {
     stops.forEach((stop, i) => {
       stop.x = stop.station.x;
       stop.y = stop.station.y;
-      const seg = i < stops.length - 1 ? m.get(`${stop.station.id}>${stops[i + 1].station.id}`) : null;
-      if (seg) stop.path = makePath(seg);
+      // (via: stations passed on the way to the next stop)
+      const on = i < stops.length - 1 ? [stop.station.id, ...(stop.via ?? []), stops[i + 1].station.id] : [];
+      const segs = on.slice(1).map((id, k) => m.get(`${on[k]}>${id}`));
+      if (segs.length && segs.every(Boolean)) stop.path = makePath(segs.flatMap((seg, k) => (k ? seg.slice(1) : seg)));
       else delete stop.path;
     });
   }

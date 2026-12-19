@@ -35,7 +35,7 @@
 // transitCO2(plan, stations) -> kg of CO₂ per passenger for a planner journey (rough)
 
 import { EUROPE, sideOf } from './crossings.js';
-import { ROAD_FACTOR, allTheWay, metresBetween } from './points.js';
+import { ROAD_FACTOR, allTheWay, metresBetween, onOwn } from './points.js';
 import { dayType, districtAt, driveBetween, geohash5, hourOf, roadsReady } from './roadgraph.js';
 import { CROSSING_NAMES, TOLLS, pieceFares } from './tolls.js';
 
@@ -206,7 +206,8 @@ const CO2_PER_KM = { metro: 0.035, marmaray: 0.035, tram: 0.035, funicular: 0.03
 export function transitCO2(plan, stations) {
   let kg = 0;
   for (const leg of plan.legs) {
-    if (leg.kind === 'walk' || leg.kind === 'bike') continue;
+    if (leg.kind === 'car') kg += leg.co2; // (to the car park: parkRide.js)
+    if (onOwn(leg)) continue;
     let metres = 0;
     for (let k = 1; k < leg.stops.length; k++) metres += metresBetween(stations.get(leg.stops[k - 1]), stations.get(leg.stops[k]));
     const type = leg.kind === 'bus' ? 'iett' : leg.line.type;

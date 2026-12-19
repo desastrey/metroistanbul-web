@@ -4,22 +4,26 @@
 //
 // 1. Start from the geographic positions, with the centre enlarged (a "fisheye": distances
 //    from the centre are raised to a power < 1) so inner-city stations get room.
-// 2. Relax: every station-to-station link is pulled towards the nearest of the eight
-//    directions and towards a common length; stations in the middle of a line are pulled
+// 2. Relax, to a rough layout: every station-to-station link is pulled towards the nearest of
+//    the eight directions and towards a common length; stations in the middle of a line are pulled
 //    into line with their neighbours; stations (and links) too close to others are pushed
 //    apart; a weak pull back to the starting position keeps the overall shape; stations
 //    joined by a walking transfer stay close.
-// 3. Scale the result to the size of the geographic map, so switching keeps the view.
-// Links that still aren't at one of the eight angles are drawn with bends (octilinearPath).
+// 3. From there, lay the lines out on a grid as printed maps do: straight runs at multiples of
+//    45°, few bends, short interchanges (gridLayout.js).
+// 4. Scale the result to the size of the geographic map, so switching keeps the view.
 //
-// Pure computation on { x, y } positions: schematicLayout(network) -> Map(id -> { x, y }).
+// Pure computation on { x, y } positions: schematicLayout(network) -> { pos, paths }.
 // schematicLayoutAsync(input) does the same in a Web Worker (schematic.worker.js), on
 // schematicInput(network).
 
+import { gridLayout } from './gridLayout.js';
+import { schematicSea } from './schematicSea.js';
+
 const ITERATIONS = 900;
 const FISHEYE = 0.4; // distance from the centre ^ this (1 = unchanged)
-const COMPLEX_M = 400;
-const COMPLEX_SPREAD = 0.2; // stations this close with a walking transfer are drawn as one interchange
+const COMPLEX_M = 400; // stations this close with a walking transfer are drawn as one interchange
+const COMPLEX_SPREAD = 0.2; // how far apart in the rough layout
 const DENSE_RADIUS = 300; // world units (~3.3 km), for finding the densest part of the network
 
 const DIRS = Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]);
@@ -35,9 +39,12 @@ function snapDir(dx, dy) {
   return best;
 }
 
+// (Not Math.hypot: browsers round it differently, and the diagram is to be the same in all.)
+const hypot = (a, b) => Math.sqrt(a * a + b * b);
 const segKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-export function schematicLayout(network) {
+function relax(network) {
+  const ferries = new Set(network.lines.filter((l) => l.ferry).map((l) => l.code));
   const ids = [...network.stations.keys()];
   const index = new Map(ids.map((id, i) => [id, i]));
   const n = ids.length;
@@ -77,7 +84,7 @@ export function schematicLayout(network) {
   const find = (i) => (groupOf[i] === i ? i : (groupOf[i] = find(groupOf[i])));
   const metres = (a, b) => {
     const kx = 111320 * Math.cos((geo[a].lat * Math.PI) / 180);
-    return Math.hypot((geo[a].lng - geo[b].lng) * kx, (geo[a].lat - geo[b].lat) * 110540);
+    return hypot((geo[a].lng - geo[b].lng) * kx, (geo[a].lat - geo[b].lat) * 110540);
   };
   const shortWalks = walks.filter(([a, b]) => metres(a, b) <= COMPLEX_M);
   for (const [a, b] of shortWalks) groupOf[find(a)] = find(b);
@@ -95,16 +102,16 @@ export function schematicLayout(network) {
   // Centre: where stations are densest (the Bosphorus mouth: Eminönü, Karaköy, Üsküdar,
   // Kadıköy), the mean of the stations with the most others within DENSE_RADIUS.
   const dense = geo
-    .map((s) => ({ s, k: geo.reduce((c, o) => c + (Math.hypot(o.x - s.x, o.y - s.y) < DENSE_RADIUS ? 1 : 0), 0) }))
+    .map((s) => ({ s, k: geo.reduce((c, o) => c + (hypot(o.x - s.x, o.y - s.y) < DENSE_RADIUS ? 1 : 0), 0) }))
     .sort((p, q) => q.k - p.k)
     .slice(0, 12);
   const cx = dense.reduce((sum, d) => sum + d.s.x, 0) / dense.length;
   const cy = dense.reduce((sum, d) => sum + d.s.y, 0) / dense.length;
-  const rMax = Math.max(...geo.map((s) => Math.hypot(s.x - cx, s.y - cy)));
+  const rMax = Math.max(...geo.map((s) => hypot(s.x - cx, s.y - cy)));
   const fisheye = (px, py) => {
     const dx = px - cx;
     const dy = py - cy;
-    const r = Math.hypot(dx, dy);
+    const r = hypot(dx, dy);
     if (!r) return [cx, cy];
     const k = (rMax * (r / rMax) ** FISHEYE) / r;
     return [cx + dx * k, cy + dy * k];
@@ -114,7 +121,7 @@ export function schematicLayout(network) {
   const y = Float64Array.from(start, (p) => p[1]);
 
   // Common link length: the median after the fisheye; long links stay a little longer.
-  const startLen = edges.map((e) => Math.hypot(x[e.b] - x[e.a], y[e.b] - y[e.a]));
+  const startLen = edges.map((e) => hypot(x[e.b] - x[e.a], y[e.b] - y[e.a]));
   const L = [...startLen].sort((p, q) => p - q)[Math.floor(startLen.length / 2)];
   // (Very long links — ferries, airport lines — keep most of their length, so what lies
   // at their far end isn't pulled into the middle of other lines.)
@@ -127,11 +134,11 @@ export function schematicLayout(network) {
   for (const g of groups) {
     const mx = g.reduce((sum, i) => sum + geo[i].x, 0) / g.length;
     const my = g.reduce((sum, i) => sum + geo[i].y, 0) / g.length;
-    const far = Math.max(...g.map((i) => Math.hypot(geo[i].x - mx, geo[i].y - my))) || 1;
+    const far = Math.max(...g.map((i) => hypot(geo[i].x - mx, geo[i].y - my))) || 1;
     for (const i of g) {
       const dx = geo[i].x - mx;
       const dy = geo[i].y - my;
-      const d = Math.hypot(dx, dy) || 1;
+      const d = hypot(dx, dy) || 1;
       const r = COMPLEX_SPREAD * L * Math.max(0.5, d / far);
       offsets[i] = [(dx / d) * r, (dy / d) * r];
     }
@@ -144,9 +151,9 @@ export function schematicLayout(network) {
           const [a, b] = [offsets[g[p]], offsets[g[q]]];
           let dx = b[0] - a[0];
           let dy = b[1] - a[1];
-          let d = Math.hypot(dx, dy);
+          let d = hypot(dx, dy);
           if (d >= gap) continue;
-          if (d < 1e-6) [dx, dy, d] = [-a[1] || 1, a[0], Math.hypot(a[1], a[0]) || 1];
+          if (d < 1e-6) [dx, dy, d] = [-a[1] || 1, a[0], hypot(a[1], a[0]) || 1];
           const push = (gap - d) / 2 / d;
           a[0] -= dx * push;
           a[1] -= dy * push;
@@ -225,7 +232,7 @@ export function schematicLayout(network) {
       const vx = bx - ax;
       const vy = by - ay;
       const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
-      const d = Math.hypot(px - ax - vx * t, py - ay - vy * t);
+      const d = hypot(px - ax - vx * t, py - ay - vy * t);
       if (d < best) [best, side] = [d, Math.sign(ccw(ax, ay, bx, by, px, py))];
     }
     return side;
@@ -236,12 +243,12 @@ export function schematicLayout(network) {
     const f = edges[fj];
     const dx = x[e.b] - x[e.a];
     const dy = y[e.b] - y[e.a];
-    const len = Math.hypot(dx, dy) || 1e-6;
+    const len = hypot(dx, dy) || 1e-6;
     const nx = -dy / len;
     const ny = dx / len;
     for (const k of [f.a, f.b]) {
       // (Only stations near link e: far away, which side of a short link it is means little.)
-      const near = Math.hypot(start[k][0] - (start[e.a][0] + start[e.b][0]) / 2, start[k][1] - (start[e.a][1] + start[e.b][1]) / 2) < 3 * L + len / 2;
+      const near = hypot(start[k][0] - (start[e.a][0] + start[e.b][0]) / 2, start[k][1] - (start[e.a][1] + start[e.b][1]) / 2) < 3 * L + len / 2;
       const want = near ? sideOfShape(ej, start[k][0], start[k][1]) : 0;
       const dist = (x[k] - x[e.a]) * nx + (y[k] - y[e.a]) * ny;
       if (!want || Math.sign(dist) === want) continue;
@@ -298,7 +305,7 @@ export function schematicLayout(network) {
     for (const e of edges) {
       const dx = x[e.b] - x[e.a];
       const dy = y[e.b] - y[e.a];
-      const len = Math.hypot(dx, dy) || 1e-6;
+      const len = hypot(dx, dy) || 1e-6;
       const [ux, uy] = snap ? snapDir(dx, dy) : [dx / len, dy / len];
       const ex = (ux * e.len - dx) * firm;
       const ey = (uy * e.len - dy) * firm;
@@ -320,7 +327,7 @@ export function schematicLayout(network) {
       if (sameComplex(a, b)) continue; // held together below
       const dx = x[b] - x[a];
       const dy = y[b] - y[a];
-      const len = Math.hypot(dx, dy) || 1e-6;
+      const len = hypot(dx, dy) || 1e-6;
       if (len <= walkLen) continue;
       const k = ((len - walkLen) / len) * 0.3;
       fx[a] += dx * k;
@@ -346,7 +353,7 @@ export function schematicLayout(network) {
     };
     for (let i = 0; i < n; i++) put(i, x[i], y[i]);
     edges.forEach((e, j) => {
-      const len = Math.hypot(x[e.b] - x[e.a], y[e.b] - y[e.a]);
+      const len = hypot(x[e.b] - x[e.a], y[e.b] - y[e.a]);
       const count = Math.max(1, Math.round(len / (0.4 * minGap)) - 1);
       for (let m = 1; m <= count; m++) {
         const f = m / (count + 1);
@@ -382,7 +389,7 @@ export function schematicLayout(network) {
             }
             const dx = x[i] - px;
             const dy = y[i] - py;
-            const d = Math.hypot(dx, dy);
+            const d = hypot(dx, dy);
             if (d >= gap) continue;
             const push = ((gap - d) / (d || 1e-6)) * 0.25;
             const vx = d ? dx : 1e-3 * ((i % 7) - 3);
@@ -449,7 +456,7 @@ export function schematicLayout(network) {
     for (let i = 0; i < n; i++) {
       let mx = fx[i] * cool;
       let my = fy[i] * cool;
-      const len = Math.hypot(mx, my);
+      const len = hypot(mx, my);
       if (len > maxStep) {
         mx *= maxStep / len;
         my *= maxStep / len;
@@ -476,53 +483,78 @@ export function schematicLayout(network) {
     }
   }
 
-  // ---- 3. Same centre and size as the geographic map
+  return { ids, x, y, geo, edges, walks, metres, mayCross, nearWalk: COMPLEX_M, isFerry: (code) => ferries.has(code) };
+}
+
+// { pos: Map(station id -> { x, y }), paths: Map("a|b", a < b -> [[x, y], ...] from a to b),
+// sea: schematicSea.js's, or null without the coast }.
+export function schematicLayout(network) {
+  const { pos, paths } = gridLayout(relax(network));
+  // ---- 4. Same centre and size as the geographic map
   const box = (xs, ys) => [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const geo = [...network.stations.values()];
+  const laid = [...pos.values()];
   const [gx0, gx1, gy0, gy1] = box(geo.map((s) => s.x), geo.map((s) => s.y));
-  const [sx0, sx1, sy0, sy1] = box(x, y);
+  const [sx0, sx1, sy0, sy1] = box(laid.map((p) => p.x), laid.map((p) => p.y));
   const scale = Math.min((gx1 - gx0) / (sx1 - sx0 || 1), (gy1 - gy0) / (sy1 - sy0 || 1));
-  const out = new Map();
-  ids.forEach((id, i) => {
-    out.set(id, {
-      x: (gx0 + gx1) / 2 + (x[i] - (sx0 + sx1) / 2) * scale,
-      y: (gy0 + gy1) / 2 + (y[i] - (sy0 + sy1) / 2) * scale,
-    });
-  });
-  return out;
+  const place = (x, y) => [(gx0 + gx1) / 2 + (x - (sx0 + sx1) / 2) * scale, (gy0 + gy1) / 2 + (y - (sy0 + sy1) / 2) * scale];
+  const out = {
+    pos: new Map([...network.stations.keys()].map((id) => {
+      const [x, y] = place(pos.get(id).x, pos.get(id).y);
+      return [id, { x, y }];
+    })),
+    paths: new Map([...paths].map(([k, pts]) => [k, pts.map(([x, y]) => place(x, y))])),
+  };
+  // With the sea known, the piers go to its shore.
+  const sea = schematicSea(network, out);
+  for (const [id, p] of sea?.piers ?? []) out.pos.set(id, p);
+  if (sea) {
+    for (const l of network.lines) {
+      if (!l.ferry) continue;
+      const seq = l.loop ? [...l.stationIds, l.stationIds[0]] : l.stationIds;
+      for (let i = 1; i < seq.length; i++) {
+        const [a, b] = [seq[i - 1], seq[i]].sort((p, q) => (p < q ? -1 : 1));
+        out.paths.set(`${a}|${b}`, [a, b].map((id) => [out.pos.get(id).x, out.pos.get(id).y]));
+      }
+    }
+  }
+  return { ...out, sea };
 }
 
 // What schematicLayout reads of a network, and nothing else (so little is copied to the
 // worker). positions / tracks: Map station id -> { x, y } / Map line -> track, to lay out
 // from instead of where the network's stations and tracks are now (mid-morph, or on the
 // travel-time map, they are elsewhere).
-export function schematicInput(network, positions = null, tracks = null) {
+// sea: the coast's rings, projected ([[x, y], ...]); seaNames: [{ name, x, y, angle }].
+export function schematicInput(network, positions = null, tracks = null, sea = null, seaNames = []) {
   return {
+    sea,
+    seaNames,
     stations: new Map(
       [...network.stations].map(([id, s]) => {
         const p = positions?.get(id) ?? s;
         return [id, { x: p.x, y: p.y, lat: s.lat, lng: s.lng }];
       }),
     ),
-    lines: network.lines.map((l) => ({ code: l.code, stationIds: l.stationIds, loop: l.loop, track: (tracks ? tracks.get(l) : l.track) ?? null })),
+    lines: network.lines.map((l) => ({ code: l.code, stationIds: l.stationIds, loop: l.loop, ferry: l.ferry ?? l.type === 'ferry', track: (tracks ? tracks.get(l) : l.track) ?? null })),
     walks: (network.walks ?? []).map((w) => ({ between: w.between })),
   };
 }
 
-// schematicLayout(input) in a Web Worker (input: from schematicInput): a promise of the same
-// Map. Where workers can't run (or the worker fails) it is laid out on the page instead.
+// schematicLayout(input) in a Web Worker (input: from schematicInput): a promise of the same. Where workers can't run (or the worker fails) it is laid out on the page instead.
 export function schematicLayoutAsync(input) {
   return new Promise((resolve) => {
     let worker = null;
     let done = false;
-    const finish = (pos) => {
+    const finish = (laid) => {
       if (done) return;
       done = true;
       worker?.terminate();
-      resolve(pos ?? schematicLayout(input));
+      resolve(laid ?? schematicLayout(input));
     };
     try {
       worker = new Worker(new URL('./schematic.worker.js', import.meta.url), { type: 'module' });
-      worker.addEventListener('message', ({ data }) => finish(data.pos ? new Map(data.pos) : null));
+      worker.addEventListener('message', ({ data }) => finish(data.laid ?? null));
       worker.addEventListener('error', (e) => {
         e.preventDefault?.();
         finish(null);
@@ -532,27 +564,4 @@ export function schematicLayoutAsync(input) {
       finish(null);
     }
   });
-}
-
-// Points of a link from a to b ({ x, y }) drawn at multiples of 45°: straight when it
-// nearly is, otherwise straight – diagonal – straight (the bend split evenly at both ends).
-export function octilinearPath(a, b) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const ax = Math.abs(dx);
-  const ay = Math.abs(dy);
-  const diag = Math.min(ax, ay); // length of the diagonal part along each axis
-  const rest = Math.max(ax, ay) - diag; // what's left along the main axis
-  // Within ~10° of horizontal/vertical or of a diagonal: draw it straight.
-  if (diag < 0.18 * rest || rest < 0.18 * diag) return [[a.x, a.y], [b.x, b.y]];
-  const sx = Math.sign(dx);
-  const sy = Math.sign(dy);
-  const half = rest / 2;
-  const [hx, hy] = ax >= ay ? [sx * half, 0] : [0, sy * half];
-  return [
-    [a.x, a.y],
-    [a.x + hx, a.y + hy],
-    [b.x - hx, b.y - hy],
-    [b.x, b.y],
-  ];
 }

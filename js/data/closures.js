@@ -16,6 +16,9 @@
 //
 // Link format: closures separated by ","; a station is its id, a stretch is
 // "<line code>:<station id>~<station id>":   closed=taksim,MARMARAY:sirkeci~yenikapi
+// and "@HHMM-HHMM" after one shuts it between those times only, every day (hours: ['22:00',
+// '06:00'], past midnight):   closed=M2:taksim~osmanbey@2200-0600
+// Those don't change the network: js/sim/timedClosures.js.
 //
 // applyClosures(data, tracks, closures, speeds) -> { data, tracks, applied, skipped, substitutes }
 //   speeds: Map(line code -> m/s) of the network before (history.js lineSpeeds)
@@ -32,7 +35,9 @@ function metres(a, b) {
   return Math.hypot(dx, dy);
 }
 
-export const closureKey = (c) => (c.station ? c.station : `${c.line}:${c.a}~${c.b}`);
+// hours: ['22:00', '06:00'], for a closure of part of the day.
+const hoursKey = (c) => (c.hours ? `@${c.hours.join('-').replaceAll(':', '')}` : '');
+export const closureKey = (c) => (c.station ? c.station : `${c.line}:${c.a}~${c.b}`) + hoursKey(c);
 
 export function encodeClosures(list) {
   return list.map(closureKey).join(',');
@@ -40,10 +45,17 @@ export function encodeClosures(list) {
 
 export function decodeClosures(text) {
   const out = [];
-  for (const part of (text ?? '').split(',')) {
-    if (!part) continue;
+  for (const item of (text ?? '').split(',')) {
+    const [part, times, more] = item.split('@');
+    if (!part || more !== undefined) continue;
     const m = /^([^:~]+):([^:~]+)~([^:~]+)$/.exec(part);
     const c = m ? { line: m[1], a: m[2], b: m[3] } : /^[^:~]+$/.test(part) ? { station: part } : null;
+    if (c && times !== undefined) {
+      const h = /^([01]\d|2[0-3])([0-5]\d)-([01]\d|2[0-3])([0-5]\d)$/.exec(times);
+      if (!h) continue;
+      // (From a time to the same one: all day.)
+      if (h[1] + h[2] !== h[3] + h[4]) c.hours = [`${h[1]}:${h[2]}`, `${h[3]}:${h[4]}`];
+    }
     if (c && !out.some((x) => closureKey(x) === closureKey(c))) out.push(c);
   }
   return out;
@@ -54,7 +66,7 @@ const joinSegs = (segs) => segs.flatMap((seg, n) => (n === 0 ? seg : seg.slice(1
 
 // The stations of `before` (Map id -> station) on none of these lines any more, with the nearest
 // open one within MAX_WALK_M and the seconds to walk there: Map(id -> { id, seconds }).
-function nearestOpen(before, lines) {
+export function nearestOpen(before, lines) {
   const open = new Map();
   for (const line of lines) for (const s of line.stations) open.set(s.id, s);
   const out = new Map();

@@ -2,6 +2,7 @@
 // and the theme switch (Auto / Light / Dark). Choices are remembered in this
 // browser only; storage may be unavailable, so every access is guarded.
 
+import { ICONS } from './icons.js';
 import { lineLabel, uniqueByLabel } from './labels.js';
 import { t as tr } from './i18n.js';
 
@@ -401,8 +402,33 @@ const matchScore = (key, words, q) => (key.startsWith(q) ? 0 : (words ?? key.spl
 // options.onPlace(place): places and streets are found too ({ name, kind, lat, lng, district }).
 // buses: [{ code, name }] İETT bus lines found by their code ("19", "500T"), onBus(code) when one
 // is picked (the top search box: the bus panel).
-export function createSearch({ input, results }, stations, badge, onPick, { keepValue = false, shortcut = true, onPlace = null, buses = null, onBus = null } = {}) {
+// saved: one's own places (data/saved.js): with nothing typed yet, home, work, the favourite
+// stations and the last places searched for are listed, and what is picked is noted.
+const QUICK_STARS = 5;
+const QUICK_RECENT = 5;
+export function createSearch({ input, results }, stations, badge, onPick, { keepValue = false, shortcut = true, onPlace = null, buses = null, onBus = null, saved = null } = {}) {
   const match = makeStationMatcher(stations);
+  const byId = saved ? new Map(stations.map((s) => [s.id, s])) : null;
+  // One's own places, as matches (mine: 'home' | 'work' | 'star' | 'recent'; forget: the last row).
+  function quick() {
+    if (!saved) return [];
+    const of = (mine) => (place) => {
+      if (typeof place === 'string') {
+        const s = byId.get(place);
+        return s ? { s, badges: uniqueByLabel(s.lines).slice(0, 4).map(badge), mine } : null;
+      }
+      return place && onPlace ? { place: { name: place.label, lat: place.lat, lng: place.lng }, mine } : null;
+    };
+    const recent = saved.recent().map(of('recent')).filter(Boolean).slice(0, QUICK_RECENT);
+    return [
+      of('home')(saved.get('home')),
+      of('work')(saved.get('work')),
+      ...saved.stations().filter((id) => !saved.kindOf(id)).map(of('star')).filter(Boolean).slice(0, QUICK_STARS),
+      ...recent,
+      recent.length ? { forget: true } : null,
+    ].filter(Boolean);
+  }
+  const MINE_ICON = { home: 'home', work: 'work', star: 'star', recent: 'recent' };
   if (buses) buses = buses.map((b) => ({ ...b, key: fold(b.code).replace(/ /g, '') }));
   let places = null; // (loaded on first use, with onPlace)
   let matches = [];
@@ -418,7 +444,22 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
         const name = document.createElement('span');
         name.className = 'r-name';
         const lines = document.createElement('span');
-        if (m.bus) {
+        if (m.mine) {
+          li.classList.add('r-mine');
+          const icon = document.createElement('span');
+          icon.className = `r-icon r-${m.mine}`;
+          icon.innerHTML = ICONS[MINE_ICON[m.mine]];
+          li.append(icon);
+        }
+        const called = m.s?.name ?? m.place?.name ?? '';
+        if (m.forget) {
+          li.classList.add('r-forget');
+          name.textContent = tr('Clear recent searches');
+        } else if (m.mine === 'home' || m.mine === 'work') {
+          name.textContent = m.mine === 'home' ? tr('Home') : tr('Work');
+          lines.className = 'r-kind';
+          lines.textContent = called;
+        } else if (m.bus) {
           // An İETT bus line: its badge and name.
           li.classList.add('r-bus');
           const b = document.createElement('span');
@@ -430,7 +471,8 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
         } else {
           name.textContent = m.place ? m.place.name : m.s.name;
           lines.className = m.place ? 'r-kind' : 'r-lines';
-          if (m.place) lines.textContent = [kindLabel(m.place), m.place.district].filter(Boolean).join(' · ');
+          // (one searched for before: only its name was kept)
+          if (m.place) lines.textContent = m.mine ? '' : [kindLabel(m.place), m.place.district].filter(Boolean).join(' · ');
           else lines.append(...m.badges);
         }
         li.append(name, lines);
@@ -449,6 +491,12 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
   function search() {
     active = 0;
     const q = fold(input.value);
+    if (!q) {
+      matches = quick();
+      active = -1; // (nothing chosen: Enter in an empty box goes nowhere)
+      render();
+      return;
+    }
     const found = match(input.value, LIMIT).map((s) => ({ s, badges: uniqueByLabel(s.lines).slice(0, 4).map(badge), score: matchScore(fold(s.name), null, q) }));
     let placesOut = [];
     if (onPlace && places && q.length >= 2) {
@@ -478,7 +526,13 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
   function pick(i) {
     const m = matches[i];
     if (!m) return;
-    input.value = keepValue && !m.bus ? (m.place ? m.place.name : m.s.name) : '';
+    if (m.forget) {
+      saved.forget();
+      search();
+      return;
+    }
+    if (saved && !m.bus && (!m.mine || m.mine === 'recent')) saved.note(m.place ? { lat: m.place.lat, lng: m.place.lng, label: m.place.name } : m.s.id);
+    input.value = keepValue && !m.bus ? (m.place ? m.place.name ?? '' : m.s.name) : '';
     matches = [];
     render();
     input.blur();
@@ -497,6 +551,7 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
     input.addEventListener('input', load, { once: true });
   }
   input.addEventListener('input', search);
+  if (saved) input.addEventListener('focus', () => !input.value && search());
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') active = Math.min(active + 1, matches.length - 1);
     else if (e.key === 'ArrowUp') active = Math.max(active - 1, 0);

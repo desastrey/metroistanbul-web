@@ -61,7 +61,8 @@ export const MAP_STYLES = {
   satellite: {
     layers: [
       { url: esri('World_Imagery'), maxZoom: 19, cls: 'tiles-base' },
-      { url: esri('Reference/World_Boundaries_and_Places'), maxZoom: 19, cls: 'tiles-labels', over: true, backdrop: false, names: true, foreignFrom: 13 },
+      // (Close in, where it has streets; before that the app's own district names: css.)
+      { url: esri('Reference/World_Boundaries_and_Places'), minZoom: 14, maxZoom: 19, cls: 'tiles-labels', over: true, backdrop: false, names: true, foreignFrom: 13 },
     ],
     credit: () => `${ESRI_CREDIT()} — Maxar, Earthstar Geographics`,
   },
@@ -275,7 +276,8 @@ export function createBasemap({ svg, under, mid = under, over, project, unprojec
     const levels = new Map(); // layer -> zoom levels in use now
     style.layers.forEach((layer, li) => {
       if (!shown(layer)) return; // its tiles are dropped once the others have loaded
-      if (layer.render && (!streets?.available || ideal < layer.minZoom)) return;
+      if (layer.minZoom && ideal < layer.minZoom) return;
+      if (layer.render && !streets?.available) return;
       const z = Math.max(3, Math.min(ideal, layer.maxZoom));
       const zs = [z];
       want(li, z, near);

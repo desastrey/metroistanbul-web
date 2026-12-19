@@ -1,7 +1,7 @@
 // Real passenger numbers turned into where and when simulated trips start and end.
 //
 // data/ridership.json (built by tools/build_ridership.py) holds İstanbulkart entries per
-// station and hour of a weekday, a Saturday and a Sunday, from İBB's open data:
+// station and hour of a weekday, a Saturday, a Sunday and three kinds of holiday, from İBB's open data:
 //
 //   - When: trips start across the network at the rate of real first boardings at that
 //     time of that day of the week, one simulated passenger for every RIDERSHIP.scale real ones.
@@ -15,15 +15,13 @@
 // (passengers.js) times the median boardings per unit of weight of the stations with data,
 // spread over the day like the network as a whole.
 
+import { crowdDay } from './calendar.js';
 import { RIDERSHIP } from './config.js';
 
 const SLOTS = 48; // half hours: samplers are cached per day type and half hour
-const DAY_TYPES = 3; // weekday, Saturday, Sunday
+const DAY_TYPES = 6; // weekday, Saturday, Sunday; a religious holiday, a national one, the eve of one
 
-export const dayTypeOf = (t) => {
-  const wd = ((Math.floor(t / 86400) % 7) + 7) % 7;
-  return wd < 5 ? 0 : wd === 5 ? 1 : 2;
-};
+export const dayTypeOf = (t) => crowdDay(Math.floor(t / 86400));
 const hourOf = (t) => (((t % 86400) + 86400) % 86400) / 3600;
 
 // Value at hour x (0–24, fractional) from 24 hourly values, each the average over its
@@ -66,7 +64,9 @@ function median(values) {
 export function createRidership(raw, stationIds, sizeWeights) {
   if (!raw?.stations) return null;
   const n = stationIds.length;
-  const known = stationIds.map((id) => raw.stations[id] ?? null);
+  // (A kind of day the file hasn't got, as before the holidays were in it, is like a Sunday.)
+  const full = (list) => Array.from({ length: DAY_TYPES }, (_, d) => list[d] ?? list[2]);
+  const known = stationIds.map((id) => (raw.stations[id] ? { origins: full(raw.stations[id].origins), entries: full(raw.stations[id].entries) } : null));
   if (!known.some(Boolean)) return null;
 
   // Average shape of a day (shares per hour) over the stations with data, per day type.

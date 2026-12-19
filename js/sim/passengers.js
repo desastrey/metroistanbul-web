@@ -14,15 +14,18 @@
 import { BASE_SPAWN_RATE, BUS, CROWD, MAX_WAIT, RIDERSHIP, STATION_DEMAND, TRAIN_CAPACITY } from './config.js';
 import { busKey, busPace, busRoom, busWait } from './buses.js';
 import { demandFactor } from './demand.js';
-import { forEachTrip, realTime, shiftsOf, waitAt } from './scheduler.js';
+import { cancelledAt, forEachTrip, realTime, shiftsOf, waitAt } from './scheduler.js';
 import { createLoadRecorder } from './loads.js';
 import { createCrossingRecorder } from './crossings.js';
 import { createRidership } from './ridership.js';
 import { createTripModel } from './trips.js';
 
-// options: { places, demand, ridership } (trips.js; ridership: data/ridership.json, ridership.js).
+// options: { places, demand, ridership (trips.js; ridership: data/ridership.json, ridership.js),
+//   timed (closures for part of the day, timedClosures.js) }. People whose station is shut when they
+// set off start from the nearest open one, and those going to one get off there.
 export function createPassengerSim(network, services, router, options = {}) {
   const stationIds = [...network.stations.keys()];
+  const timed = options.timed?.applied.length ? options.timed : null;
   // Line by direction key ("M2-0"): queues are per line + direction, not per pattern.
   const lineByDirKey = new Map(services.map((s) => [s.dirKey, s.line]));
   const servicesByDirKey = new Map();
@@ -60,7 +63,7 @@ export function createPassengerSim(network, services, router, options = {}) {
   for (const svc of services) {
     if (svc.timetabled) continue;
     let gap = 0;
-    for (const starts of Object.values(svc.starts)) for (let k = 1; k < starts.length; k++) gap = Math.max(gap, starts[k] - starts[k - 1]);
+    for (const starts of Object.values(svc.allStarts ?? svc.starts)) for (let k = 1; k < starts.length; k++) gap = Math.max(gap, starts[k] - starts[k - 1]);
     patience.set(svc.dirKey, Math.max(patience.get(svc.dirKey) ?? MAX_WAIT, gap + 60));
   }
   const tooLong = (dirKey, wait) => wait > (patience.get(dirKey) ?? MAX_WAIT);
@@ -111,6 +114,7 @@ export function createPassengerSim(network, services, router, options = {}) {
       const at = (slot + 1) * CLOSED_EVERY;
       closedNow = [];
       for (const [dirKey, ids] of stopsByDirKey) for (const id of ids) if (tooLong(dirKey, waitFor(dirKey, id, at))) closedNow.push([dirKey, id]);
+      if (timed) closedNow.push(...timed.blockedAt(at).filter(([dirKey]) => dirKey === ''));
       changed = true;
     }
     if (updateCrowd(t)) changed = true;
@@ -208,7 +212,8 @@ export function createPassengerSim(network, services, router, options = {}) {
   // (onBus: on an İETT bus between two stations, data/buses.json; not counted in walking.)
   // (busFull: people who found their İETT bus full and went another way.)
   // (rerouted: people whose boat or cable car was cancelled by the weather at sea, seaWeather.js,
-  // and who went another way from where they waited; the rest of them are in gaveUp.)
+  // or whose train by a closure for part of the day, timedClosures.js, and who went another way
+  // from where they were; the rest of them are in gaveUp.)
   const stats = { spawned: 0, waiting: 0, onBoard: 0, walking: 0, onBus: 0, arrived: 0, gaveUp: 0, travelTimeSum: 0, toWork: 0, toHome: 0, event: 0, eventArrived: 0, busFull: 0, rerouted: 0 };
   let extraTrips = null; // (t0, t1) -> [{ origin, dest, born, event }]: trips on top of the usual ones
   const walkers = []; // { p, from, start, at, to, bus }: passengers walking to a nearby station (or on a bus)
@@ -342,7 +347,13 @@ export function createPassengerSim(network, services, router, options = {}) {
   }
 
   function start(trip, born) {
-    const { origin, dest } = trip;
+    let { origin, dest } = trip;
+    if (timed) {
+      if (timed.isShut(origin, born)) origin = timed.substitute(origin, born)?.id;
+      const there = origin ? born + (router.cost(origin, dest)?.seconds ?? 0) : born;
+      if (timed.isShut(dest, there)) dest = timed.substitute(dest, there)?.id;
+      if (!origin || !dest || origin === dest) return;
+    }
     let route = routes.route(origin, dest);
     // A ride on the way has no train by the time they would reach it (the last one gone): the
     // way round it, twice at most; with none, this trip isn't made by rail.
@@ -379,6 +390,9 @@ export function createPassengerSim(network, services, router, options = {}) {
     const leg = p.route[p.leg];
     if (leg.to === stationId && p.leg < p.route.length - 1) {
       p.leg++;
+    } else if (timed?.isShut(leg.to, time)) {
+      // Where they were going to get off has shut meanwhile: the train goes through it.
+      return goRound(p, stationId, time);
     } else if (!leg.walk && isAlongLeg(leg, stationId)) {
       // A short-turn train ended before this leg's stop: keep the leg, wait here for the next train.
     } else {
@@ -389,6 +403,39 @@ export function createPassengerSim(network, services, router, options = {}) {
       if (!p.route) return;
     }
     proceed(p, stationId, time);
+  }
+
+  // A closure for part of the day is in their way at stationId: on from there another way (from a
+  // station that has shut, walking to the nearest open one first), or they give up.
+  function goRound(p, stationId, time) {
+    updateClosed(time);
+    if (timed.isShut(p.dest, time)) p.dest = timed.substitute(p.dest, time)?.id ?? p.dest;
+    if (p.dest === stationId) return finish(p, time);
+    let route = routes.route(stationId, p.dest);
+    const sub = timed.isShut(stationId, time) ? timed.substitute(stationId, time) : null;
+    if (sub && (!route?.length || missing(route, time))) {
+      const on = sub.id === p.dest ? [] : routes.route(sub.id, p.dest);
+      route = on && [{ walk: true, from: stationId, to: sub.id, seconds: sub.seconds }, ...on];
+    }
+    if (!route?.length || missing(route, time)) {
+      stats.gaveUp++;
+      note(p, { t: time, kind: 'gaveUp', at: stationId });
+      return;
+    }
+    stats.rerouted++;
+    note(p, { t: time, kind: 'rerouted', at: stationId });
+    p.route = route;
+    p.leg = 0;
+    proceed(p, stationId, time);
+  }
+  // Where someone going to `to` gets off a vehicle of svc they board at stop i: there; at the stop
+  // before it where it is passed without stopping (the one after it when that is where they
+  // are); at the last stop of one that ends sooner.
+  function alightStop(svc, i, to) {
+    const { stops } = svc.profile;
+    if ((svc.stopIndex.get(to) ?? -1) > i) return to;
+    for (let k = i; svc.part && k < stops.length - 1; k++) if (stops[k].via?.includes(to)) return stops[k === i ? k + 1 : k].station.id;
+    return stops.at(-1).station.id;
   }
 
   // A train of `svc` (trip number k) leaves stop i at `time`.
@@ -437,10 +484,8 @@ export function createPassengerSim(network, services, router, options = {}) {
     const queue = queues.get(stationId).get(svc.dirKey);
     if (queue?.length) {
       const boarding = queue.splice(0, Math.max(0, capacityOf(svc) - trip.load));
-      const lastStation = stops[stops.length - 1].station.id;
       for (const p of boarding) {
-        const to = p.route[p.leg].to;
-        const alightAt = (svc.stopIndex.get(to) ?? -1) > i ? to : lastStation;
+        const alightAt = alightStop(svc, i, p.route[p.leg].to);
         if (!trip.byStop.has(alightAt)) trip.byStop.set(alightAt, []);
         trip.byStop.get(alightAt).push(p);
         crossings.board(svc, i, alightAt, time, p);
@@ -458,7 +503,8 @@ export function createPassengerSim(network, services, router, options = {}) {
   // After the last train, people still waiting for one give up (checked every few
   // simulated minutes): queues whose next train is further away than their patience are cleared.
   // Where the weather at sea has cancelled the boats (svc.cancel), they go another way from
-  // there if one runs (the router has left out the pier by now: updateClosed).
+  // there if one runs (the router has left out the pier by now: updateClosed), and so where a
+  // closure for part of the day has stopped the trains.
   const SWEEP_EVERY = 300;
   let lastSweep = -Infinity;
   const weatherHit = new Set(services.filter((s) => s.cancel).map((s) => s.dirKey));
@@ -471,6 +517,10 @@ export function createPassengerSim(network, services, router, options = {}) {
         const left = q.splice(0);
         stats.waiting -= left.length;
         waitingCount.set(stationId, waitingCount.get(stationId) - left.length);
+        if (timed && servicesByDirKey.get(dirKey).some((s) => s.when && !s.part && cancelledAt(s, t))) {
+          for (const p of left) goRound(p, stationId, t);
+          continue;
+        }
         if (!weatherHit.has(dirKey)) {
           stats.gaveUp += left.length;
           for (const p of left) note(p, { t, kind: 'gaveUp', at: stationId });

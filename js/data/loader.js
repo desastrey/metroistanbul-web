@@ -3,6 +3,7 @@
 //   stations: Map<id, { id, name, lat, lng, lines: [code], transfers: Set<string>, isTransfer, changes? }>
 // A station id that appears on several lines (e.g. "yenikapi") becomes one shared station.
 
+import { smoothSegs } from '../model/path.js';
 import { CHANGE_TIME } from '../sim/config.js';
 
 export async function loadNetwork(url = 'data/lines.json') {
@@ -160,16 +161,32 @@ function polylineMeters(pts) {
 
 // Attach track segments to each line: line.trackMeters = [metres per segment] (used for
 // running times, see scheduler.js) and, with a projection, line.track = [[[x, y], ...], ...]
-// for drawing. A line whose segment count doesn't match its stations (e.g. tracks.json is
+// for drawing, its corners rounded (line.rawTrack: as in the data). A line whose segment count doesn't match its stations (e.g. tracks.json is
 // out of date) keeps straight segments.
 export function attachTracks(network, tracks, project = null) {
   if (!tracks) return;
+  // Lines on the same track are drawn side by side along one shape: the first one's.
+  const shared = new Map(); // "a|b" (ids in order) and the number of points -> curve from a to b
   for (const line of network.lines) {
     const segs = tracks[line.code];
     const expected = line.stationIds.length - 1 + (line.loop ? 1 : 0);
     if (!segs || segs.length !== expected) continue;
     line.trackMeters = segs.map(polylineMeters);
-    if (project) line.track = segs.map((seg) => seg.map(([lng, lat]) => project(lng, lat)));
+    if (!project) continue;
+    line.rawTrack = segs.map((seg) => seg.map(([lng, lat]) => project(lng, lat)));
+    // (A ferry's way is kept: rounded, it could cut across a headland.)
+    if (line.type === 'ferry') {
+      line.track = line.rawTrack;
+      continue;
+    }
+    const ids = line.stationIds;
+    line.track = smoothSegs(line.rawTrack, line.loop).map((seg, i) => {
+      const [a, b] = [ids[i], ids[(i + 1) % ids.length]];
+      const key = `${a < b ? `${a}|${b}` : `${b}|${a}`}|${line.rawTrack[i].length}`;
+      if (!shared.has(key)) shared.set(key, a < b ? seg : [...seg].reverse());
+      const pts = shared.get(key);
+      return a < b ? pts : [...pts].reverse();
+    });
   }
 }
 

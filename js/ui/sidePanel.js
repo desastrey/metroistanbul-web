@@ -13,15 +13,17 @@
 // so links in it stay clickable.
 
 import { crowdColor, REACH_BANDS, reachBand, SAVED_BANDS, savedBand } from '../render/mapRenderer.js';
+import { readFault } from '../data/faults.js';
 import { DAY, hasNightService, nextArrivals, nextStart, serviceAt, serviceHoursOn, usualGap, weekdayOf } from '../sim/scheduler.js';
 import { BUS, HEADWAY_BANDS, NIGHT_SERVICE, RIDERSHIP } from '../sim/config.js';
 import { SLOT } from '../sim/loads.js';
-import { WALK_M_PER_MIN, isPoint, walkLinks } from '../sim/points.js';
+import { WALK_M_PER_MIN, isPoint, metresBetween, onOwn, walkLinks } from '../sim/points.js';
 import { ASIA, EUROPE, MODES } from '../sim/crossings.js';
 import { END, START } from '../sim/planner.js';
 import { PEOPLE_COLORS } from '../render/journeyPlayer.js';
 import { FUEL_PRICE, PARK_HOURS, PARK_MINUTES, TAXI, TOLLS, bikeTrip, parkingAt, taxiTrip, transitCO2, walkTrip } from '../sim/car.js';
 import { lang, monthName, t, tn, tp, weekdayName, weekdayShort } from './i18n.js';
+import { commuteOf, waysOn } from '../sim/commute.js';
 import { fareBack, fareOf, isFree, monthCost } from '../sim/fares.js';
 import { demandFactor } from '../sim/demand.js';
 import { dayTypeOf } from '../sim/ridership.js';
@@ -31,6 +33,10 @@ import { createSearch } from './topbar.js';
 import { ICONS } from './icons.js';
 import { createMarey } from './marey.js';
 import { createBusView } from './busPanel.js';
+import { createMyPlaces } from './myPlaces.js';
+import { createHolidayPanel } from './holidayPanel.js';
+import { liftsOnTheWay, liftsToAvoid } from '../data/facilities.js';
+import { MIN_WAY, PARK, PD_HALF_UNTIL, fromPark, parkFee } from '../sim/parkRide.js';
 import { busBoard } from '../sim/buses.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -122,6 +128,12 @@ const ico = (name, className = 'ico') => h('span', { className, innerHTML: ICONS
 const rowSummary = (icon, label, ...extra) =>
   h('summary', {}, ico(icon, `sum-icon sum-${icon}`), h('span', { className: 'sum-text' }, h('span', {}, label), ...extra));
 
+// A station's name where there is little room for it: "Sabiha Gökçen Hvl." (in full in the title).
+const shortName = (name) => (name.length > 20 ? name.replace('Havalimanı', 'Hvl.') : name);
+
+// The kind of day whose passengers a time has (ridership.js).
+const dayWords = (x) => [t('on a weekday'), t('on a Saturday'), t('on a Sunday'), t('on a religious holiday'), t('on a national holiday'), t('on the eve of a religious holiday')][dayTypeOf(x)];
+
 // Replace el's children only if the rendered HTML differs.
 function patch(el, nodes) {
   const tmp = document.createElement('div');
@@ -204,7 +216,7 @@ export function createSidePanel(root, ctx, handlers) {
     if (e.target.closest('[data-notes]')) {
       notesOpen = !notesOpen;
       try { localStorage.setItem(NOTES_KEY, notesOpen ? '1' : '0'); } catch {}
-      if (view.kind === 'overview' && liveEl) patch(liveEl, renderOverviewLive());
+      if (view.kind === 'overview' && liveEl) patchOverview();
     }
   });
 
@@ -250,16 +262,37 @@ export function createSidePanel(root, ctx, handlers) {
   // The weather at sea stopping any of these lines now (sim/seaWeather.js): a notice, or null.
   function seaNotice(codes) {
     const now = ctx.sea?.now();
-    if (!now) return null;
-    const stopped = new Set(now.lines);
-    const hit = codes.filter((c) => stopped.has(c));
-    if (!hit.length) return null;
+    const hit = now ? codes.filter((c) => now.lines.includes(c)) : [];
+    if (!hit.length) return riskNotice(codes);
     return h(
       'section',
       { className: 'disruptions sea-notice' },
       h('h3', {}, t('Disruptions')),
       h('p', {}, hit.flatMap((c) => [badge(c), ' ']), t('{weather}: no departures until {time}.', { weather: t(now.kind.name), time: hhmm(now.t1) })),
+      now.peak === undefined ? null : h('p', { className: 'p-note muted' }, t('By the forecast, which makes cancellations likely; Şehir Hatları decides.')),
     );
+  }
+  const until24 = (x) => (x % DAY === 0 ? '24:00' : hhmm(x)); // (a spell's end at midnight)
+  // "gusts up to 72 km/h", "sight down to 300 m"
+  const peakText = (x) => (x.kind.id === 'fog' ? t('sight down to {n} m', { n: Math.round(x.peak / 50) * 50 }) : t('gusts up to {n} km/h', { n: Math.round(x.peak) }));
+  // The forecast (data/weather.js) says boats of these lines may be cancelled, between two times (from
+  // now to the end of the day without them): a notice, or null.
+  function riskNotice(codes, from = ctx.now(), to = (Math.floor(from / DAY) + 1) * DAY) {
+    const list = (ctx.sea?.risks(from) ?? []).filter((x) => x.t1 > from && x.t0 < to && x.lines.some((c) => codes.includes(c)));
+    if (!list.length) return null;
+    return h('section', { className: 'disruptions sea-notice' },
+      h('h3', {}, t('Weather at sea')),
+      list.map((x) => h('p', {}, codes.filter((c) => x.lines.includes(c)).flatMap((c) => [badge(c), ' ']),
+        t(x.likely ? '{weather} {a}–{b}, {peak}: boats are likely to be cancelled.' : '{weather} {a}–{b}, {peak}: boats may be cancelled.', { weather: t(x.kind.name), a: hhmm(x.t0), b: until24(x.t1), peak: peakText(x) }))),
+      h('p', { className: 'p-note muted' }, t('Forecast: Open-Meteo. Şehir Hatları decides; check its announcements.')));
+  }
+  // The same for a journey's boats, while it is on them.
+  function seaRiskOf(plan) {
+    for (const leg of plan.legs) {
+      const notice = leg.kind === 'ride' && riskNotice([leg.line.code], leg.board, leg.arrive);
+      if (notice) return notice;
+    }
+    return null;
   }
   // Today's service changes on these lines (lines.json serviceChanges: a stretch shut for
   // repairs, how the line runs meanwhile).
@@ -278,6 +311,51 @@ export function createSidePanel(root, ctx, handlers) {
         ];
       }),
     );
+  }
+
+  // Closures for part of the day on these lines or at this station (sim/timedClosures.js): their
+  // hours, and whether it is shut now.
+  function timedNotice(codes, station = null) {
+    const names = new Set(codes.map(lineLabel));
+    const list = (ctx.closures?.timed() ?? []).filter((c) => (c.station ? c.station === station?.id || (!station && c.lines.some((code) => names.has(lineLabel(code)))) : names.has(lineLabel(c.line))));
+    if (!list.length) return null;
+    return h(
+      'section',
+      { className: 'disruptions works-notice' },
+      h('h3', {}, t('Closed for part of the day')),
+      list.map((c) => h('p', {}, h('strong', {}, c.name), ' · ', c.on ? t('closed now, until {time}', { time: c.hours[1] }) : t('closed {from}–{to}', { from: c.hours[0], to: c.hours[1] }))),
+    );
+  }
+  // A journey from or to a station that is shut when it would be used (the planner goes by another).
+  function shutNotice(plan) {
+    const list = [[route.from, plan.depart], [route.to, plan.arrive]].filter(([id, at]) => typeof id === 'string' && ctx.closures?.isShut(id, at));
+    if (!list.length) return null;
+    return h('section', { className: 'disruptions works-notice' }, h('h3', {}, t('Closed for part of the day')),
+      list.map(([id]) => h('p', {}, t('{name} is closed at that hour: the journey uses the stations around it.', { name: stations.get(id).name }))));
+  }
+  // All day or between two times, to choose for a closure: value ['22:00', '06:00'] or null;
+  // onChange(value) when it is changed.
+  function hoursPicker(value, onChange) {
+    let last = value ?? ['22:00', '06:00'];
+    const box = h('div', { className: 'hours-picker' });
+    const draw = () => {
+      const seg = (on, label, set) => h('button', { type: 'button', className: `seg-btn${on ? ' on' : ''}`, ariaPressed: String(on), onclick: () => { value = set; draw(); onChange(value); } }, label);
+      const time = (i, label) => h('input', {
+        type: 'time', className: 'route-time', step: 300, value: value[i], ariaLabel: label,
+        onchange: (e) => {
+          if (!e.target.value) return;
+          last = value.map((x, k) => (k === i ? e.target.value : x));
+          value = last;
+          onChange(value);
+        },
+      });
+      box.replaceChildren(
+        h('div', { className: 'seg', role: 'group', ariaLabel: t('When') }, seg(!value, t('All day'), null), seg(Boolean(value), t('Between two times'), last)),
+        ...(value ? [h('div', { className: 'hours-times' }, time(0, t('Closes at')), h('span', { ariaHidden: 'true' }, '–'), time(1, t('Opens at')), h('span', { className: 'muted' }, t('every day')))] : []),
+      );
+    };
+    draw();
+    return box;
   }
 
   // ---- Metro İstanbul's lines right now (data/live.js): real, not the simulation's ----
@@ -300,7 +378,61 @@ export function createSidePanel(root, ctx, handlers) {
     return inIstanbul(ms, { day: 'numeric', month: 'long' });
   }
   const liveItem = (x) =>
-    h('li', { className: 'live-item' }, liveBadge(x.line), h('div', {}, h('span', { lang: 'tr' }, x.text), x.since ? h('span', { className: 'live-when' }, t('updated {when}', { when: liveDate(x.since) })) : null));
+    h('li', { className: 'live-item' }, liveBadge(x.line), h('div', {}, h('span', { lang: 'tr' }, x.text), x.since ? h('span', { className: 'live-when' }, t('updated {when}', { when: liveDate(x.since) })) : null, tryFault(x)));
+
+  // "Try it in the simulation": a disruption of the service closed here from when it was announced
+  // (timedClosures.js), the stretch read from its sentence (data/faults.js) to be checked first. In the
+  // overview the form opens under it; elsewhere the button leads there. Not for a line whose
+  // service change runs here already (worksNotice).
+  let trying = null; // { name: the line's, line, kind, a, b, hours }
+  const tryLine = (x) => {
+    if (!ctx.closures?.can() || (ctx.serviceChanges ?? []).some((w) => w.reported && lineLabel(w.line) === x.line)) return null;
+    return lines.filter((l) => lineLabel(l.code) === x.line).sort((p, q) => q.stationIds.length - p.stationIds.length)[0] ?? null;
+  };
+  const clockTime = (ms) => {
+    const [hr, m] = new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }).split(':').map(Number);
+    return `${String(hr).padStart(2, '0')}:${String(m - (m % 5)).padStart(2, '0')}`;
+  };
+  function tryFault(x) {
+    const line = tryLine(x);
+    if (!line) return null;
+    if (view.kind === 'overview' && trying?.name === x.line) return tryForm(line);
+    if (ctx.closures.timed().some((c) => [...(c.station ? c.lines : []), c.line].some((code) => code && lineLabel(code) === x.line))) return h('span', { className: 'live-when' }, t('Closed in the simulation too'));
+    return h('button', { type: 'button', className: 'link-button live-try', onclick: () => {
+      const { kind, a, b } = readFault(x.text, line.stationIds.map((id) => stations.get(id)));
+      // From when it was announced, if that was today; for two hours from now, as nobody says how long.
+      const since = x.since && x.since <= Date.now() && Date.now() - x.since < 12 * 3600e3 ? x.since : Date.now();
+      trying = { name: x.line, line: line.code, kind, a, b, hours: [clockTime(since), clockTime(Date.now() + 2 * 3600e3)] };
+      if (view.kind !== 'overview') handlers.onOverview?.();
+      else fillLive();
+      liveBox.open = true;
+      liveBox.querySelector('.try-form')?.scrollIntoView({ block: 'nearest' });
+    } }, t('Try it in the simulation'));
+  }
+  function tryForm(line) {
+    const said = {
+      stretch: t('The stretch is as the announcement says. Check it before closing.'),
+      station: t('The station is as the announcement says. Check it before closing.'),
+      line: t('The announcement says the whole line is closed.'),
+      late: t('The announcement speaks of delays, not of a closed stretch: the whole of it is chosen. Pick the part to try without trains.'),
+      unknown: t('The announcement doesn’t say which part is closed: the whole line is chosen. Pick the stretch.'),
+    };
+    const pick = (key, label) => h('label', {}, h('span', { className: 'muted' }, label), h('select', { className: 'lp-period', onchange: (e) => (trying[key] = e.target.value) },
+      line.stationIds.map((id) => h('option', { value: id, selected: id === trying[key] }, stations.get(id).name))));
+    return h('div', { className: 'try-form' },
+      h('p', { className: 'p-note muted' }, said[trying.kind]),
+      h('div', { className: 'try-ends' }, pick('a', t('From station')), pick('b', t('To station'))),
+      hoursPicker(trying.hours, (v) => (trying.hours = v)),
+      h('div', { className: 'p-actions' },
+        h('button', { type: 'button', className: 'btn btn-primary', onclick: () => {
+          const { a, b, hours } = trying;
+          ctx.closures.tryNow({ ...(a === b ? { station: a } : { line: line.code.replace(/P\d+$/, ''), a, b }), ...(hours ? { hours } : {}) });
+        } }, t('Close it now')),
+        h('button', { type: 'button', className: 'btn', onclick: () => { trying = null; fillLive(); } }, t('Cancel')),
+      ),
+      h('p', { className: 'p-note muted' }, t('The clock goes to now, and the overview shows which lines its passengers move to.')),
+    );
+  }
   const liveNews = (x) =>
     h('details', { className: 'live-news' },
       h('summary', {}, h('span', { lang: 'tr' }, x.title), x.date ? h('span', { className: 'live-when' }, liveDate(x.date, false)) : null),
@@ -332,8 +464,8 @@ export function createSidePanel(root, ctx, handlers) {
   function liveSection() {
     liveBox = null;
     if (!ctx.live) return null;
-    let open = false;
-    try { open = localStorage.getItem(LIVE_KEY) === '1'; } catch {}
+    let open = Boolean(trying);
+    try { open ||= localStorage.getItem(LIVE_KEY) === '1'; } catch {}
     liveBox = h('details', { className: 'event-day live-lines', open, ontoggle: (e) => { try { localStorage.setItem(LIVE_KEY, e.target.open ? '1' : '0'); } catch {} } });
     fillLive();
     return liveBox;
@@ -355,15 +487,102 @@ export function createSidePanel(root, ctx, handlers) {
             bad.length ? h('ul', { className: 'live-list' }, bad.map(liveItem)) : null,
             now.news.length ? h('div', { className: 'live-sub' }, t('Announcements')) : null,
             ...now.news.map(liveNews),
-            h('p', { className: 'p-note muted' }, t('From Metro İstanbul, at {time}; nothing on Marmaray, Metrobüs or the ferries. The simulation doesn’t follow the day’s faults.', { time: liveTime(now.at) })),
+            ...outOfOrder(),
+            h('p', { className: 'p-note muted' }, t('From Metro İstanbul, at {time}; nothing on Marmaray, Metrobüs or the ferries. The simulation doesn’t follow the day’s faults by itself.', { time: liveTime(now.at) })),
           ].filter(Boolean)
         : []),
     );
   }
   const uniqueNames = (list) => [...new Set(list.map((x) => x.line))];
+  // Its tile in the overview's grid: how many lines have something wrong, and which (its title).
+  function fillLiveTile() {
+    const tile = root.querySelector('.tile-live');
+    if (!tile) return;
+    const bad = uniqueNames(liveNow()?.lines ?? []);
+    tile.querySelector('.tile-count')?.remove();
+    if (bad.length) tile.append(h('b', { className: 'tile-count' }, String(bad.length)));
+    tile.title = bad.length ? `${t('Disruption:')} ${bad.join(', ')}` : '';
+    syncTiles();
+  }
+
+  // ---- Lifts and escalators: what a station has (data/facilities.js), what is out of order now ----
+  const equipment = () => ctx.live?.equipment() ?? null;
+  const facilities = () => ctx.facilities?.() ?? null;
+  const EQUIPMENT = {
+    lift: (n) => tn(n, '{n} lift', '{n} lifts'),
+    escalator: (n) => tn(n, '{n} escalator', '{n} escalators'),
+    walkway: (n) => tn(n, '{n} moving walkway', '{n} moving walkways'),
+  };
+  const STATES = { fault: () => t('out of order'), works: () => t('being overhauled'), off: () => t('not in use') };
+  // "since 14 April" (with the year when it isn't this one).
+  function sinceDate(ms) {
+    const year = (x) => inIstanbul(x, { year: 'numeric' });
+    const date = inIstanbul(ms, { day: 'numeric', month: 'long', ...(year(ms) === year(Date.now()) ? {} : { year: 'numeric' }) });
+    return t('since {date}', { date });
+  }
+  // Faults (data/facilities.js faults) as rows: one for each line, kind and state.
+  function faultGroups(list) {
+    const groups = new Map();
+    for (const x of list) {
+      const key = `${x.line}|${x.kind}|${x.state}`;
+      const g = groups.get(key) ?? groups.set(key, { ...x, n: 0, since: null }).get(key);
+      g.n++;
+      if (x.since && (!g.since || x.since < g.since)) g.since = x.since;
+    }
+    return [...groups.values()];
+  }
+  const faultText = (g) => `${EQUIPMENT[g.kind](g.n)} ${STATES[g.state]()}`;
+  const faultSince = (g) => (g.since ? (g.n > 1 ? t('the longest {since}', { since: sinceDate(g.since) }) : sinceDate(g.since)) : null);
+
+  // The station's lifts, escalators, toilets, prayer and baby rooms, line by line, and under them
+  // what is out of order now. Nothing for a station the service has nothing about.
+  const ROOMS = { w: () => t('toilets'), m: () => t('prayer room'), b: () => t('baby room') };
+  function facilitiesSection(station) {
+    const list = facilities()?.of(station.id) ?? [];
+    const faults = faultGroups(facilities()?.faults(equipment(), station.id) ?? []);
+    if (!list.length && !faults.length) return null;
+    const names = [...new Set([...list, ...faults].map((x) => x.line))];
+    return h('section', { className: 'facilities' },
+      h('h3', {}, t('At this station')),
+      h('ul', { className: 'live-list' }, names.map((name) => {
+        const has = list.find((x) => x.line === name);
+        const parts = has ? [has.lifts ? EQUIPMENT.lift(has.lifts) : null, has.escalators ? EQUIPMENT.escalator(has.escalators) : null, ...[...has.rooms].map((r) => ROOMS[r]?.())].filter(Boolean) : [];
+        return h('li', { className: 'live-item' }, liveBadge(name), h('div', {},
+          parts.length ? h('div', {}, parts.join(' · ')) : null,
+          faults.filter((g) => g.line === name).map((g) => h('div', { className: 'fault' }, faultText(g), faultSince(g) ? h('span', { className: 'live-when' }, ` · ${faultSince(g)}`) : null))));
+      })),
+      equipment()
+        ? h('p', { className: 'p-note muted' }, t('From Metro İstanbul; what is out of order, at {time}. It names a lift only by a code, so which one isn’t known.', { time: liveTime(equipment().at) }))
+        : h('p', { className: 'p-note muted' }, t('From Metro İstanbul.')));
+  }
+
+  // The overview's rows: every station with a lift out of order now, and with an escalator or a
+  // moving walkway (those open stay open while the list is filled in again).
+  const openKinds = new Set();
+  function outOfOrder() {
+    const all = (facilities()?.faults(equipment()) ?? []).filter((x) => stations.has(x.id));
+    const row = (key, label, kinds) => {
+      const list = all.filter((x) => kinds.includes(x.kind));
+      if (!list.length) return null;
+      const byStation = new Map();
+      for (const x of list) (byStation.get(x.id) ?? byStation.set(x.id, []).get(x.id)).push(x);
+      const rows = [...byStation].sort((a, b) => stations.get(a[0]).name.localeCompare(stations.get(b[0]).name, 'tr'));
+      return h('details', { className: 'live-news', open: openKinds.has(key), ontoggle: (e) => (e.target.open ? openKinds.add(key) : openKinds.delete(key)) },
+        h('summary', {}, h('span', {}, label(list.length)), h('span', { className: 'live-when' }, tn(rows.length, '{n} station', '{n} stations'))),
+        h('ul', { className: 'fault-list' }, rows.map(([id, faults]) =>
+          h('li', {}, stationLink(stations.get(id)), faultGroups(faults).map((g) =>
+            h('div', { className: 'fault-row' }, liveBadge(g.line), h('span', {}, faultText(g), faultSince(g) ? h('span', { className: 'live-when' }, ` · ${faultSince(g)}`) : null)))))));
+    };
+    const rows = [
+      row('lift', (n) => tn(n, '{n} lift out of service', '{n} lifts out of service'), ['lift']),
+      row('escalator', (n) => tn(n, '{n} escalator or walkway out of service', '{n} escalators and walkways out of service'), ['escalator', 'walkway']),
+    ].filter(Boolean);
+    return rows.length ? [h('div', { className: 'live-sub' }, t('Lifts and escalators')), ...rows] : [];
+  }
   const stationLink = (st) => h('button', { type: 'button', className: 'link', dataset: { station: st.id } }, st.name);
 
-  function header({ title, badges, sub, back }) {
+  // star: the station whose favourite button goes beside the × (data/saved.js).
+  function header({ title, badges, sub, back, star = null }) {
     return h(
       'header',
       { className: 'p-head' },
@@ -375,10 +594,18 @@ export function createSidePanel(root, ctx, handlers) {
         badges?.length ? h('div', { className: 'p-badges' }, badges) : null,
         sub ? h('div', { className: 'p-sub' }, sub) : null,
       ),
+      star ? starButton(star) : null,
       h('button', { type: 'button', className: 'p-close', ariaLabel: t('Close panel'), title: t('Close'), onclick: () => handlers.onClose?.() }, '×'),
     );
   }
 
+  // One of one's own stations or not: its next trains on the overview (ui/myPlaces.js).
+  function starButton(station) {
+    if (!ctx.saved) return null;
+    const on = ctx.saved.has(station.id);
+    const label = on ? t('Take off my stations') : t('Add to my stations');
+    return h('button', { type: 'button', className: 'p-close p-star', ariaPressed: String(on), ariaLabel: label, title: label, onclick: () => ctx.saved.toggle(station.id) }, ico('star'));
+  }
   const stat = (label, value, extra) => h('div', { className: 'stat' }, h('div', { className: 'stat-value' }, value), h('div', { className: 'stat-label' }, label), extra);
 
   // The overview's figures over the last two hours (ctx.history(), a sample a simulated minute):
@@ -539,7 +766,7 @@ export function createSidePanel(root, ctx, handlers) {
     const r = passengers.ridership;
     const real = r?.station(station.id, now0);
     if (!real) return null;
-    const days = [t('on a weekday'), t('on a Saturday'), t('on a Sunday')][dayTypeOf(now0)];
+    const days = dayWords(now0);
     const color = lineByCode.get(station.lines[0])?.color ?? 'var(--ink)';
     return h(
       'section',
@@ -558,6 +785,7 @@ export function createSidePanel(root, ctx, handlers) {
     );
   }
 
+  // { top: what is wrong now and the figures, ranks: the stations, trains and lines in order }
   function renderOverviewLive() {
     const s = passengers.stats;
     const now0 = ctx.now();
@@ -588,7 +816,7 @@ export function createSidePanel(root, ctx, handlers) {
       .sort((a, b) => b.ratio - a.ratio)
       .slice(0, 8);
 
-    return [
+    const top = [
       disruptions(ctx.incidents?.affectingAt(now0) ?? [], now0),
       ctx.events?.active() && s.event
         ? h('p', { className: 'p-event' }, '★ ', t('{n} on their way to or from {name}, {m} there or home', { n: formatCount(s.event - s.eventArrived), name: t(ctx.events.active().event.name), m: formatCount(s.eventArrived) }))
@@ -618,6 +846,8 @@ export function createSidePanel(root, ctx, handlers) {
       s.onBus ? h('p', { className: 'p-note muted' }, t('{n} on an İETT bus between two stations, where it’s quicker than the train.', { n: formatCount(s.onBus) })) : null,
       fullBusNote(),
       notesOpen && passengers.crowded?.() ? h('p', { className: 'p-note muted' }, t('{n} stretches of line have been more than half full lately: people choosing a route count a minute on them as up to 1.6 minutes.', { n: formatCount(passengers.crowded()) })) : null,
+    ];
+    const ranks = [
       h(
         'section',
         {},
@@ -678,6 +908,48 @@ export function createSidePanel(root, ctx, handlers) {
         ),
       ),
     ];
+    return { top, ranks };
+  }
+  let ranksEl = null;
+  function patchOverview() {
+    const { top, ranks } = renderOverviewLive();
+    patch(liveEl, top);
+    patch(ranksEl, ranks);
+  }
+
+  // The overview's tools, under its figures: a grid of tiles (an icon and a name), each opening
+  // its part below the grid, one at a time. parts: elements that hold a <details> with a
+  // rowSummary, or are one; a part that is under way (an event day, a storm) is a <section>,
+  // always shown, with no tile.
+  let syncTiles = () => {};
+  function toolGrid(parts) {
+    const detailsOf = (el) => (el.matches('details') ? el : el.matches('.my-places') ? el.querySelector(':scope > details') : null);
+    const tiles = parts.filter((p) => p.el).map(({ icon, label, el }) => ({
+      el,
+      node: h('button', { type: 'button', className: `tool tile-${icon}`, onclick: () => {
+        const own = detailsOf(el);
+        if (!own) return;
+        const open = !own.open;
+        for (const p of tiles) {
+          const d = detailsOf(p.el);
+          if (d) d.open = p.el === el && open;
+        }
+        syncTiles();
+        if (open) own.querySelector('summary').scrollIntoView({ block: 'nearest' });
+      } }, ico(icon), h('span', {}, label)),
+    }));
+    const follow = ctx.rider ? h('button', { type: 'button', className: 'tool', onclick: () => ctx.rider.start() }, ico('follow'), h('span', {}, t('Follow a passenger'))) : null;
+    const box = h('div', { className: 'ov-tools' }, h('div', { className: 'tool-grid' }, ...[follow, ...tiles.map((x) => x.node)].filter(Boolean)), ...tiles.map((x) => x.el));
+    syncTiles = () => {
+      for (const { el, node } of tiles) {
+        const d = detailsOf(el);
+        node.hidden = !d || el.hidden;
+        node.ariaExpanded = String(Boolean(d?.open));
+      }
+    };
+    box.addEventListener('toggle', () => syncTiles(), true); // (it doesn't bubble)
+    syncTiles();
+    return box;
   }
 
   // ---- Small line charts (one series each; one axis) of waiting / on-board over time.
@@ -793,11 +1065,88 @@ export function createSidePanel(root, ctx, handlers) {
     liveEl = h('div', { className: 'p-live' });
     chartsEl = h('section', { className: 'charts' });
     chartsLen = -1;
-    const riderButton = ctx.rider ? h('div', { className: 'p-actions' }, h('button', { type: 'button', className: 'btn btn-icon', onclick: () => ctx.rider.start() }, ico('follow'), t('Follow a passenger'))) : null;
-    setRoot(header({ title: t('Overview'), sub: t('Whole network') }), riderButton, liveSection(), closuresSection(), eventSection(), seaSection(), crossingSection(), criticalSection(), accessMapSection(), liveEl, chartsEl);
-    patch(liveEl, renderOverviewLive());
+    ranksEl = h('div', { className: 'p-live' });
+    const tools = toolGrid([
+      { icon: 'home', label: t('My places'), el: myPlaces?.section() },
+      { icon: 'live', label: t('Lines right now'), el: liveSection() },
+      { icon: 'holiday', label: t('Public holidays'), el: holidayPanel.section() },
+      { icon: 'event', label: t('Event day'), el: eventSection() },
+      { icon: 'sea', label: t('Weather at sea'), el: seaSection() },
+      { icon: 'cross', label: t('Bosphorus crossings'), el: crossingSection() },
+      { icon: 'crit', label: t('Critical stretches'), el: criticalSection() },
+      { icon: 'access', label: t('Access to work'), el: accessMapSection() },
+    ]);
+    setRoot(header({ title: t('Overview'), sub: t('Whole network') }), liveEl, closuresSection(), tools, ranksEl, chartsEl);
+    fillLiveTile();
+    patchOverview();
     renderCharts();
   }
+
+  const holidayPanel = createHolidayPanel({ h, rowSummary, holidays: ctx.holidays ?? null });
+
+  // ---- My places: home, work and the favourite stations (ui/myPlaces.js) ----
+  const myPlaces = ctx.saved
+    ? createMyPlaces({
+        h, ico, rowSummary, patch, badge, stationLink: (st) => stationLink(st), stations,
+        saved: ctx.saved, endOf: ctx.savedEnd, toSave: ctx.placeToSave, place: ctx.place, locate: ctx.locate,
+        go: (kind) => goTo(kind),
+        departures: (st) => departureRows(departuresFrom(st, ctx.now(), 2), ctx.now()),
+        commute: () => commuteCard(),
+        simNote: () => simNote(),
+      })
+    : null;
+  // On a working day: to work in the morning, home later, from now in real life (not by the simulation's
+  // clock): when to leave, the next ways, and what is wrong on the first one. Worked out once a minute.
+  let commuteKept = null; // { key, kind, ways }
+  function commuteCard() {
+    const now = ctx.realNow?.() ?? null;
+    const kind = now === null ? null : commuteOf(((now % DAY) + DAY) % DAY, ctx.workday());
+    if (!kind) return null;
+    const [from, to] = [kind === 'work' ? 'home' : 'work', kind].map((k) => ctx.savedEnd(ctx.saved.get(k)));
+    if (!from || !to || endKey(from) === endKey(to)) return null;
+    const key = `${kind}|${endKey(from)}>${endKey(to)}|${Math.floor(now / 60)}|${ctx.sea?.forecastAt()}`;
+    if (commuteKept?.key !== key) commuteKept = { key, kind, ways: waysOn((x) => ctx.plan(from, to, x), now) };
+    const [first, ...rest] = commuteKept.ways;
+    const title = h('div', { className: 'commute-title' }, ico(kind), h('strong', {}, kind === 'work' ? t('To work') : t('Going home')),
+      ctx.isRealTime() ? null : h('span', { className: 'muted' }, t('by the real time, {time}', { time: hhmm(now) })));
+    if (!first) return h('div', { className: 'commute' }, title, h('p', { className: 'p-note' }, t('No way found now.')));
+    const { plan } = first;
+    const codes = [...new Set(plan.legs.filter((l) => l.line).map((l) => l.line.code))];
+    const names = new Set(codes.map(lineLabel));
+    const wrong = (liveNow()?.lines ?? []).filter((x) => names.has(x.line));
+    const lifts = liftsOnTheWay(plan, facilities(), equipment(), lineLabel);
+    const wait = Math.floor((first.leave - now) / 60);
+    return h('div', { className: 'commute' }, title,
+      h('div', { className: 'commute-leave' }, wait < 1 ? t('Leave now') : t('Leave at {time}', { time: hhmm(first.leave) }),
+        wait < 1 ? null : h('span', { className: 'muted' }, t('in {n} min', { n: wait }))),
+      h('div', { className: 'commute-sum' }, t('There at {time}', { time: hhmm(first.arrive) }), ' · ', t('{n} min', { n: mins(first.arrive - first.leave) }), ' ',
+        plan.legs.filter((l) => l.kind === 'ride' || l.kind === 'bus').flatMap((l) => [l.kind === 'bus' ? busBadge(l.code, false) : badge(l.line.code), ' '])),
+      rest.length ? h('div', { className: 'muted commute-next' }, `${t('Or:')} ${rest.map((w) => `${hhmm(w.leave)} → ${hhmm(w.arrive)}`).join(' · ')}`) : null,
+      wrong.length ? h('ul', { className: 'live-list commute-wrong' }, wrong.map((x) => h('li', { className: 'live-item' }, liveBadge(x.line), h('span', { lang: 'tr' }, x.text)))) : null,
+      lifts.length ? h('p', { className: 'p-note' }, t('A lift is out of order at {names}.', { names: lifts.map((x) => stations.get(x.id).name).join(', ') })) : null,
+      seaRiskOf(plan),
+      h('button', { type: 'button', className: 'btn', onclick: () => {
+        if (!ctx.isRealTime()) ctx.goRealTime();
+        handlers.onRoute?.({ from, to, vias: [], now: true, quiet: true });
+      } }, t('Show the way')));
+  }
+  // Home or to work, leaving now from where one is; from the other of the two where the browser
+  // can't or may not tell.
+  async function goTo(kind) {
+    const to = ctx.savedEnd(ctx.saved.get(kind));
+    if (!to) return;
+    handlers.onRoute?.({ from: null, to, vias: [], now: true, quiet: true });
+    const here = await ctx.locate();
+    if (view.kind !== 'route' || route.from || endKey(route.to) !== endKey(to)) return; // (gone on to something else)
+    const other = ctx.savedEnd(ctx.saved.get(kind === 'home' ? 'work' : 'home'));
+    if (here ?? other) setEndpoint('from', here ?? other);
+    else route.inputs?.from.focus();
+  }
+  // Times are the simulation clock's: said where they could be taken for now.
+  const simNote = () => (ctx.isRealTime && !ctx.isRealTime()
+    ? h('p', { className: 'p-note muted route-sim' }, t('Times follow the simulation clock ({time}).', { time: hhmm(ctx.now()) }), ' ',
+      h('button', { type: 'button', className: 'link-button', onclick: () => ctx.goRealTime() }, t('Use the real time')))
+    : null);
 
   // ---------------- Line ----------------
 
@@ -815,7 +1164,8 @@ export function createSidePanel(root, ctx, handlers) {
     const now0 = ctx.now();
     const main = services.find((s) => s.line === line);
     // Boats by a timetable run each way by their own times: either way counts.
-    const ways = main.timetabled ? services.filter((s) => s.line === line && s.timetabled) : [main];
+    // (and so do the parts a closure for some hours leaves)
+    const ways = main.timetabled || main.when ? services.filter((s) => s.line === line && (s.timetabled || s.part || s === main)) : [main];
     const now = ways.map((s) => serviceAt(s, now0)).find(Boolean) ?? null;
     const gap = now?.headway;
     const firsts = now ? [] : ways.map((s) => nextStart(s, now0)).filter((x) => x !== null);
@@ -832,6 +1182,7 @@ export function createSidePanel(root, ctx, handlers) {
       seaNotice([line.code]),
       liveNotice([line.code], true),
       worksNotice([line.code]),
+      timedNotice([line.code]),
       disruptions((ctx.incidents?.affectingAt(now0) ?? []).filter((i) => i.line === line), now0),
       h('p', { className: `p-status${gap ? '' : ' closed'}` }, status),
       h(
@@ -854,7 +1205,7 @@ export function createSidePanel(root, ctx, handlers) {
 
   function showLine(code) {
     const line = lineByCode.get(code);
-    const patterns = services.filter((s) => s.line === line && s.dir === 0);
+    const patterns = services.filter((s) => s.line === line && s.dir === 0 && !s.part);
     marey = createMarey({ line, services: services.filter((s) => s.line === line), stations });
     liveEl = h('div', { className: 'p-live' });
     newsBox = h('section', { className: 'line-news' });
@@ -865,8 +1216,8 @@ export function createSidePanel(root, ctx, handlers) {
         ? h(
             'div',
             { className: 'p-actions' },
-            h('button', { type: 'button', className: 'btn', onclick: () => ctx.draw.edit() }, t('Edit the line')),
-            h('button', { type: 'button', className: 'btn', onclick: () => ctx.draw.remove() }, t('Remove the line')),
+            h('button', { type: 'button', className: 'btn', onclick: () => ctx.draw.edit(code) }, t('Edit the line')),
+            h('button', { type: 'button', className: 'btn', onclick: () => ctx.draw.remove(code) }, t('Remove the line')),
           )
         : null,
       impactSection(line),
@@ -884,6 +1235,7 @@ export function createSidePanel(root, ctx, handlers) {
           ),
         ),
         h('p', { className: 'p-note muted' }, serviceHoursText(patterns[0])),
+        holidayPanel.note(ctx.now()) ? h('p', { className: 'p-note' }, holidayPanel.note(ctx.now())) : null,
         isFree(line) ? h('p', { className: 'p-note' }, t('Free to ride for now; last day {date}.', { date: dayAndMonth(line.freeUntil) })) : null,
         line.stepFree ? null : h('p', { className: 'p-note muted' }, t('Not in step-free journeys: {why}', { why: t(line.stepFreeNote ?? 'not known whether it is step-free.') })),
       ),
@@ -1212,7 +1564,7 @@ export function createSidePanel(root, ctx, handlers) {
 
   // A drawn line's rough cost, and per hour its riders save over 30 years.
   function costNote(line, r) {
-    const b = ctx.draw?.isDrawn(line.code) ? ctx.draw.built() : null;
+    const b = ctx.draw?.isDrawn(line.code) ? ctx.draw.built(line.code) : null;
     if (!b) return '';
     const hours = r.savedHours * 365 * 30;
     return h(
@@ -1229,18 +1581,51 @@ export function createSidePanel(root, ctx, handlers) {
   // ---------------- Draw a line ----------------
 
   function showDraw() {
-    liveEl = h('div', { className: 'p-live' });
+    const el = (liveEl = h('div', { className: 'p-live', onpointerdown: () => {
+      drawPressed = true;
+      const up = () => setTimeout(() => {
+        drawPressed = false;
+        if (liveEl === el) updateDraw();
+      });
+      for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, up, { once: true });
+    } }));
+    drawPressed = false;
     setRoot(header({ title: t('Draw your own line'), sub: t('Click on the map to add stations'), back: true }), liveEl);
     patch(liveEl, renderDrawLive());
   }
 
+  // (Not while a name is being typed, or a button pressed: that would take it away.)
+  let drawPressed = false;
+  function updateDraw() {
+    if (drawPressed) return;
+    if (document.activeElement instanceof HTMLInputElement && liveEl.contains(document.activeElement)) return;
+    patch(liveEl, renderDrawLive());
+  }
+
+  // A name to type, of a line or a new stop: without one it has the name shown faint.
+  const nameBox = (name, usual, label, set) => h('input', {
+    type: 'text', className: 'draw-input', defaultValue: name ?? '', placeholder: usual, ariaLabel: label, title: label, maxLength: 40, spellcheck: false, autocomplete: 'off',
+    onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
+    onblur: (e) => { if (e.target.value.trim() !== (name ?? '')) set(e.target.value); },
+  });
+
   function renderDrawLive() {
     const d = ctx.draw;
-    const { kind, stops } = d.mode.state();
+    const { lines: drawnLines, cur } = d.mode.state();
+    const { kind, name, stops } = drawnLines[cur];
     const st = d.mode.stats();
-    const names = d.names(stops);
+    const names = d.names(drawnLines)[cur];
+    const ready = drawnLines.filter((l) => l.stops.length > 1).length;
+    // The lines drawn, when there are several: which one the clicks go to.
+    const tabs = drawnLines.length > 1 || stops.length > 1
+      ? h('div', { className: 'draw-lines', role: 'group', ariaLabel: t('Lines drawn') },
+          drawnLines.map((l, n) => h('button', { type: 'button', className: `draw-tab${n === cur ? ' on' : ''}`, ariaPressed: String(n === cur), style: { '--line': d.colors[n] }, onclick: () => d.mode.select(n) }, l.name ?? d.lineName(n))),
+          drawnLines.length < d.max && stops.length > 1 ? h('button', { type: 'button', className: 'draw-tab draw-add', onclick: () => d.mode.addLine() }, t('+ Another line')) : null)
+      : null;
     const kindBtn = (k, label) => h('button', { type: 'button', className: `seg-btn${kind === k ? ' on' : ''}`, onclick: () => d.mode.setKind(k) }, label);
     return [
+      tabs,
+      h('div', { className: 'draw-title', style: { color: d.colors[cur] } }, nameBox(name, d.lineName(cur), t('Name of the line'), d.mode.renameLine)),
       h('div', { className: 'seg', role: 'group', ariaLabel: t('Type of line') }, kindBtn('metro', t('Metro')), kindBtn('tram', t('Tram'))),
       stops.length
         ? h(
@@ -1253,15 +1638,16 @@ export function createSidePanel(root, ctx, handlers) {
             stat(t('Rough cost'), st.stops > 1 ? money(d.cost(kind, st.km)) : '–'),
           )
         : h('p', { className: 'p-note muted' }, t('Click on the map where the stations should be, in order. Clicking a station in service makes it a transfer. Click the last station again (or press ⌫) to take it away.')),
+      stops.length > 1 ? h('p', { className: 'p-note muted' }, t('Drag a station to move it; click the track between two to put one in there. Type a new station’s name below.')) : null,
       stops.length
         ? h(
             'ol',
-            { className: 'draw-stops', style: { color: d.color } },
+            { className: 'draw-stops', style: { color: d.colors[cur] } },
             stops.map((s, i) =>
               h(
                 'li',
                 {},
-                s.id ? h('span', { className: 'draw-name' }, s.name, ' ', uniqueByLabel(stations.get(s.id)?.lines ?? []).map(badge)) : h('span', { className: 'draw-name' }, names[i], h('span', { className: 'muted' }, t(' · new'))),
+                s.id ? h('span', { className: 'draw-name' }, s.name, ' ', uniqueByLabel(stations.get(s.id)?.lines ?? []).map(badge)) : nameBox(s.name, names[i], t('Name of the station'), (v) => d.mode.rename(i, v)),
                 h('button', { type: 'button', className: 'draw-remove', title: t('Remove'), ariaLabel: t('Remove'), onclick: () => d.mode.remove(i) }, '×'),
               ),
             ),
@@ -1270,9 +1656,11 @@ export function createSidePanel(root, ctx, handlers) {
       h(
         'div',
         { className: 'p-actions' },
-        h('button', { type: 'button', className: 'btn btn-primary', disabled: stops.length < 2, onclick: () => d.run() }, t('Run the line')),
-        h('button', { type: 'button', className: 'btn', disabled: !stops.length, onclick: () => d.mode.undo() }, t('Undo')),
+        h('button', { type: 'button', className: 'btn btn-primary', disabled: !ready, onclick: () => d.run() }, ready > 1 ? t('Run the {n} lines', { n: ready }) : t('Run the line')),
+        h('button', { type: 'button', className: 'btn', disabled: !d.mode.canUndo(), onclick: () => d.mode.undo() }, t('Undo')),
+        stops.length > 1 ? h('button', { type: 'button', className: 'btn', title: t('The next stations go on from the first one'), onclick: () => d.mode.reverse() }, t('Go on from the other end')) : null,
         h('button', { type: 'button', className: 'btn', disabled: !stops.length, onclick: () => d.mode.clear() }, t('Clear')),
+        drawnLines.length > 1 ? h('button', { type: 'button', className: 'btn', onclick: () => d.mode.removeLine(cur) }, t('Remove this line')) : null,
         h('button', { type: 'button', className: 'btn', onclick: () => handlers.onOverview?.() }, t('Cancel')),
       ),
       h('p', { className: 'p-note muted' }, t('Running it rebuilds the network with your line: trains, passengers and the route planner use it, and its panel estimates how many people would ride it and how much time they save.')),
@@ -1343,8 +1731,9 @@ export function createSidePanel(root, ctx, handlers) {
         const first = arrivals[0];
         // A train at its first stop is always empty (people board as it leaves), so skip the load there.
         const firstLoad = first.running && first.i > 0 ? passengers.loadOf(first.tripId) / passengers.capacityOf(first.svc) : null;
-        // A row as on a departure board: the line, where it goes (and what is waiting for it),
-        // the next train large on the right, the two after it small under the name.
+        // A row as on a departure board, always two lines: the line, where its next train goes
+        // and when, large on the right; under them the people waiting, the two trains after it
+        // (with where they go, if elsewhere), and one word on the next train.
         const noDot = (text) => text.replace(/^\s*·\s*/, '');
         const note = (a) => {
           const parts = [];
@@ -1356,36 +1745,44 @@ export function createSidePanel(root, ctx, handlers) {
         const trip = (a) => (a.running ? { dataset: { trip: a.tripId } } : {});
         const atPlatform = first.arriveIn <= 0;
         const soon = atPlatform || first.arriveIn < 90;
+        const goesTo = first.svc.terminus;
+        const later = arrivals.slice(1);
+        const together = end && later.length > 1 && later.every((a) => a.svc.terminus === later[0].svc.terminus && a.svc.terminus !== goesTo);
         const firstNote = note(first);
+        const full = firstLoad !== null ? t('{p}% full', { p: Math.round(firstLoad * 100) }) : null;
+        const cap = first.late >= 60
+          ? h('span', { className: 'arr-cap late' }, noDot(t(' · {n} min late', { n: Math.round(first.late / 60) })))
+          : full
+            ? h('span', { className: 'arr-cap arr-load', style: { color: loadColor(firstLoad) } }, full)
+            : atPlatform ? h('span', { className: 'arr-cap at' }, t('at platform')) : null;
+        const firstTitle = [atPlatform ? t('at platform') : null, firstNote, full].filter(Boolean).join(' · ');
         rows.push(
           h(
             'li',
             { className: 'arr' },
-            h('span', { className: 'arr-line' }, badge(code)),
+            h('span', { className: 'arr-line' }, badge(code), h('span', { className: 'arr-waiting muted', title: t('{n} waiting', { n: formatCount(queues.get(dirKey) ?? 0) }) }, ico('follow'), formatCount(queues.get(dirKey) ?? 0))),
             h(
               'div',
               { className: 'arr-main' },
-              h('div', { className: 'arr-dir' }, firstSvc.loop ? t('↻ loop') : `→ ${end.name}`),
+              h('div', { className: 'arr-dir', title: firstSvc.loop ? undefined : goesTo.name }, firstSvc.loop ? t('↻ loop') : `→ ${shortName(goesTo.name)}`),
               h(
                 'div',
                 { className: 'arr-meta' },
-                // A later train: its time, and where it ends if short of the line's end (in full in its title).
-                arrivals.slice(1).map((a) => {
+                // A later train: its time, and where it goes if not where the next one does (once,
+                // before the times, if they all go there).
+                together ? h('span', { className: 'arr-other' }, `${shortName(later[0].svc.terminus.name)}:`) : null,
+                later.map((a) => {
                   const extra = note(a);
-                  const shortTo = end && a.svc.terminus !== end ? ` → ${a.svc.terminus.name}` : '';
-                  return h(a.running ? 'button' : 'span', { type: a.running ? 'button' : undefined, className: `chip${a.late >= 60 ? ' late' : ''}`, title: extra || undefined, ...trip(a) }, when(a) + shortTo);
+                  const other = end && !together && a.svc.terminus !== goesTo ? h('span', { className: 'arr-other' }, shortName(a.svc.terminus.name)) : null;
+                  return h(a.running ? 'button' : 'span', { type: a.running ? 'button' : undefined, className: `chip${a.late >= 60 ? ' late' : ''}`, title: extra || undefined, ...trip(a) }, h('span', {}, when(a)), other);
                 }),
-                h('span', { className: 'arr-waiting muted', title: t('{n} waiting', { n: formatCount(queues.get(dirKey) ?? 0) }) }, ico('follow'), formatCount(queues.get(dirKey) ?? 0)),
               ),
             ),
             h(
               first.running ? 'button' : 'div',
-              { type: first.running ? 'button' : undefined, className: `arr-when${soon ? ' soon' : ''}${first.late >= 60 ? ' late' : ''}`, ...trip(first) },
-              h('span', { className: 'arr-eta' }, when(first)),
-              atPlatform ? h('span', { className: 'arr-cap at' }, h('i', { className: 'arr-dot', ariaHidden: 'true' }), t('at platform')) : null,
-              !atPlatform && firstNote ? h('span', { className: 'arr-cap' }, firstNote) : null,
-              atPlatform && firstNote ? h('span', { className: 'arr-cap' }, firstNote) : null,
-              firstLoad !== null ? h('span', { className: 'arr-cap arr-load', style: { color: loadColor(firstLoad) } }, t('{p}% full', { p: Math.round(firstLoad * 100) })) : null,
+              { type: first.running ? 'button' : undefined, className: `arr-when${soon ? ' soon' : ''}${first.late >= 60 ? ' late' : ''}`, title: firstTitle || undefined, ...trip(first) },
+              h('span', { className: 'arr-eta' }, atPlatform ? h('i', { className: 'arr-dot', ariaHidden: 'true' }) : null, when(first)),
+              cap,
             ),
           ),
         );
@@ -1396,6 +1793,7 @@ export function createSidePanel(root, ctx, handlers) {
       seaNotice(station.lines),
       liveNotice(station.lines, true),
       worksNotice(station.lines),
+      timedNotice(station.lines, station),
       h('section', { className: 'p-first' },
         h('h3', {}, t('Waiting passengers')),
         h('div', { className: `p-waiting${level >= 1 ? ' crowded' : ''}` }, formatCount(count)),
@@ -1403,6 +1801,8 @@ export function createSidePanel(root, ctx, handlers) {
       ),
       h('section', {}, h('h3', {}, t('Next trains')), h('ul', { className: 'arrivals' }, rows)),
       busesHere(station, now0),
+      facilitiesSection(station),
+      parkingSection(station),
       ridershipSection(station, now0),
     ];
   }
@@ -1467,7 +1867,7 @@ export function createSidePanel(root, ctx, handlers) {
   function showStation(station) {
     liveEl = h('div', { className: 'p-live' });
     setRoot(
-      header({ title: station.name, badges: uniqueByLabel(station.lines).map(badge), sub: stationSub(station), back: true }),
+      header({ title: station.name, badges: uniqueByLabel(station.lines).map(badge), sub: stationSub(station), back: true, star: station }),
       h(
         'div',
         { className: 'p-routes' },
@@ -1493,11 +1893,13 @@ export function createSidePanel(root, ctx, handlers) {
   }
 
   // "What if this were shut?": close the station, or the stretch to a neighbour on one of
-  // its lines (data/closures.js; the page is rebuilt with it).
+  // its lines (data/closures.js; the page is rebuilt with it), all day or for some hours.
+  let closeHours = null; // ['22:00', '06:00'], or null: all day
   function closeSection(station) {
     const c = ctx.closures;
     if (!c?.can()) return null;
     const original = (code) => code.replace(/P\d+$/, ''); // a line split by a closure
+    const close = (x) => c.close({ ...x, ...(closeHours ? { hours: closeHours } : {}) });
     const buttons = [];
     for (const code of station.lines) {
       const line = lineByCode.get(code);
@@ -1508,7 +1910,7 @@ export function createSidePanel(root, ctx, handlers) {
       for (const id of new Set(near.filter(Boolean))) {
         const other = stations.get(id);
         buttons.push(
-          h('button', { type: 'button', className: 'btn btn-close-stretch', onclick: () => c.close({ line: original(code), a: station.id, b: id }) },
+          h('button', { type: 'button', className: 'btn btn-close-stretch', onclick: () => close({ line: original(code), a: station.id, b: id }) },
             badge(code), ` ${station.name} – ${other.name}`),
         );
       }
@@ -1517,8 +1919,9 @@ export function createSidePanel(root, ctx, handlers) {
       'section',
       {},
       h('h3', {}, t('Close for a what-if')),
+      hoursPicker(closeHours, (v) => (closeHours = v)),
       h('div', { className: 'close-actions' },
-        h('button', { type: 'button', className: 'btn', onclick: () => c.close({ station: station.id }) }, t('Close this station')),
+        h('button', { type: 'button', className: 'btn', onclick: () => close({ station: station.id }) }, t('Close this station')),
         buttons,
       ),
       h('p', { className: 'p-note muted' }, t('Trains run through a closed station without stopping; a closed stretch splits its line, and each side turns back there. Passengers find another way, and the overview estimates what it costs them.')),
@@ -1573,12 +1976,12 @@ export function createSidePanel(root, ctx, handlers) {
     const picker = h(
       'div',
       { className: 'sea-modes' },
-      h('div', { className: 'event-picker' }, modeBtn('season', 'By the season'), modeBtn('off', 'Calm sea')),
+      h('div', { className: 'event-picker' }, modeBtn('season', sea.risks() ? 'By the forecast' : 'By the season'), modeBtn('off', 'Calm sea')),
       h('div', { className: 'event-picker' }, h('span', { className: 'muted sea-every' }, t('Every day:')), sea.kinds.map((w) => modeBtn(w.id, w.name))),
     );
     seaBox = h('div', { className: 'sea-box' });
     patch(seaBox, seaContent());
-    const busy = mode !== 'season' || sea.today().length > 0;
+    const busy = mode !== 'season' || sea.today().length > 0 || sea.risks()?.some((x) => x.t1 > ctx.now());
     return busy
       ? h('section', { className: 'event-day on' }, h('h3', {}, t('Weather at sea')), seaBox, h('details', {}, h('summary', {}, t('Other weather')), picker))
       : h('details', { className: 'event-day' }, rowSummary('sea', t('Weather at sea')), seaBox, picker);
@@ -1617,8 +2020,8 @@ export function createSidePanel(root, ctx, handlers) {
       const past = sp.t1 <= now0;
       out.push(
         h('div', { className: `event-card sea-card${past ? ' past' : ''}` },
-          h('strong', {}, `${t(sp.kind.name)} · ${hhmm(sp.t0)}–${hhmm(sp.t1)}`),
-          h('div', { className: 'muted' }, t(sp.kind.note)),
+          h('strong', {}, `${t(sp.kind.name)} · ${hhmm(sp.t0)}–${until24(sp.t1)}`),
+          h('div', { className: 'muted' }, sp.peak === undefined ? t(sp.kind.note) : t('Forecast: {peak}. Boats are likely to be cancelled, so none of these leaves here.', { peak: peakText(sp) })),
           seaLines(sp),
           h('div', { className: 'muted' }, on ? t('Now: no departures until {time}.', { time: hhmm(sp.t1) }) : past ? t('Over: the ferries run again.') : t('Later today.')),
         ),
@@ -1628,10 +2031,24 @@ export function createSidePanel(root, ctx, handlers) {
         ),
       );
     }
+    // By the forecast: the hours boats only may be cancelled in.
+    const risks = sea.risks();
+    for (const x of (risks ?? []).filter((r) => !r.likely)) {
+      out.push(h('div', { className: `event-card sea-card${x.t1 <= now0 ? ' past' : ''}` },
+        h('strong', {}, `${t(x.kind.name)} · ${hhmm(x.t0)}–${until24(x.t1)}`),
+        h('div', { className: 'muted' }, t('Forecast: {peak}. Boats may be cancelled; here they run.', { peak: peakText(x) })),
+        seaLines(x)));
+    }
     const sailings = today.length ? sea.sailings() : 0;
     if (sailings) out.push(h('p', { className: 'p-note' }, tn(sailings, '{n} sailing cancelled today', '{n} sailings cancelled today'), ' · ', h('span', { className: 'muted' }, t('the Bosphorus crossings below show where their riders go instead.'))));
     if (mode === 'off') out.push(h('p', { className: 'p-note muted' }, t('A calm sea every day: every ferry runs to its timetable.')));
-    if (mode === 'season') {
+    if (risks) {
+      const asked = sea.forecastAt();
+      if (!asked) return [...out, h('p', { className: 'p-note muted' }, t(sea.forecastState() === 'asking' ? 'Asking for the forecast…' : 'The forecast couldn’t be reached: the sea is taken as calm today.'))];
+      if (!risks.length) out.push(h('p', { className: 'p-note' }, t('By the forecast nothing stops the boats today.')));
+      out.push(h('p', { className: 'p-note muted' }, `${t('When boats are cancelled is an estimate from the wind and the sight. Şehir Hatları decides; check its announcements.')} `,
+        h('a', { className: 'p-link', href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener' }, 'Open-Meteo'), ` · ${liveDate(asked)}`));
+    } else if (mode === 'season') {
       if (!today.length) out.push(h('p', { className: 'p-note' }, t('Today the sea is calm.')));
       const pct = Math.round(sea.chance() * 100);
       const next = sea.next();
@@ -1894,7 +2311,7 @@ export function createSidePanel(root, ctx, handlers) {
       } else {
         const { result } = run;
         const shown = c.shown()?.result === result;
-        const days = [t('on a weekday'), t('on a Saturday'), t('on a Sunday')][dayTypeOf(ctx.now())];
+        const days = dayWords(ctx.now());
         body.replaceChildren(
           h('div', { className: 'p-actions' }, h('button', { type: 'button', className: `btn${shown ? ' on' : ''}`, ariaPressed: String(shown), onclick: () => { c.show(shown ? null : result); render(run); } }, t(shown ? 'Hide from the map' : 'Show on the map'))),
           h(
@@ -2055,7 +2472,18 @@ export function createSidePanel(root, ctx, handlers) {
       { className: 'closures-section' },
       h('h3', {}, t('Closed')),
       h('ul', { className: 'closed-list' },
-        c.list.map((x) => h('li', {}, h('span', { className: 'closed-x', ariaHidden: 'true' }, '✕'), h('span', {}, x.text), h('button', { type: 'button', className: 'btn btn-small', onclick: () => c.reopen(x.key) }, t('Reopen')))),
+        c.list.map((x) => {
+          let hours = x.hours;
+          return h('li', {},
+            h('span', { className: 'closed-x', ariaHidden: 'true' }, '✕'),
+            h('span', {}, x.name,
+              h('details', { className: 'closed-hours' },
+                h('summary', {}, x.hours ? t('{from}–{to} every day', { from: x.hours[0], to: x.hours[1] }) : t('All day')),
+                hoursPicker(hours, (v) => (hours = v)),
+                h('button', { type: 'button', className: 'btn btn-small', onclick: () => c.setHours(x.key, hours) }, t('Change the hours')),
+              )),
+            h('button', { type: 'button', className: 'btn btn-small', onclick: () => c.reopen(x.key) }, t('Reopen')));
+        }),
       ),
       c.list.length > 1 ? h('button', { type: 'button', className: 'btn', onclick: () => c.reopenAll() }, t('Reopen all')) : null,
       h('h3', {}, t('What it costs (estimate)')),
@@ -2395,6 +2823,20 @@ export function createSidePanel(root, ctx, handlers) {
       }
     })(),
     withSteps: null,
+    // Step-free: round the stations with a lift out of order now (data/facilities.js liftsToAvoid);
+    // avoidAt: the equipment list it was planned with, around: the journey without it (to compare),
+    // noWayRound: there is none, so the journey shown doesn't avoid them.
+    // Park and ride (sim/parkRide.js): by car to a car park near a station, then by train;
+    // byTrain: the journey by train all the way (to compare), noPark: no car park fits, so the
+    // journey shown is that one.
+    park: false,
+    byTrain: null,
+    noPark: false,
+    parkWay: null, // (not asked for: what it would be, for "Other ways")
+    avoidLifts: false,
+    avoidAt: null,
+    around: null,
+    noWayRound: false,
     // Stations to stop at on the way (picking up a friend): station ids, null while unchosen.
     vias: [],
     // The way by car on the map (until the ends change), and its path ([[lat, lng]], or null).
@@ -2443,12 +2885,17 @@ export function createSidePanel(root, ctx, handlers) {
       stepFree: first.stepFree,
     };
   }
-  const endName = (end) => (!end ? '' : isPoint(end) ? t(end.label ?? 'Point on the map') : stations.get(end).name);
+  function endName(end) {
+    if (!end) return '';
+    if (!isPoint(end)) return stations.get(end).name;
+    const mine = ctx.saved?.kindOf(end);
+    return mine === 'home' ? t('Home') : mine === 'work' ? t('Work') : t(end.label ?? 'Point on the map');
+  }
 
   function stationField(label, key) {
     const input = h('input', { type: 'search', className: 'route-input', placeholder: t('A station or a place'), autocomplete: 'off', spellcheck: false, ariaLabel: label });
     const results = h('ul', { className: 'search-results', role: 'listbox', hidden: true });
-    createSearch({ input, results }, [...stations.values()], badge, (st) => setEndpoint(key, st.id), { keepValue: true, shortcut: false, onPlace: (p) => setEndpoint(key, ctx.place(p)) });
+    createSearch({ input, results }, [...stations.values()], badge, (st) => setEndpoint(key, st.id), { keepValue: true, shortcut: false, saved: ctx.saved, onPlace: (p) => setEndpoint(key, ctx.place(p)) });
     input.value = endName(route[key]);
     const box = h('label', { className: `route-field route-${key}` }, h('span', { className: 'route-dot', ariaHidden: 'true' }), h('span', { className: 'route-label' }, label), h('div', { className: 'search' }, input, results));
     return { box, input };
@@ -2560,12 +3007,16 @@ export function createSidePanel(root, ctx, handlers) {
     return h('button', { type: 'button', className: `btn fare-swap${route.useCalm ? '' : ' cheaper'} calm-swap`, onclick: () => setCalm(!route.useCalm) }, label);
   }
 
+  // What it costs on its day (a week without dates: at today's fares).
+  const fareDay = (plan) => ctx.dateOf?.(plan.depart) ?? undefined;
+  const fareOn = (plan) => fareOf(plan, fareCard, fareDay(plan));
+
   function replan() {
     // A live journey on: the same ends keep its way (a fare card changed: its fare only);
     // other ends end it.
     if (ctx.isGuiding?.()) {
       if (guideKey === routeKey()) {
-        if (route.plan) route.plan.fare = route.plan.legs.some((l) => l.kind !== 'walk' && l.kind !== 'bike') ? fareOf(route.plan, fareCard) : null;
+        if (route.plan) route.plan.fare = route.plan.legs.some((l) => !onOwn(l)) ? fareOn(route.plan) : null;
         if (liveEl && view.kind === 'route') patch(liveEl, renderRouteLive());
         return;
       }
@@ -2579,31 +3030,57 @@ export function createSidePanel(root, ctx, handlers) {
     const planFrom = (fn) => (arriving ? planArriveBy(fn, at) : fn(at));
     const opts = { bike: route.bike, stepFree: route.stepFree };
     const vias = viaIds();
-    route.fast = !route.from || !route.to ? null
-      : vias.length ? planFrom((t0) => chainPlan([route.from, ...vias, route.to], t0, opts))
-      : route.from !== route.to ? planFrom((t0) => ctx.plan(route.from, route.to, t0, opts)) : null;
+    const parked = route.park && parkable();
+    const byTrain = (more) => planFrom((t0) => ctx.plan(route.from, route.to, t0, { ...opts, ...more }));
+    const fastest = (more) => (!route.from || !route.to ? null
+      : parked ? planFrom((t0) => ctx.parkRide(route.from, route.to, t0, { ...opts, ...more }))
+      : vias.length ? planFrom((t0) => chainPlan([route.from, ...vias, route.to], t0, { ...opts, ...more }))
+      : route.from !== route.to ? byTrain(more) : null);
+    route.around = null;
+    route.noWayRound = false;
+    route.avoidAt = equipment()?.at ?? null;
+    const avoid = avoiding();
+    if (avoid) {
+      route.around = fastest({});
+      route.fast = fastest({ avoid });
+      if (route.fast) opts.avoid = avoid;
+      else {
+        route.fast = route.around;
+        route.noWayRound = Boolean(route.around);
+      }
+    } else route.fast = fastest({});
+    route.byTrain = parked ? byTrain(opts.avoid ? { avoid } : {}) : null;
+    route.noPark = parked && !route.fast;
+    if (route.noPark) route.fast = route.byTrain;
+    route.parkWay = null;
+    if (!parked && route.fast && parkable()) {
+      const p = ctx.parkRide(route.from, route.to, arriving ? route.fast.depart : at, { stepFree: opts.stepFree, avoid: opts.avoid });
+      if (p && p.duration - route.fast.duration <= PARK_SLOWER) route.parkWay = p;
+    }
+    // With stops on the way, or a car to the first station: only the fastest, and no comparing
+    // with other ways or networks.
+    const only = vias.length > 0 || Boolean(carLeg(route.fast));
     route.cheap = null;
-    if (vias.length && route.fast) route.fast.fare = route.fast.legs.some((l) => l.kind !== 'walk' && l.kind !== 'bike') ? fareOf(route.fast, fareCard) : null;
-    // (with stops on the way: only the fastest, and no comparing with other ways or networks)
-    if (vias.length) route.useCheap = route.useCalm = false;
-    else if (route.fast && ctx.cheaperPlans && route.fast.legs.some((l) => l.kind !== 'walk' && l.kind !== 'bike')) {
-      route.fast.fare = fareOf(route.fast, fareCard);
+    if (only && route.fast) route.fast.fare = route.fast.legs.some((l) => !onOwn(l)) ? fareOn(route.fast) : null;
+    if (only) route.useCheap = route.useCalm = false;
+    else if (route.fast && ctx.cheaperPlans && route.fast.legs.some((l) => !onOwn(l))) {
+      route.fast.fare = fareOn(route.fast);
       // (the cheaper ways set off when the fastest one does)
       for (const p of ctx.cheaperPlans(route.from, route.to, arriving ? route.fast.depart : at, opts)) {
-        p.fare = fareOf(p, fareCard);
+        p.fare = fareOn(p);
         if (arriving && p.arrive > at) continue; // too late
         if (p.fare.total > route.fast.fare.total - 0.5 || p.duration - route.fast.duration > CHEAP_SLOWER) continue;
         if (!route.cheap || p.fare.total < route.cheap.fare.total || (p.fare.total === route.cheap.fare.total && p.duration < route.cheap.duration)) route.cheap = p;
       }
     } else if (route.fast) route.fast.fare = null;
     if (!route.cheap) route.useCheap = false;
-    route.calm = route.useCheap || vias.length ? null : calmerPlan(route.fast, planFrom, opts);
+    route.calm = route.useCheap || only ? null : calmerPlan(route.fast, planFrom, opts);
     if (!route.calm) route.useCalm = false;
     route.plan = route.useCalm ? route.calm : route.useCheap ? route.cheap : route.fast;
-    if (route.plan === route.calm && route.calm) route.calm.fare = route.calm.legs.some((l) => l.kind !== 'walk' && l.kind !== 'bike') ? fareOf(route.calm, fareCard) : null;
-    route.base = route.plan && ctx.whatIf && !vias.length ? ctx.whatIf.plan(route.from, route.to, route.plan.depart, opts) : undefined;
+    if (route.plan === route.calm && route.calm) route.calm.fare = route.calm.legs.some((l) => !onOwn(l)) ? fareOn(route.calm) : null;
+    route.base = route.plan && ctx.whatIf && !only ? ctx.whatIf.plan(route.from, route.to, route.plan.depart, opts) : undefined;
     // (step-free: the fastest way with steps, setting off when this one does)
-    route.withSteps = route.stepFree && route.fast && !vias.length ? ctx.plan(route.from, route.to, arriving ? route.fast.depart : at, { bike: route.bike }) : null;
+    route.withSteps = route.stepFree && route.fast && !only ? ctx.plan(route.from, route.to, arriving ? route.fast.depart : at, { bike: route.bike }) : null;
     if (liveEl && view.kind === 'route') patch(liveEl, renderRouteLive());
     handlers.onRouteChange?.(route.from, route.to, route.plan);
     showCarWay();
@@ -2705,7 +3182,7 @@ export function createSidePanel(root, ctx, handlers) {
   // What one boarding costs, beside the leg it pays for.
   function fareChip(paid) {
     if (!paid) return null;
-    if (paid.kind === 'free') return h('span', { className: 'fare-chip' }, t('free of charge'), h('small', {}, ` · ${t('last day {date}', { date: dayAndMonth(paid.until) })}`));
+    if (paid.kind === 'free') return h('span', { className: 'fare-chip' }, t('free of charge'), paid.until ? h('small', {}, ` · ${t('last day {date}', { date: dayAndMonth(paid.until) })}`) : null);
     const what = paid.kind === 'transfer' ? t('transfer {n}', { n: paid.n }) : paid.kind === 'distance' ? tn(paid.n, '{n} stop', '{n} stops') : paid.kind === 'airport' ? t('airport bus fare') : fareCard === 'student' ? t('student fare') : t('full fare');
     return h('span', { className: 'fare-chip', title: what }, `${tl(paid.fare)}`, h('small', {}, ` · ${what}`));
   }
@@ -2732,13 +3209,14 @@ export function createSidePanel(root, ctx, handlers) {
         h('div', {}, h('strong', {}, tl(plan.fare.total)), ' ', h('span', { className: 'muted' }, route.useCheap ? t('· the cheapest way found') : fareCard === 'student' ? t('· student İstanbulkart') : t('· full-fare İstanbulkart'))),
         cards),
       backNote(plan),
+      holidayPanel.fareNote(plan.depart) ? h('p', { className: 'fare-back muted' }, holidayPanel.fareNote(plan.depart)) : null,
       swap,
     );
   }
   // The same way back costing something else: why (the lines that take no transfer discount
   // give one to the boarding after them: fares.js).
   function backNote(plan) {
-    const back = fareBack(plan, fareCard);
+    const back = fareBack(plan, fareCard, fareDay(plan));
     if (Math.abs(back.total - plan.fare.total) < 0.01) return null;
     const lines = [...new Set([...plan.fare.legs, ...back.legs].filter((x) => x.noDiscount).map((x) => lineLabel(x.code)))];
     return h('p', { className: 'fare-back muted' }, lines.length
@@ -2792,6 +3270,10 @@ export function createSidePanel(root, ctx, handlers) {
         steps.push(h('li', { className: 'step via' },
           h('div', { className: 'step-title' }, h('span', { className: 'meet-tag small', style: { background: PEOPLE_COLORS[via.k + 1], color: '#fff' } }, PEOPLE[via.k + 1]), ' ', t('Pick up your friend at {name}', { name: stations.get(via.id).name })),
           h('div', { className: 'step-meta num' }, t('{time} · {n} min to meet', { time: hhmm(via.at), n: Math.round(PICKUP / 60) }))));
+      }
+      if (leg.kind === 'car') {
+        steps.push(carStep(leg));
+        return;
       }
       if (leg.kind === 'bike') {
         steps.push(
@@ -2861,16 +3343,20 @@ export function createSidePanel(root, ctx, handlers) {
     return [
       h('div', { className: 'route-summary' },
         h('div', { className: 'route-total' }, t('{n} min', { n: mins(plan.duration) })),
-        h('div', { className: 'muted' }, `${hhmm(plan.depart)} → ${hhmm(plan.arrive)} · ${onFoot ? t('on foot') : onBike ? t('by bicycle') : plan.transfers === 0 ? t('no transfers') : tn(plan.transfers, '{n} transfer', '{n} transfers')}`),
+        h('div', { className: 'muted' }, `${hhmm(plan.depart)} → ${hhmm(plan.arrive)} · ${carLeg(plan) ? `${t('{n} min by car', { n: mins(carLeg(plan).end - carLeg(plan).start) })} · ` : ''}${onFoot ? t('on foot') : onBike ? t('by bicycle') : plan.transfers === 0 ? t('no transfers') : tn(plan.transfers, '{n} transfer', '{n} transfers')}`),
         whenNote(plan),
         stepFreeNote(plan),
         compareNote(plan, route.base),
         fareBox(plan),
+        parkNote(plan),
         calmBox(plan),
-        monthBox(plan),
+        carLeg(plan) ? parkCostBox(plan) : monthBox(plan),
         routeActions(plan),
       ),
+      shutNotice(plan),
+      seaRiskOf(plan),
       liveNotice(plan.legs.filter((l) => l.line).map((l) => l.line.code)),
+      liftNotice(plan),
       h('ol', { className: 'steps' }, steps),
       stepFreeAbout(plan),
       otherWays(plan),
@@ -2884,11 +3370,17 @@ export function createSidePanel(root, ctx, handlers) {
   // The live journey plans again from where you are (ui/guide.js) to the same end, through
   // the stops on the way still to make.
   function guideReplan(origin, t0, vias) {
-    const opts = { bike: route.bike, calm: route.useCalm, stepFree: route.stepFree };
+    const opts = { bike: route.bike, calm: route.useCalm, stepFree: route.stepFree, avoid: route.noWayRound ? null : avoiding() };
+    // (by car: another car park while still at the start, the trains only from the car park on)
+    if (carLeg(route.plan)) {
+      const lot = route.plan.points?.[PARK];
+      if (lot && endKey(origin) === endKey(lot)) return fromPark(ctx.plan(origin, route.to, t0, { ...opts, bike: false }));
+      if (endKey(origin) === endKey(route.from)) return ctx.parkRide(origin, route.to, t0, opts);
+    }
     return vias.length ? chainPlan([origin, ...vias, route.to], t0, opts) : ctx.plan(origin, route.to, t0, opts);
   }
   const LEAVE_KEY = 'route:leave';
-  const routeKey = () => `${endKey(route.from)}>${endKey(route.to)}|${viaIds().join(',')}|${route.bike}|${route.stepFree}`;
+  const routeKey = () => `${endKey(route.from)}>${endKey(route.to)}|${viaIds().join(',')}|${route.bike}|${route.stepFree}|${route.stepFree && route.avoidLifts}|${route.park}`;
   let guideKey = null; // (the route the live journey was started on)
   function routeActions(plan) {
     const guiding = ctx.isGuiding?.();
@@ -2930,11 +3422,7 @@ export function createSidePanel(root, ctx, handlers) {
       }
     }
     // The clock is simulated: a live journey or reminder means real time only at the real time.
-    const sim = ctx.isRealTime && !ctx.isRealTime()
-      ? h('p', { className: 'p-note muted route-sim' }, t('Times follow the simulation clock ({time}).', { time: hhmm(ctx.now()) }), ' ',
-        h('button', { type: 'button', className: 'link-button', onclick: () => ctx.goRealTime() }, t('Use the real time')))
-      : null;
-    return h('div', {}, buttons, remind, sim);
+    return h('div', {}, buttons, remind, simNote());
   }
 
   // The journey on the map; with stops on the way, the friends there wait and ride on with you.
@@ -2995,10 +3483,39 @@ export function createSidePanel(root, ctx, handlers) {
     const dt = Math.round((plan.duration - route.withSteps.duration) / 60);
     return h('div', { className: 'muted' }, dt >= 1 ? t('{n} min longer than with steps', { n: dt }) : t('As quick as with steps'));
   }
+  // The lifts out of order now on a step-free journey's way, and going round their stations
+  // (planner.js avoid), as long as the app knows of any.
+  const avoiding = () => (route.stepFree && route.avoidLifts ? liftsToAvoid(facilities(), equipment(), lineLabel) : null);
+  function setAvoidLifts(on) {
+    route.avoidLifts = on;
+    replan();
+  }
+  function liftNotice(plan) {
+    if (!plan.stepFree) return null;
+    const list = liftsOnTheWay(plan, facilities(), equipment(), lineLabel);
+    const swap = (on, label) => h('button', { type: 'button', className: 'btn btn-small', onclick: () => setAvoidLifts(on) }, label);
+    if (route.avoidLifts && !route.noWayRound) {
+      if (!route.around || ctx.isGuiding?.()) return null;
+      const dt = Math.round((plan.duration - route.around.duration) / 60);
+      return h('div', { className: 'lift-round' },
+        h('span', { className: 'muted' }, dt >= 1 ? t('Goes round the stations with a lift out of order: {n} min longer', { n: dt }) : t('Goes round the stations with a lift out of order')),
+        ' ', swap(false, t('Don’t go round them')));
+    }
+    if (!list.length) return null;
+    return h('section', { className: 'disruptions live-notice lift-notice' },
+      h('h3', {}, t('A lift is out of order on this way')),
+      h('ul', { className: 'live-list' }, list.map((x) =>
+        h('li', { className: 'live-item' }, liveBadge(x.lines[0]), h('div', {}, stationLink(stations.get(x.id)), h('span', { className: 'live-when' },
+          x.lifts >= x.out ? tn(x.lifts, '{out} of its {n} lift', '{out} of its {n} lifts', { out: x.out }) : EQUIPMENT.lift(x.out)))))),
+      h('p', { className: 'p-note muted' }, t('Metro İstanbul doesn’t say which lift it is: the way to your platform may still be open. Ask the station staff before you set off.')),
+      ctx.isGuiding?.() ? null
+        : route.noWayRound ? h('p', { className: 'p-note' }, t('There is no step-free way round these stations.'))
+        : swap(true, t('Go round these stations')));
+  }
   // What a step-free journey leaves out and can't know.
   const stepFreeAbout = (plan) =>
     plan.stepFree
-      ? h('p', { className: 'p-note muted' }, t('Step-free: walks along streets and paths without steps or escalators (OpenStreetMap; steps with a wheelchair ramp mapped on them count as step-free), and only lines boarded without steps. Left out: T2 and T3 (heritage trams with steps), the private motorboats (boarded over the side) and the cable cars (not known). OpenStreetMap has lifts at or beside every metro and Marmaray station; İETT’s buses and Şehir Hatları’s ferries are counted. Lifts are taken as working, and slopes, kerbs and the gap to the train aren’t known.'))
+      ? h('p', { className: 'p-note muted' }, t('Step-free: walks along streets and paths without steps or escalators (OpenStreetMap; steps with a wheelchair ramp mapped on them count as step-free), and only lines boarded without steps. Left out: T2 and T3 (heritage trams with steps), the private motorboats (boarded over the side) and the cable cars (not known). OpenStreetMap has lifts at or beside every metro and Marmaray station; İETT’s buses and Şehir Hatları’s ferries are counted. Lifts out of order are known only at Metro İstanbul’s stations; slopes, kerbs and the gap to the train aren’t known.'))
       : null;
 
   // ---- Flights: to an airport by a departure time, from one after landing ----
@@ -3087,6 +3604,120 @@ export function createSidePanel(root, ctx, handlers) {
     return h('div', { className: 'step-meta way-park' },
       ...tp('Parking: {fee} for {hours} at an İSPARK car park ({district}, zone {zone})', { hours: select, fee: tl(park.fee), district: park.district, zone: park.zone }));
   }
+  // ---- Park and ride (sim/parkRide.js): by car to a car park near a station, then by train ----
+  const PARK_SLOWER = 30 * 60; // (slower than the trains all the way by more than this: not worth naming)
+  const carLeg = (plan) => plan?.legs.find((l) => l.kind === 'car') ?? null;
+  const parkable = () => {
+    const a = endPos(route.from);
+    const b = endPos(route.to);
+    return Boolean(ctx.parkRide && a && b) && !viaIds().length && metresBetween(a, b) >= MIN_WAY;
+  };
+  function setPark(on) {
+    route.park = on;
+    if (on) route.useCheap = route.useCalm = false;
+    replan();
+  }
+  // How full a car park is right now (data/parks.js createParkSpaces; asked for when shown).
+  function spacesNow(park) {
+    if (!ctx.parkSpaces) return null;
+    ctx.parkSpaces.ask();
+    const now = ctx.parkSpaces.of(park.id);
+    if (!now) return null;
+    const time = liveTime(now.at);
+    if (!now.open) return h('span', { className: 'park-now full' }, t('closed now'));
+    return h('span', { className: `park-now${now.free === 0 ? ' full' : ''}` }, now.free === 0 ? t('full at {time}', { time }) : tn(now.free, '{n} space free at {time}', '{n} spaces free at {time}', { time }));
+  }
+  const parkFacts = (park) => [
+    tn(park.spaces, '{n} space', '{n} spaces'),
+    park.covered ? t('covered') : null,
+    park.hours ? t('open {from} – {to}', { from: hm(park.hours.open), to: hm(park.hours.close) }) : t('open day and night'),
+  ].filter(Boolean).join(' · ');
+  function carStep(leg) {
+    const { park } = leg;
+    const spaces = spacesNow(park);
+    return h('li', { className: 'step car' },
+      h('div', { className: 'step-title' }, t('Drive to {name}', { name: park.name })),
+      h('div', { className: 'step-meta' }, t('{km} km in traffic, about {n} min with parking', { km: (leg.metres / 1000).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: leg.metres < 10000 ? 1 : 0 }), n: mins(leg.end - leg.start) })),
+      h('div', { className: 'step-meta' }, `İSPARK · ${parkFacts(park)}`),
+      spaces ? h('div', { className: 'step-meta' }, spaces) : null);
+  }
+  // Against the trains all the way, and back to them.
+  function parkNote(plan) {
+    if (!route.park || ctx.isGuiding?.()) return null;
+    const off = h('button', { type: 'button', className: 'btn btn-small', onclick: () => setPark(false) }, t('By public transport all the way'));
+    if (route.noPark) return h('div', { className: 'park-note' }, h('span', { className: 'muted' }, t('No car park on the way fits this journey.')), ' ', off);
+    if (!carLeg(plan)) return null;
+    const d = route.byTrain ? Math.round((route.byTrain.duration - plan.duration) / 60) : null;
+    const text = d === null ? t('No way by public transport alone') : d >= 2 ? t('{n} min quicker than by public transport alone', { n: d }) : d <= -2 ? t('{n} min longer than by public transport alone', { n: -d }) : t('About as long as by public transport alone');
+    return h('div', { className: 'park-note' }, h('span', { className: 'muted' }, text), ' ', route.byTrain ? off : null);
+  }
+  // What a day with it costs, there and back, beside the car all the way.
+  function parkCostBox(plan) {
+    const leg = carLeg(plan);
+    const back = plan.fare ? fareBack(plan, fareCard, fareDay(plan)) : null;
+    const fares = (plan.fare?.total ?? 0) + (back?.total ?? 0);
+    const select = h('select', { className: 'lp-period way-hours', onchange: () => setParkHours(Number(select.value)) },
+      PARK_HOURS.map((n) => h('option', { value: String(n), defaultSelected: n === route.parkHours }, tn(n, '{n} hour', '{n} hours'))));
+    select.setAttribute('aria-label', t('Hours parked'));
+    const fee = parkFee(leg.park, route.parkHours);
+    const mine = 2 * (leg.fuel + leg.toll) + fee + fares;
+    // The car all the way: its petrol and tolls twice, and parking there (if İSPARK has any).
+    const a = endPos(route.from);
+    const b = endPos(route.to);
+    const car = ctx.carTrip?.(a, b, plan.depart);
+    const there = car && !car.none ? parkingAt(b, route.parkHours) : null;
+    const whole = car && !car.none ? 2 * (car.fuel + car.toll) + (there?.fee ?? 0) : null;
+    const half = leg.park.pd && new Date().toISOString().slice(0, 10) <= PD_HALF_UNTIL;
+    const row = (label, parts, total, best) => h('li', { className: best ? 'best' : '' }, h('span', {}, label, h('small', { className: 'muted' }, parts.filter(Boolean).join(' + '))), h('strong', { className: 'num' }, roughTL(total)));
+    return h('div', { className: 'park-cost' },
+      h('div', { className: 'park-cost-head' }, ...tp('There and back, parked for {hours}', { hours: select })),
+      h('ul', { className: 'month-rows' },
+        row(t('Park and ride'), [
+          t('~{fuel} petrol', { fuel: roughTL(2 * leg.fuel) }),
+          leg.toll ? t('{toll} tolls', { toll: tl(2 * leg.toll) }) : null,
+          t('{fee} parking', { fee: tl(fee) }),
+          t('{fare} fares', { fare: tl(fares) }),
+        ], mine, whole !== null && mine <= whole),
+        whole !== null
+          ? row(t('By car all the way'), [
+              t('~{fuel} petrol', { fuel: roughTL(2 * car.fuel) }),
+              car.toll ? t('{toll} tolls', { toll: tl(2 * car.toll) }) : null,
+              there?.fee ? t('{fee} parking', { fee: tl(there.fee) }) : t('parking there not known'),
+            ], whole, whole < mine)
+          : null),
+      half ? h('p', { className: 'p-note muted' }, t('İSPARK’s park and ride car parks were announced at half price until {date} for a car registered in the İstanbulkart app whose driver goes on by public transport. Which of them take part isn’t listed, so the full price is counted.', { date: dayAndMonth(PD_HALF_UNTIL) })) : null,
+    );
+  }
+  // In the list of other ways, unless it is the journey on show.
+  function parkRideRow(vs) {
+    const p = route.parkWay;
+    if (!p || route.park || ctx.isGuiding?.()) return null;
+    const leg = carLeg(p);
+    const codes = p.legs.filter((l) => l.kind === 'ride' || l.kind === 'bus');
+    return h('li', { className: 'way' },
+      h('div', { className: 'way-head' }, h('span', { className: 'way-name' }, t('Park and ride')), h('strong', { className: 'num' }, dur(p.duration)), vs(p.duration)),
+      h('div', { className: 'step-meta way-lines' }, t('{n} min by car', { n: mins(leg.end - leg.start) }), ` → ${leg.park.name} → `, codes.map((l) => (l.kind === 'bus' ? busBadge(l.code, false) : badge(l.line.code)))),
+      h('button', { type: 'button', className: 'btn btn-small btn-icon way-onmap', onclick: () => setPark(true) }, ico('parking'), t('Plan it that way')));
+  }
+  // Car parks near a station (its panel): the nearest two, with what they cost and how full they are.
+  const PARK_NEAR = 450; // m in a straight line
+  function parkingSection(station) {
+    const list = (ctx.parks?.() ?? [])
+      .map((park) => ({ park, m: metresBetween(station, park) }))
+      .filter((x) => x.m <= PARK_NEAR)
+      .sort((x, y) => x.m - y.m)
+      .slice(0, 2);
+    if (!list.length) return null;
+    return h('section', { className: 'parking' },
+      h('h3', {}, t('Parking nearby')),
+      h('ul', { className: 'live-list' }, list.map(({ park, m }) =>
+        h('li', { className: 'live-item' }, ico('parking', 'ico park-ico'), h('div', {},
+          h('div', {}, park.name),
+          h('span', { className: 'live-when' }, `${t('{n} m', { n: Math.max(10, Math.round(m / 10) * 10) })} · ${parkFacts(park)}`),
+          h('span', { className: 'live-when' }, t('{hour} for an hour, {day} for a day', { hour: tl(park.fees[0]), day: tl(park.fees.at(-1)) })),
+          spacesNow(park))))),
+      h('p', { className: 'p-note muted' }, t('İSPARK’s car parks, at its 2026 prices.')));
+  }
   function otherWays(plan) {
     const a = endPos(route.from);
     const b = endPos(route.to);
@@ -3097,7 +3728,7 @@ export function createSidePanel(root, ctx, handlers) {
       if (Math.abs(d) < 2) return h('span', { className: 'way-vs' }, t('about as long'));
       return h('span', { className: `way-vs ${d < 0 ? 'quicker' : 'slower'}` }, d < 0 ? t('{n} min quicker', { n: -d }) : t('{n} min longer', { n: d }));
     };
-    const rows = [];
+    const rows = [parkRideRow(vs)];
     const car = ctx.carTrip?.(a, b, plan.depart);
     if (car?.none === 'islands') rows.push(h('li', { className: 'way' }, h('span', { className: 'way-name' }, t('By car')), h('span', { className: 'muted' }, t('no cars on the Princes’ Islands'))));
     else if (car) {
@@ -3137,12 +3768,12 @@ export function createSidePanel(root, ctx, handlers) {
     if (walk && !(plan.legs.length === 1 && plan.legs[0].kind === 'walk')) {
       rows.push(h('li', { className: 'way' }, h('div', { className: 'way-head' }, h('span', { className: 'way-name' }, plan.stepFree ? t('On foot, without steps') : t('On foot')), h('strong', { className: 'num' }, dur(walk.seconds)), vs(walk.seconds)), h('div', { className: 'step-meta' }, t('{km} km', { km: (walk.metres / 1000).toFixed(1) }))));
     }
-    if (!rows.length) return null;
+    if (!rows.some(Boolean)) return null;
     const riding = plan.legs.some((l) => l.kind === 'ride' || l.kind === 'bus');
     const co2 = riding ? transitCO2(plan, stations) : 0;
     return h('div', { className: 'route-ways' },
       h('div', { className: 'route-ways-title' }, t('Other ways')),
-      h('ul', { className: 'ways' }, rows),
+      h('ul', { className: 'ways' }, rows.filter(Boolean)),
       riding && car?.co2 ? h('div', { className: 'step-meta' }, t('This journey: ~{kg} CO₂ a person, {r} of the car’s.', { kg: kg(co2), r: pct(Math.max(1, (100 * co2) / car.co2)) })) : null,
       h('p', { className: 'p-note muted' }, [
         t('Rough estimates.'),
@@ -3247,6 +3878,8 @@ export function createSidePanel(root, ctx, handlers) {
     if (next.to !== undefined) route.to = next.to;
     if (next.vias !== undefined) route.vias = next.vias.slice(0, MAX_VIAS);
     if (next.stepFree) route.stepFree = true; // (a shared link's; not remembered)
+    if (next.park) route.park = true;
+    if (next.now) route.when = { mode: 'now', at: null };
     const from = stationField(t('From'), 'from');
     const to = stationField(t('To'), 'to');
     route.inputs = { from: from.input, to: to.input };
@@ -3258,7 +3891,7 @@ export function createSidePanel(root, ctx, handlers) {
         route.vias[i] = st.id;
         input.value = st.name;
         replan();
-      }, { keepValue: true, shortcut: false });
+      }, { keepValue: true, shortcut: false, saved: ctx.saved });
       input.value = id ? stations.get(id)?.name ?? '' : '';
       const remove = h('button', { type: 'button', className: 'meet-remove', title: t('Remove'), ariaLabel: t('Remove stop {n}', { n: i + 1 }), onclick: () => { route.vias.splice(i, 1); showRoute({}); } }, '×');
       return h('label', { className: 'route-field route-via' }, h('span', { className: 'meet-tag small', ariaHidden: 'true', style: { background: PEOPLE_COLORS[i + 1], color: '#fff' } }, PEOPLE[i + 1]), h('span', { className: 'route-label' }, t('Stop')), h('div', { className: 'search' }, input, results), remove);
@@ -3315,6 +3948,7 @@ export function createSidePanel(root, ctx, handlers) {
       liveEl,
     );
     replan();
+    if (next.quiet) return; // (the start is being looked up: goTo)
     if (!route.from) setTimeout(() => from.input.focus(), 50);
     else if (!route.to) setTimeout(() => to.input.focus(), 50);
   }
@@ -3600,7 +4234,7 @@ export function createSidePanel(root, ctx, handlers) {
   function meetField(i) {
     const input = h('input', { type: 'search', className: 'route-input', placeholder: t('Choose a station'), autocomplete: 'off', spellcheck: false, ariaLabel: t('Person {p}', { p: PEOPLE[i] }) });
     const results = h('ul', { className: 'search-results', role: 'listbox', hidden: true });
-    createSearch({ input, results }, [...stations.values()], badge, (st) => setPerson(i, st.id), { keepValue: true, shortcut: false, onPlace: (p) => setPerson(i, ctx.place(p)) });
+    createSearch({ input, results }, [...stations.values()], badge, (st) => setPerson(i, st.id), { keepValue: true, shortcut: false, saved: ctx.saved, onPlace: (p) => setPerson(i, ctx.place(p)) });
     input.value = endName(meet.ids[i]);
     const remove =
       meet.ids.length > 2
@@ -3923,6 +4557,21 @@ export function createSidePanel(root, ctx, handlers) {
     return out;
   }
 
+  // Those as rows, the next two of each way; crossed out: gone before a walk of so many minutes.
+  function departureRows(deps, now0, walk = 0) {
+    if (!deps.length) return h('span', { className: 'muted' }, t('No more trains today.'));
+    return h('ul', { className: 'near-deps' }, deps.map((dep) =>
+      h('li', {},
+        badge(dep.code),
+        h('span', { className: 'near-dir', title: dep.end?.name }, dep.end ? `→ ${shortName(dep.end.name)}` : t('↻ loop')),
+        h('span', { className: 'near-times' },
+          // The next two within the hour (or the first one, whenever it is).
+          dep.list.filter((a, j) => j === 0 || a.departIn <= 3600).slice(0, 2).map((a) => {
+            const label = a.departIn > 3600 ? t('at {time}', { time: hhmm(now0 + a.departIn) }) : formatEta(Math.max(0, a.departIn));
+            return h('span', { className: `near-eta${a.departIn < walk * 60 ? ' missed' : ''}` }, label);
+          })))));
+  }
+
   function renderNearLive(v) {
     const now0 = ctx.now();
     return [
@@ -3932,38 +4581,12 @@ export function createSidePanel(root, ctx, handlers) {
         v.stations.map(({ station, metres }) => {
           const walk = Math.max(1, Math.round(metres / WALK_M_PER_MIN));
           const dist = metres < 1000 ? t('{n} m', { n: Math.round(metres / 10) * 10 }) : t('{n} km', { n: (metres / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) });
-          const deps = departuresFrom(station, now0);
           return h(
             'li',
             {},
             h('button', { type: 'button', className: 'near-name link-button', onclick: () => handlers.onSelectStation?.(station) }, station.name),
             h('span', { className: 'muted' }, t('{d} · about {w} min on foot', { d: dist, w: walk })),
-            deps.length
-              ? h(
-                  'ul',
-                  { className: 'near-deps' },
-                  deps.map((dep) =>
-                    h(
-                      'li',
-                      {},
-                      badge(dep.code),
-                      h('span', { className: 'near-dir' }, dep.end ? `→ ${dep.end.name}` : t('↻ loop')),
-                      h(
-                        'span',
-                        { className: 'near-times' },
-                        // The next two within the hour (or the first one, whenever it is).
-                        dep.list
-                          .filter((a, j) => j === 0 || a.departIn <= 3600)
-                          .slice(0, 2)
-                          .map((a) => {
-                            const label = a.departIn > 3600 ? t('at {time}', { time: hhmm(now0 + a.departIn) }) : formatEta(Math.max(0, a.departIn));
-                            return h('span', { className: `near-eta${a.departIn < walk * 60 ? ' missed' : ''}` }, label);
-                          }),
-                      ),
-                    ),
-                  ),
-                )
-              : h('span', { className: 'muted' }, t('No more trains today.')),
+            departureRows(departuresFrom(station, now0), now0, walk),
           );
         }),
       ),
@@ -4063,7 +4686,7 @@ export function createSidePanel(root, ctx, handlers) {
       patch(liveEl, busV().live(view));
       if (busCharts?.isConnected) patch(busCharts, busV().charts(view));
     } else if (view.kind === 'reach') patch(liveEl, renderReachLive(view.station));
-    else if (view.kind === 'draw') patch(liveEl, renderDrawLive());
+    else if (view.kind === 'draw') updateDraw();
     else if (view.kind === 'near') patch(liveEl, renderNearLive(view));
     else if (view.kind === 'rider') patch(liveEl, renderRiderLive());
     else if (view.kind === 'route') {
@@ -4073,7 +4696,8 @@ export function createSidePanel(root, ctx, handlers) {
       if (!ctx.isPlaying?.() && meet.minute !== Math.floor(ctx.now() / 60)) recomputeMeet();
     }
     else {
-      patch(liveEl, renderOverviewLive());
+      patchOverview();
+      myPlaces?.live();
       renderCharts();
       updateCross();
     }
@@ -4098,9 +4722,45 @@ export function createSidePanel(root, ctx, handlers) {
     // Metro İstanbul said something new about its lines (main.js, data/live.js).
     liveChanged() {
       if (!liveEl) return;
-      if (view.kind === 'overview' && liveBox) fillLive();
+      if (view.kind === 'overview' && liveBox) { fillLive(); fillLiveTile(); }
       else if (view.kind === 'line' && newsBox) fillLineNews(view.code);
-      else if (view.kind === 'route') patch(liveEl, renderRouteLive());
+      else if (view.kind === 'station') patch(liveEl, renderStationLive(view.station));
+      else if (view.kind === 'route') {
+        // (round the lifts out of order: they may be other ones now)
+        if (route.stepFree && route.avoidLifts && !ctx.isGuiding?.() && !ctx.isPlaying?.() && route.avoidAt !== (equipment()?.at ?? null)) replan();
+        else patch(liveEl, renderRouteLive());
+      }
+    },
+    // Home, work, a favourite station or the last searches changed (data/saved.js).
+    // Another weather forecast (data/weather.js): what the overview says of it, not under someone typing.
+    forecastChanged() {
+      if (view.kind !== 'overview' || root.contains(document.activeElement) && document.activeElement.matches('input, select')) return;
+      const open = root.querySelector('.ov-tools details.event-day[open] .sum-icon')?.classList[1];
+      const top = root.scrollTop;
+      showOverview();
+      const again = open && root.querySelector(`.ov-tools details.event-day .${open}`)?.closest('details');
+      if (again) again.open = true;
+      syncTiles();
+      root.scrollTop = top;
+    },
+    savedChanged() {
+      if (view.kind === 'overview') { myPlaces?.changed(); syncTiles(); }
+      else if (view.kind === 'station') root.querySelector('.p-star')?.replaceWith(starButton(view.station));
+      else if (view.kind === 'route' && route.inputs) {
+        for (const key of ['from', 'to']) if (document.activeElement !== route.inputs[key]) route.inputs[key].value = endName(route[key]);
+      }
+    },
+    // Home, or to work, from where one is ('home' | 'work').
+    goTo: (kind) => goTo(kind),
+    // The car parks are in (main.js, data/parks.js), or how full they are right now.
+    parksReady() {
+      if (view.kind === 'route' && !ctx.isGuiding?.() && !ctx.isPlaying?.()) replan();
+      else this.parksChanged();
+    },
+    parksChanged() {
+      if (!liveEl) return;
+      if (view.kind === 'route') patch(liveEl, renderRouteLive());
+      else if (view.kind === 'station') patch(liveEl, renderStationLive(view.station));
     },
     // The live journey took another way: show it (no planning again while it runs).
     guidePlan(plan) {
@@ -4108,7 +4768,7 @@ export function createSidePanel(root, ctx, handlers) {
       route.cheap = route.calm = null;
       route.useCheap = route.useCalm = false;
       route.base = undefined;
-      if (plan.fare === undefined) plan.fare = plan.legs.some((l) => l.kind !== 'walk' && l.kind !== 'bike') ? fareOf(plan, fareCard) : null;
+      if (plan.fare === undefined) plan.fare = plan.legs.some((l) => !onOwn(l)) ? fareOn(plan) : null;
       if (liveEl && view.kind === 'route') patch(liveEl, renderRouteLive());
     },
     guideEnded() {
@@ -4122,12 +4782,13 @@ export function createSidePanel(root, ctx, handlers) {
     },
     // The roads to drive along are in (main.js, sim/roadgraph.js): the car's way along them.
     roadsReady() {
-      if (view.kind === 'route' && liveEl) {
-        patch(liveEl, renderRouteLive());
-        showCarWay();
-      }
+      if (view.kind !== 'route' || !liveEl) return;
+      // (park and ride drives along them too: plan it again)
+      if ((route.park || route.parkWay) && !ctx.isGuiding?.() && !ctx.isPlaying?.()) return replan();
+      patch(liveEl, renderRouteLive());
+      showCarWay();
     },
-    route: () => ({ from: route.from, to: route.to, vias: viaIds(), stepFree: route.stepFree }),
+    route: () => ({ from: route.from, to: route.to, vias: viaIds(), stepFree: route.stepFree, park: route.park }),
     // The end of the route still to choose ('from', 'to'), or null.
     routeOpenEnd: () => (!route.from ? 'from' : !route.to ? 'to' : null),
     // The end whose box has the cursor ('from', 'to'), or null.

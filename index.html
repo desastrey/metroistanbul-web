@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MetroIstanbul</title>
   <meta name="description" content="İstanbul raylı sistem simülasyonu: tarifeye göre çalışan trenler, rota planlayıcı, seyahat süreleri. Resmî uygulama değildir.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap">
   <link rel="stylesheet" href="css/style.css">
   <!-- Start-up files asked for at once: without this, each level of imports was asked for only
      once the one before had come, and the data (js/data/loader.js) only once every module had
@@ -28,11 +25,17 @@
   <link rel="modulepreload" href="js/main.js">
   <link rel="modulepreload" href="js/data/closures.js">
   <link rel="modulepreload" href="js/data/drawn.js">
+  <link rel="modulepreload" href="js/data/faults.js">
   <link rel="modulepreload" href="js/data/history.js">
+  <link rel="modulepreload" href="js/data/holidays.js">
+  <link rel="modulepreload" href="js/data/facilities.js">
   <link rel="modulepreload" href="js/data/live.js">
   <link rel="modulepreload" href="js/data/loader.js">
+  <link rel="modulepreload" href="js/data/parks.js">
+  <link rel="modulepreload" href="js/data/saved.js">
   <link rel="modulepreload" href="js/data/scenario.js">
   <link rel="modulepreload" href="js/data/timetables.js">
+  <link rel="modulepreload" href="js/data/weather.js">
   <link rel="modulepreload" href="js/model/path.js">
   <link rel="modulepreload" href="js/model/train.js">
   <link rel="modulepreload" href="js/render/basemap.js">
@@ -42,7 +45,9 @@
   <link rel="modulepreload" href="js/render/historyLayer.js">
   <link rel="modulepreload" href="js/render/journeyPlayer.js">
   <link rel="modulepreload" href="js/render/mapRenderer.js">
+  <link rel="modulepreload" href="js/render/gridLayout.js">
   <link rel="modulepreload" href="js/render/schematic.js">
+  <link rel="modulepreload" href="js/render/schematicSea.js">
   <link rel="modulepreload" href="js/render/trainRenderer.js">
   <link rel="modulepreload" href="js/render/viewport.js">
   <link rel="modulepreload" href="js/render/weather.js">
@@ -50,8 +55,10 @@
   <link rel="modulepreload" href="js/sim/accessMap.js">
   <link rel="modulepreload" href="js/sim/busFleet.js">
   <link rel="modulepreload" href="js/sim/buses.js">
+  <link rel="modulepreload" href="js/sim/calendar.js">
   <link rel="modulepreload" href="js/sim/car.js">
   <link rel="modulepreload" href="js/sim/clock.js">
+  <link rel="modulepreload" href="js/sim/commute.js">
   <link rel="modulepreload" href="js/sim/closureImpact.js">
   <link rel="modulepreload" href="js/sim/config.js">
   <link rel="modulepreload" href="js/sim/critical.js">
@@ -63,6 +70,8 @@
   <link rel="modulepreload" href="js/sim/impact.js">
   <link rel="modulepreload" href="js/sim/incidents.js">
   <link rel="modulepreload" href="js/sim/loads.js">
+  <link rel="modulepreload" href="js/sim/onWay.js">
+  <link rel="modulepreload" href="js/sim/parkRide.js">
   <link rel="modulepreload" href="js/sim/passengers.js">
   <link rel="modulepreload" href="js/sim/planner.js">
   <link rel="modulepreload" href="js/sim/points.js">
@@ -71,6 +80,7 @@
   <link rel="modulepreload" href="js/sim/routing.js">
   <link rel="modulepreload" href="js/sim/scheduler.js">
   <link rel="modulepreload" href="js/sim/seaWeather.js">
+  <link rel="modulepreload" href="js/sim/timedClosures.js">
   <link rel="modulepreload" href="js/sim/simulation.js">
   <link rel="modulepreload" href="js/sim/suggest.js">
   <link rel="modulepreload" href="js/sim/sun.js">
@@ -88,6 +98,8 @@
   <link rel="modulepreload" href="js/ui/labels.js">
   <link rel="modulepreload" href="js/ui/lineLegend.js">
   <link rel="modulepreload" href="js/ui/marey.js">
+  <link rel="modulepreload" href="js/ui/myPlaces.js">
+  <link rel="modulepreload" href="js/ui/holidayPanel.js">
   <link rel="modulepreload" href="js/ui/reminders.js">
   <link rel="modulepreload" href="js/ui/sidePanel.js">
   <link rel="modulepreload" href="js/ui/timeline.js">
@@ -198,9 +210,7 @@
       <svg id="map" class="map" role="img" aria-label="Istanbul rail network map" data-i18n-attr="aria-label"></svg>
       <canvas id="trains" class="train-canvas" aria-hidden="true"></canvas>
     </div>
-    <div id="daylight" class="daylight" aria-hidden="true"></div>
     <canvas id="columns" class="columns-canvas" aria-hidden="true"></canvas>
-    <div id="sunlight" class="sunlight" aria-hidden="true"></div>
     <div id="fog" class="fog" aria-hidden="true"></div>
     <canvas id="weather" class="weather-canvas" aria-hidden="true"></canvas>
     <div id="scale-bar" class="scale-bar" aria-hidden="true"><span class="scale-line"></span><span class="scale-label"></span></div>
@@ -303,7 +313,7 @@
     </dl>
     <h3 id="about" data-i18n>About</h3>
     <div class="about" data-i18n-html="about"><p>MetroIstanbul is an independent project. It is not an official app and has no connection with Metro İstanbul, İBB, İETT, Şehir Hatları or TCDD. The vehicles, passengers and crowds are a simulation: check times and fares with the operators before you travel.</p>
-      <p>Data: stations, tracks, streets and coastline © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL) · boardings, İETT buses and traffic: <a href="https://data.ibb.gov.tr/" target="_blank" rel="noopener">İBB Açık Veri Portalı</a> (İBB Açık Veri Lisansı) · timetables: Metro İstanbul and Şehir Hatları · population: European Commission JRC, <a href="https://human-settlement.emergency.copernicus.eu/" target="_blank" rel="noopener">GHSL</a> (CC BY 4.0) · land cover: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0) · relief: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · terrain and satellite tiles: Esri</p></div>
+      <p>Data: stations, tracks, streets and coastline © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL) · boardings, İETT buses and traffic: <a href="https://data.ibb.gov.tr/" target="_blank" rel="noopener">İBB Açık Veri Portalı</a> (İBB Açık Veri Lisansı) · timetables: Metro İstanbul and Şehir Hatları · lifts, escalators and disruptions: Metro İstanbul · car parks: İSPARK · population: European Commission JRC, <a href="https://human-settlement.emergency.copernicus.eu/" target="_blank" rel="noopener">GHSL</a> (CC BY 4.0) · land cover: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0) · relief: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · weather forecast: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) · terrain and satellite tiles: Esri</p></div>
   </dialog>
 
   <!-- A route from or to any point: right-click on the map, or press and hold (main.js) -->
@@ -312,6 +322,8 @@
     <div class="map-menu-box" role="menu">
       <button type="button" role="menuitem" data-end="from" data-i18n>Route from here</button>
       <button type="button" role="menuitem" data-end="to" data-i18n>Route to here</button>
+      <button type="button" role="menuitem" class="menu-mine" data-save="home" data-i18n>My home is here</button>
+      <button type="button" role="menuitem" data-save="work" data-i18n>My work is here</button>
     </div>
   </div>
 

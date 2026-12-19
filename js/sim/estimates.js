@@ -11,6 +11,9 @@
 //                                                    closed stations),
 //             before:  { data, tracks, ridership } | null  without the closures,
 //             today:   { data, tracks } | null      today's network (what-if comparisons),
+//             closures: those for part of the day (timedClosures.js), on the network running for
+//                       what they cost and for access at a time; the rest judge whole days
+//                       without them,
 //             places, demand, substitutes (closures.js) }
 //
 // createEstimator(setup) -> { run(kind, args, onProgress) -> Promise of the result }
@@ -23,11 +26,13 @@
 // Results hold station ids and numbers only.
 
 import { attachTracks, buildNetwork } from '../data/loader.js';
+import { calendarState } from './calendar.js';
 import { BASE_SPAWN_RATE } from './config.js';
 import { demandFactor } from './demand.js';
 import { createPassengerSim } from './passengers.js';
 import { createRouter } from './routing.js';
 import { buildServices } from './scheduler.js';
+import { applyTimedClosures } from './timedClosures.js';
 import { estimateImpact } from './impact.js';
 import { estimateClosure, lineRoomOf } from './closureImpact.js';
 import { suggestLines } from './suggest.js';
@@ -47,14 +52,15 @@ export function createEstimateState(setup) {
   const built = new Map();
   const net = (name) => {
     if (!built.has(name)) {
-      const s = setup[name];
+      const s = setup[name === 'timed' ? 'current' : name];
       if (!s) throw new Error(`no ${name} network`);
       const network = buildNetwork(s.data);
       attachTracks(network, s.tracks);
-      const services = buildServices(network);
+      const timed = applyTimedClosures(network, buildServices(network), name === 'timed' ? setup.closures : []);
+      const { services } = timed;
       const router = createRouter(network, services);
-      const x = { network, services, router };
-      if (s.ridership !== undefined) {
+      const x = { network, services, router, timed };
+      if (s.ridership !== undefined && name !== 'timed') {
         const passengers = createPassengerSim(network, services, router, { places: setup.places, demand: setup.demand, ridership: s.ridership });
         x.passengers = passengers;
         x.rate = passengers.ridership ? passengers.ridership.rate : (t) => BASE_SPAWN_RATE * demandFactor(t);
@@ -68,7 +74,7 @@ export function createEstimateState(setup) {
 }
 
 export function runEstimate(state, kind, args, { samples, onProgress = () => {} }) {
-  const cur = state.net('current');
+  const cur = state.net((kind === 'closure' || kind === 'access') && state.setup.closures?.length ? 'timed' : 'current');
   if (kind === 'impact') {
     return estimateImpact({
       sampleTrip: cur.passengers.sampleTrip,
@@ -92,6 +98,7 @@ export function runEstimate(state, kind, args, { samples, onProgress = () => {} 
       routerWithout: (buses, stops = []) => cur.router.without(stops, [...buses]),
       lineRoom: lineRoomOf(cur.services),
       substitutes: state.setup.substitutes,
+      timed: cur.timed,
       labelOf: (code) => code.replace(/P\d+$/, ''),
       dayStart: args.dayStart,
       samples: samples.closure,
@@ -117,7 +124,7 @@ export function runEstimate(state, kind, args, { samples, onProgress = () => {} 
     if (!state.cells) throw new Error('data/access.bin is not one');
     const both = Boolean(state.setup.today);
     const run = (x, from, part, points) => {
-      x.planner ??= createPlanner(x.network, x.services);
+      x.planner ??= createPlanner(x.network, x.services, { closed: x.timed });
       return accessMap({ network: x.network, planner: x.planner, cells: state.cells, t: args.t, points, onProgress: (p) => onProgress(from + p * part) });
     };
     const now = run(cur, 0, both ? 0.5 : 1);
@@ -195,7 +202,7 @@ export function createEstimator(setup) {
         if (worker === false) return runLocally(job).then(resolve, reject);
         const id = ++nextId;
         jobs.set(id, job);
-        worker.postMessage({ type: 'run', id, kind, args });
+        worker.postMessage({ type: 'run', id, kind, args, calendar: calendarState() });
       });
     },
   };

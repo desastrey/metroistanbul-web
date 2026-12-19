@@ -1,8 +1,10 @@
 // Layers drawn on the vehicle canvas with the trains (trainRenderer.js setLayers):
 //
+// Close in only (PLAIN_ZOOM): zoomed out they crowded the map.
+//
 //   walkerLayer — people walking between two stations to change (passengers.js
 //                 forEachWalker): a small dot each (one simulated passenger, five people),
-//                 from the map's middle zooms in;
+//                 close in;
 //   flowLayer   — passengers on the move along the busy stretches: dots running along the
 //                 track each way, on the right of the direction of travel, closer together
 //                 and quicker the more people ride there in the last half hour (loads.js);
@@ -18,8 +20,8 @@ const TAU = Math.PI * 2;
 // ---- Walkers ----
 export function walkerLayer({ network, passengers, time, visible }) {
   return {
-    draw({ ctx, size, alpha, toScreen, width, height, colors }) {
-      if (!visible() || size < 0.75) return;
+    draw({ ctx, size, plain, alpha, toScreen, width, height, colors }) {
+      if (!visible() || plain) return;
       const r = 0.8 + 0.45 * Math.min(size, 2);
       ctx.globalAlpha = 0.55 * alpha;
       ctx.fillStyle = colors.ink;
@@ -101,8 +103,8 @@ export function flowLayer({ network, services, passengers, scale, time, visible,
   }
 
   return {
-    draw({ ctx, size, now, alpha, toScreen, width, height, view }) {
-      if (!visible()) return;
+    draw({ ctx, size, plain, now, alpha, toScreen, width, height, view }) {
+      if (!visible() || plain) return; // (zoomed out they read as trains)
       const lv = levels(time());
       if (!lv.size) return;
       const off = 2 + 1.5 * Math.min(size, 1.5); // px to the right of travel
@@ -210,8 +212,8 @@ export function shipLayer({ project, time, visible, metresPerUnit, closed = () =
   }
 
   return {
-    draw({ ctx, dpr, alpha, toScreen, width, height, view }) {
-      if (!visible()) return;
+    draw({ ctx, dpr, plain, alpha, toScreen, width, height, view }) {
+      if (!visible() || plain) return;
       const t = time();
       const path = laneOf();
       const metres = path.length * metresPerUnit();
@@ -240,13 +242,13 @@ export function shipLayer({ project, time, visible, metresPerUnit, closed = () =
   };
 }
 
-// Gulls wheeling over each ferry, close up: three each, on circles behind the boat (still,
+// Gulls wheeling over each ferry, close up: one each, closer in three, on circles behind the boat (still,
 // wings and all, while the clock is paused: motion() as for flowLayer).
 export function gullLayer({ vehicles, visible, motion }) {
   return {
     over: true,
-    draw({ ctx, size, alpha, toScreen, width, height }) {
-      if (!visible() || size < 1) return;
+    draw({ ctx, size, plain, alpha, toScreen, width, height }) {
+      if (!visible() || plain) return;
       const now = motion();
       ctx.globalAlpha = 0.95 * alpha;
       ctx.lineWidth = 1.4;
@@ -260,7 +262,7 @@ export function gullLayer({ vehicles, visible, motion }) {
         if (x < -40 || y < -40 || x > width + 40 || y > height + 40) continue;
         const back = ((v.angle + 180) * Math.PI) / 180;
         const seed = (typeof v.id === 'string' ? v.id.length * 31 + v.id.charCodeAt(v.id.length - 1) : v.id) || 0;
-        for (let g = 0; g < 3; g++) {
+        for (let g = 0; g < (size < 1.8 ? 1 : 3); g++) {
           const w = now / (1400 + g * 260) + g * 2.1 + seed;
           const R = (14 + g * 7) * Math.min(size, 2);
           const cx = x + Math.cos(back) * R * 1.2;

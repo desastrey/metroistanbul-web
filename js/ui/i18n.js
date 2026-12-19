@@ -1,22 +1,29 @@
-// Interface language: Turkish (default) or English.
+// Interface language: Turkish or English, by the browser's until one is chosen.
 //
 // t('English text {name}', { name }) returns the text in the current language: the English
 // text is the key, TR below holds the Turkish; anything missing falls back to English.
 // Placeholders in {braces} are filled from params. tp() does the same but returns an array
 // of parts, so a placeholder can be a DOM node (a station link in the middle of a sentence).
-// The language is kept in localStorage; changing it reloads the page.
+// A language chosen in the menu is kept in localStorage and goes first; changing it reloads the page.
 
 const STORE = 'metroistanbul.lang';
 export const LANGS = ['tr', 'en'];
+
+// The first of the browser's languages that the app has; English for those who read neither,
+// Turkish if the browser doesn't say.
+export function langFor(languages) {
+  const asked = (languages ?? []).filter(Boolean).map((l) => l.toLowerCase().split('-')[0]);
+  return asked.find((l) => LANGS.includes(l)) ?? (asked.length ? 'en' : 'tr');
+}
 
 export const lang = (() => {
   try {
     const saved = localStorage.getItem(STORE);
     if (LANGS.includes(saved)) return saved;
   } catch {
-    // Storage blocked: use the default.
+    // Storage blocked: go by the browser.
   }
-  return 'tr';
+  return langFor(navigator.languages?.length ? navigator.languages : [navigator.language]);
 })();
 
 export function setLang(next) {
@@ -34,7 +41,7 @@ export function t(en, params = {}) {
   return fill(lang === 'tr' ? (TR[en] ?? en) : en, params);
 }
 
-// Plural: English picks one / many; Turkish uses one form (the "many" key's translation).
+// Plural: English picks one / many; Turkish has one form, under both keys.
 export const tn = (n, one, many, params = {}) => t(n === 1 ? one : many, { n, ...params });
 
 // Like t(), as [text, node, text, …] for sentences with DOM nodes in them.
@@ -67,7 +74,7 @@ export const TR_HTML = {
     'Göstermek ya da gizlemek için bir hatta dokunun. Yapım aşamasındaki hatlar kesikli çizilir; <strong>Aç</strong> bir hattı bitmiş gibi çalıştırır, seyahat süreleri bugünle karşılaştırılır.',
   attribution: 'Kıyı çizgisi ve sokaklar © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları · Arazi: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · Arazi örtüsü: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a>',
   about:
-    '<p>MetroIstanbul bağımsız bir projedir. Resmî bir uygulama değildir; Metro İstanbul, İBB, İETT, Şehir Hatları ya da TCDD ile bir bağlantısı yoktur. Araçlar, yolcular ve kalabalık bir simülasyondur: yola çıkmadan önce saatleri ve ücretleri işletmecilerden kontrol et.</p><p>Veriler: istasyonlar, raylar, sokaklar ve kıyı © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları (ODbL) · binişler, İETT otobüsleri ve trafik: <a href="https://data.ibb.gov.tr/" target="_blank" rel="noopener">İBB Açık Veri Portalı</a> (İBB Açık Veri Lisansı) · tarifeler: Metro İstanbul ve Şehir Hatları · nüfus: Avrupa Komisyonu JRC, <a href="https://human-settlement.emergency.copernicus.eu/" target="_blank" rel="noopener">GHSL</a> (CC BY 4.0) · arazi örtüsü: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0) · yükselti: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · arazi ve uydu karoları: Esri</p>',
+    '<p>MetroIstanbul bağımsız bir projedir. Resmî bir uygulama değildir; Metro İstanbul, İBB, İETT, Şehir Hatları ya da TCDD ile bir bağlantısı yoktur. Araçlar, yolcular ve kalabalık bir simülasyondur: yola çıkmadan önce saatleri ve ücretleri işletmecilerden kontrol et.</p><p>Veriler: istasyonlar, raylar, sokaklar ve kıyı © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları (ODbL) · binişler, İETT otobüsleri ve trafik: <a href="https://data.ibb.gov.tr/" target="_blank" rel="noopener">İBB Açık Veri Portalı</a> (İBB Açık Veri Lisansı) · tarifeler: Metro İstanbul ve Şehir Hatları · asansörler, yürüyen merdivenler ve aksamalar: Metro İstanbul · otoparklar: İSPARK · nüfus: Avrupa Komisyonu JRC, <a href="https://human-settlement.emergency.copernicus.eu/" target="_blank" rel="noopener">GHSL</a> (CC BY 4.0) · arazi örtüsü: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0) · yükselti: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · hava tahmini: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) · arazi ve uydu karoları: Esri</p>',
 };
 export function translatePage(root = document) {
   document.documentElement.lang = lang;
@@ -82,7 +89,7 @@ export function translatePage(root = document) {
 export const TR = {
   // ---- Page (index.html)
   'Find a station': 'İstasyon bul',
-  'Find a station or a place': 'İstasyon ya da yer bul',
+  'Find a station or a place': 'İstasyon ya da yer',
   // What a place found by name is (topbar.js search)
   'University': 'Üniversite',
   'Hospital': 'Hastane',
@@ -248,7 +255,7 @@ export const TR = {
   'Departure pulses': 'Kalkış nabzı',
   'Crowd columns (3D)': 'Kalabalık sütunları (3B)',
   'In the 3D view, a column on each station as tall as the crowd waiting': '3B görünümde her istasyonda, bekleyen kalabalık kadar yükselen bir sütun',
-  'A ring spreads from a station as each vehicle leaves': 'Her araç kalkarken istasyondan bir halka yayılır',
+  'Close up, a ring spreads from a station as each vehicle leaves': 'Yakından bakınca, her araç kalkarken istasyondan bir halka yayılır',
   'What if {names} were open? {n} new station · travel times compare with today’s network': '{names} açık olsaydı? {n} yeni istasyon · seyahat süreleri bugünkü ağla karşılaştırılıyor',
   'What if {names} were open? {n} new stations · travel times compare with today’s network': '{names} açık olsaydı? {n} yeni istasyon · seyahat süreleri bugünkü ağla karşılaştırılıyor',
   'What if {names} were all open? {n} new station · travel times compare with today’s network': '{names} açık olsaydı? {n} yeni istasyon · seyahat süreleri bugünkü ağla karşılaştırılıyor',
@@ -767,6 +774,84 @@ export const TR = {
   'When it ends': 'Bittiği an',
   'Another event': 'Başka bir etkinlik',
   'Turn the event off': 'Etkinliği kapat',
+  // The way to work and home (sidePanel.js commuteCard)
+  'To work': 'İşe',
+  'Going home': 'Eve',
+  'by the real time, {time}': 'gerçek saatle, {time}',
+  'No way found now.': 'Şu an bir yol bulunamadı.',
+  'Leave at {time}': 'Çıkış {time}',
+  'in {n} min': '{n} dk sonra',
+  'Or:': 'Ya da:',
+  'A lift is out of order at {names}.': 'Arızalı asansör var: {names}.',
+  'Show the way': 'Yolu göster',
+  // The live journey with one's real location (guide.js)
+  'By your location you are still at {name}: {line} left at {time}.': 'Konumuna göre hâlâ {name} durağındasın: {line} kalktı ({time}).',
+  'Missed it?': 'Kaçırdın mı?',
+  'By your location you have ridden past {name}.': 'Konumuna göre {name} durağını geçtin.',
+  'Past your stop': 'Durağını geçtin',
+  'By your location you are away from this way.': 'Konumuna göre bu yolun dışındasın.',
+  'Another way?': 'Başka bir yol mu?',
+  'By your location {line} is about {n} min behind: you would miss {next} at {name}.': 'Konumuna göre {line} yaklaşık {n} dk geride: {name} durağında {next} kaçabilir.',
+  'By your location {line} is about {n} min behind.': 'Konumuna göre {line} yaklaşık {n} dk geride.',
+  'Your location is compared with the journey at the real time only': 'Konumun yolculukla yalnızca gerçek saatte karşılaştırılır',
+  'Following your real location': 'Gerçek konumun izleniyor',
+  'Your location is too rough here: going by the timetable': 'Konum burada çok belirsiz: tarifeye göre gidiliyor',
+  'No location now (a tunnel?): going by the timetable': 'Şu an konum yok (tünel olabilir): tarifeye göre gidiliyor',
+  'Follow my real location': 'Gerçek konumumu izle',
+  'Stop following my location': 'Konumumu izlemeyi bırak',
+
+  // Public holidays (holidayPanel.js, data/holidays.js)
+  'Public holidays': 'Resmî tatiller',
+  'New Year’s Eve': 'Yılbaşı gecesi',
+  'New Year’s Day': 'Yılbaşı',
+  'Eve of Ramazan Bayramı': 'Ramazan Bayramı arifesi',
+  'National Sovereignty and Children’s Day': 'Ulusal Egemenlik ve Çocuk Bayramı',
+  'Labour Day': 'Emek ve Dayanışma Günü',
+  'Eve of Kurban Bayramı': 'Kurban Bayramı arifesi',
+  'Democracy and National Unity Day': 'Demokrasi ve Millî Birlik Günü',
+  'Victory Day': 'Zafer Bayramı',
+  'Republic Day': 'Cumhuriyet Bayramı',
+  'Trains, trams and ferries run to the Saturday timetable.': 'Raylı sistemler ve vapurlar cumartesi tarifesiyle çalışır.',
+  'Trains, trams and ferries run to the Sunday timetable.': 'Raylı sistemler ve vapurlar pazar tarifesiyle çalışır.',
+  'As many passengers as on the religious holiday of April 2024: no morning rush, the fullest hours in the afternoon and evening.': 'Yolcu sayısı Nisan 2024’teki bayram günleri gibi: sabah yoğunluğu yok, en kalabalık saatler öğleden sonra ve akşam.',
+  'As many passengers as on the national holiday of April 2024 (the 23rd).': 'Yolcu sayısı 23 Nisan 2024’teki gibi.',
+  'As many passengers as on the eve of the religious holiday of April 2024: far fewer than on a weekday.': 'Yolcu sayısı Nisan 2024’teki arife günü gibi: hafta içinden çok daha az.',
+  'As many passengers as on a Sunday.': 'Yolcu sayısı bir pazar günü gibi.',
+  'Public transport is free with a personalised İstanbulkart.': 'Toplu taşıma kişiselleştirilmiş İstanbulkart’la ücretsiz.',
+  'Travel has usually been free with a personalised İstanbulkart; it isn’t announced for this day yet, so fares are counted in full.': 'Önceki yıllarda kişiselleştirilmiş İstanbulkart’la genellikle ücretsizdi; bu gün için henüz açıklanmadı, o yüzden ücretler tam sayılıyor.',
+  'All night, as a year before: {lines}.': 'Geçen yılki gibi bütün gece: {lines}.',
+  'Until {time}: {lines}.': '{time} saatine kadar: {lines}.',
+  'Timetables, nights and free travel are as on the same holidays before. Metro İstanbul and İBB announce each one’s a few days ahead: check theirs.': 'Tarife, gece seferleri ve ücretsiz ulaşım önceki yılların tatillerine göredir. Metro İstanbul ve İBB her tatilinkini birkaç gün önce duyurur; onlarınkine bakın.',
+  'in {n} day': '{n} gün sonra',
+  'in {n} days': '{n} gün sonra',
+  'The next holidays aren’t in the app yet.': 'Sonraki tatiller henüz uygulamada yok.',
+  'All of them': 'Hepsi',
+  'Another timetable, other passengers and often free travel. Pick one to see the network on that day.': 'Başka bir tarife, başka bir yolcu düzeni ve çoğu zaman ücretsiz ulaşım. Ağı o günde görmek için birini seçin.',
+  'Tomorrow': 'Yarın',
+  'day {n} of {of}': '{of} günün {n}. günü',
+  'Other holidays': 'Diğer tatiller',
+  'on a religious holiday': 'bir bayram günü',
+  'on a national holiday': 'bir ulusal bayram günü',
+  'on the eve of a religious holiday': 'bir arife günü',
+
+  // The weather forecast (data/weather.js, sidePanel.js)
+  'By the forecast, which makes cancellations likely; Şehir Hatları decides.': 'Tahmine göre iptal olasılığı yüksek; kararı Şehir Hatları verir.',
+  'sight down to {n} m': 'görüş en az {n} m',
+  'gusts up to {n} km/h': 'rüzgâr hamleleri en çok {n} km/sa',
+  '{weather} {a}–{b}, {peak}: boats are likely to be cancelled.': '{weather} {a}–{b}, {peak}: vapurlar büyük olasılıkla iptal olur.',
+  '{weather} {a}–{b}, {peak}: boats may be cancelled.': '{weather} {a}–{b}, {peak}: vapurlar iptal olabilir.',
+  'Forecast: Open-Meteo. Şehir Hatları decides; check its announcements.': 'Tahmin: Open-Meteo. Kararı Şehir Hatları verir; duyurularına bakın.',
+  'By the forecast': 'Tahmine göre',
+  'Forecast: {peak}. Boats are likely to be cancelled, so none of these leaves here.': 'Tahmin: {peak}. Seferler büyük olasılıkla iptal olur; burada da bu hatlardan sefer yok.',
+  'Forecast: {peak}. Boats may be cancelled; here they run.': 'Tahmin: {peak}. Seferler iptal olabilir; burada çalışıyorlar.',
+  'Asking for the forecast…': 'Hava tahmini alınıyor…',
+  'The forecast couldn’t be reached: the sea is taken as calm today.': 'Hava tahminine ulaşılamadı: bugün deniz sakin sayılıyor.',
+  'By the forecast nothing stops the boats today.': 'Tahmine göre bugün vapurları durduracak bir hava yok.',
+  'When boats are cancelled is an estimate from the wind and the sight. Şehir Hatları decides; check its announcements.': 'Seferlerin ne zaman iptal olacağı rüzgâra ve görüşe bakan bir kestirimdir. Kararı Şehir Hatları verir; duyurularına bakın.',
+  'ferries likely cancelled until {time}': '{time} saatine kadar seferler büyük olasılıkla iptal',
+  'Real rain': 'Gerçek yağmur',
+  'Rain over the city when the forecast has it, today and the next two days': 'Bugün ve sonraki iki gün, tahminde yağmur varsa şehrin üstüne yağmur yağar',
+
   'Weather at sea': 'Deniz durumu',
   'Lodos gale': 'Lodos fırtınası',
   'Poyraz gale': 'Poyraz fırtınası',
@@ -876,6 +961,20 @@ export const TR = {
   'That event’s stations aren’t on this network.': 'Bu etkinliğin istasyonları bu ağda yok.',
   // Closures (closures.js, closureImpact.js, sidePanel.js, main.js)
   'Close for a what-if': 'Kapat (ne olurdu?)',
+  When: 'Ne zaman',
+  'All day': 'Tüm gün',
+  'Between two times': 'Saat aralığı',
+  'Closes at': 'Kapanış saati',
+  'Opens at': 'Açılış saati',
+  'every day': 'her gün',
+  '{from}–{to} every day': 'Her gün {from}–{to}',
+  'Change the hours': 'Saatleri değiştir',
+  'Closed for part of the day': 'Günün bir bölümünde kapalı',
+  '{name} is closed at that hour: the journey uses the stations around it.': '{name} o saatte kapalı: yolculuk çevredeki istasyonları kullanıyor.',
+  'closed now, until {time}': 'şu an kapalı, {time} saatinde açılıyor',
+  'closed {from}–{to}': '{from}–{to} arası kapalı',
+  'closed until {time}': '{time} saatine kadar kapalı',
+  'open again': 'yeniden açıldı',
   'Critical stretches': 'Kritik kesimler',
   'Close it': 'Kapat',
   'Which stretch of line would cost the most time if it closed? Each one is closed in turn and the trips that ride it are sent around it; it takes a few seconds.':
@@ -917,8 +1016,20 @@ export const TR = {
   'today {time}': 'bugün {time}',
   'updated {when}': 'güncelleme: {when}',
   'Metro İstanbul, {when}:': 'Metro İstanbul, {when}:',
-  'From Metro İstanbul, at {time}; nothing on Marmaray, Metrobüs or the ferries. The simulation doesn’t follow the day’s faults.':
-    'Metro İstanbul’dan, saat {time} itibarıyla; Marmaray, Metrobüs ve vapurlar bu bilgide yok. Simülasyon günlük arızaları hesaba katmaz.',
+  'From Metro İstanbul, at {time}; nothing on Marmaray, Metrobüs or the ferries. The simulation doesn’t follow the day’s faults by itself.':
+    'Metro İstanbul’dan, saat {time} itibarıyla; Marmaray, Metrobüs ve vapurlar bu bilgide yok. Simülasyon günlük arızaları kendiliğinden hesaba katmaz.',
+  'Try it in the simulation': 'Simülasyonda dene',
+  'The stretch is as the announcement says. Check it before closing.': 'Kesim, duyuruda yazdığı gibi. Kapatmadan önce kontrol et.',
+  'The station is as the announcement says. Check it before closing.': 'İstasyon, duyuruda yazdığı gibi. Kapatmadan önce kontrol et.',
+  'The announcement says the whole line is closed.': 'Duyuruya göre hattın tamamı kapalı.',
+  'The announcement speaks of delays, not of a closed stretch: the whole of it is chosen. Pick the part to try without trains.':
+    'Duyuru kapalı bir kesimden değil, gecikmeden söz ediyor; tamamı seçildi. Trensiz denemek istediğin kesimi seç.',
+  'The announcement doesn’t say which part is closed: the whole line is chosen. Pick the stretch.': 'Duyuruda hangi kesimin kapalı olduğu yazmıyor; hattın tamamı seçildi. Kesimi sen seç.',
+  'From station': 'Buradan',
+  'To station': 'Buraya',
+  'Close it now': 'Şimdi kapat',
+  'The clock goes to now, and the overview shows which lines its passengers move to.': 'Saat şu ana alınır; yolcuların hangi hatlara kaydığı genel bakışta görünür.',
+  'Closed in the simulation too': 'Simülasyonda da kapalı',
   'Metro İstanbul no longer lists it: it may be over.': 'Metro İstanbul artık bunu bildirmiyor: sona ermiş olabilir.',
   'No trains between {a} and {b} since {date}: {why}.': '{date} tarihinden beri {a} ile {b} arasında tren yok: {why}.',
   'groundwater damaged the track by the points, which is being repaired': 'makas bölgesinde yeraltı suyu rayları bozdu, onarılıyor',
@@ -983,15 +1094,26 @@ export const TR = {
   'Saturdays {from} – {to}': 'cumartesi {from} – {to}',
   'Sundays {from} – {to}': 'pazar {from} – {to}',
   'Passenger flow': 'Yolcu akışı',
-  'Dots running along the busy stretches each way, closer together and quicker the more people ride there': 'Yoğun kesimlerde her yönde hat boyunca akan noktalar; ne kadar çok yolcu varsa o kadar sık ve hızlı',
+  'Close up, dots running along the busy stretches each way, closer together and quicker the more people ride there': 'Yakından bakınca, yoğun kesimlerde her yönde hat boyunca akan noktalar; ne kadar çok yolcu varsa o kadar sık ve hızlı',
   'People changing on foot': 'Yürüyerek aktarma yapanlar',
   'Close up, a dot for each passenger walking from one station to another': 'Yakınlaşınca, bir istasyondan diğerine yürüyen her yolcu için bir nokta',
   'Ships and gulls': 'Gemiler ve martılar',
-  'Tankers and cargo ships passing through the Bosphorus, and gulls over the ferries': 'Boğaz’dan geçen tankerler ve yük gemileri, vapurların üstünde martılar',
+  'Close up, tankers and cargo ships passing through the Bosphorus, and gulls over the ferries': 'Yakından bakınca, Boğaz’dan geçen tankerler ve yük gemileri, vapurların üstünde martılar',
   'İETT buses full this hour: {lines}. {n} went another way.': 'Bu saat dolan İETT otobüsleri: {lines}. {n} kişi başka yoldan gitti.',
   '{n} stretches of line have been more than half full lately: people choosing a route count a minute on them as up to 1.6 minutes.': 'Son yarım saatte {n} kesim yarıdan fazla doluydu: rota seçen yolcular bu kesimlerdeki bir dakikayı 1,6 dakikaya kadar sayıyor.',
   // Draw a line (draw.js, drawn.js, sidePanel.js, impact.js)
   'My line': 'Benim hattım',
+  'My line {n}': 'Benim hattım {n}',
+  'Lines drawn': 'Çizilen hatlar',
+  '+ Another line': '+ Bir hat daha',
+  'Name of the line': 'Hattın adı',
+  'Name of the station': 'İstasyonun adı',
+  'Drag a station to move it; click the track between two to put one in there. Type a new station’s name below.':
+    'Yerini değiştirmek için istasyonu sürükle; araya istasyon eklemek için iki istasyon arasındaki çizgiye tıkla. Yeni istasyonun adını aşağıdaki kutuya yaz.',
+  'Run the {n} lines': '{n} hattı çalıştır',
+  'Go on from the other end': 'Öbür uçtan devam et',
+  'The next stations go on from the first one': 'Yeni istasyonlar ilk istasyonun önüne eklenir',
+  'Remove this line': 'Bu hattı kaldır',
   Draw: 'Hat çiz',
   'Draw your own line (D)': 'Kendi hattını çiz (D)',
   'Draw your own line': 'Kendi hattını çiz',
@@ -1092,8 +1214,8 @@ export const TR = {
   'Dentur Avrasya motorboats, boarded over the side (OpenStreetMap: its Üsküdar pier wheelchair=no).': 'Dentur Avrasya motorları, yandan binilir (OpenStreetMap: Üsküdar iskelesi wheelchair=no).',
   'Motorboats, boarded over the side.': 'motorlar, yandan binilir.',
   'Prenstur motorboats, boarded over the side.': 'Prenstur motorları, yandan binilir.',
-  'Step-free: walks along streets and paths without steps or escalators (OpenStreetMap; steps with a wheelchair ramp mapped on them count as step-free), and only lines boarded without steps. Left out: T2 and T3 (heritage trams with steps), the private motorboats (boarded over the side) and the cable cars (not known). OpenStreetMap has lifts at or beside every metro and Marmaray station; İETT’s buses and Şehir Hatları’s ferries are counted. Lifts are taken as working, and slopes, kerbs and the gap to the train aren’t known.':
-    'Basamaksız: yürüyüşler merdiveni ve yürüyen merdiveni olmayan sokak ve yollardan gider (OpenStreetMap; üzerinde tekerlekli sandalye rampası işaretli merdivenler basamaksız sayılır), yalnızca basamaksız binilen hatlar kullanılır. Dışarıda kalanlar: T2 ve T3 (basamakla binilen nostaljik tramvaylar), özel motorlar (yandan binilir) ve teleferikler (bilinmiyor). OpenStreetMap\'te her metro ve Marmaray istasyonunda ya da hemen yanında asansör var; İETT otobüsleri ve Şehir Hatları vapurları kullanılır. Asansörler çalışıyor sayılır; yokuşlar, kaldırım kenarları ve trenle peron arasındaki boşluk bilinmiyor.',
+  'Step-free: walks along streets and paths without steps or escalators (OpenStreetMap; steps with a wheelchair ramp mapped on them count as step-free), and only lines boarded without steps. Left out: T2 and T3 (heritage trams with steps), the private motorboats (boarded over the side) and the cable cars (not known). OpenStreetMap has lifts at or beside every metro and Marmaray station; İETT’s buses and Şehir Hatları’s ferries are counted. Lifts out of order are known only at Metro İstanbul’s stations; slopes, kerbs and the gap to the train aren’t known.':
+    'Basamaksız: yürüyüşler merdiveni ve yürüyen merdiveni olmayan sokak ve yollardan gider (OpenStreetMap; üzerinde tekerlekli sandalye rampası işaretli merdivenler basamaksız sayılır), yalnızca basamaksız binilen hatlar kullanılır. Dışarıda kalanlar: T2 ve T3 (basamakla binilen nostaljik tramvaylar), özel motorlar (yandan binilir) ve teleferikler (bilinmiyor). OpenStreetMap\'te her metro ve Marmaray istasyonunda ya da hemen yanında asansör var; İETT otobüsleri ve Şehir Hatları vapurları kullanılır. Arızalı asansörler yalnızca Metro İstanbul istasyonlarında biliniyor; yokuşlar, kaldırım kenarları ve trenle peron arasındaki boşluk bilinmiyor.',
   'Flight departs': 'Uçuşun kalkış saati',
   'Flight lands': 'Uçuşun iniş saati',
   '✈ Flight departs': '✈ Uçuş kalkışı',
@@ -1173,6 +1295,101 @@ export const TR = {
   'Also:': 'Ayrıca:',
   'Buses that pass within 300 m of the station on their way to another one (İETT’s timetable, in traffic).':
     'İstasyonun 300 m yakınından geçip başka bir istasyona giden otobüsler (İETT tarifesi, trafikle).',
+  // Lifts, escalators and what a station has (data/facilities.js)
+  '{n} lift': '{n} asansör',
+  '{n} lifts': '{n} asansör',
+  '{n} escalator': '{n} yürüyen merdiven',
+  '{n} escalators': '{n} yürüyen merdiven',
+  '{n} moving walkway': '{n} yürüyen bant',
+  '{n} moving walkways': '{n} yürüyen bant',
+  'out of order': 'arızalı',
+  'being overhauled': 'bakımda',
+  'not in use': 'kullanım dışı',
+  'since {date}': '{date} tarihinden beri',
+  'the longest {since}': 'en eskisi {since}',
+  toilets: 'tuvalet',
+  'prayer room': 'mescit',
+  'baby room': 'bebek odası',
+  'At this station': 'Bu istasyonda',
+  'From Metro İstanbul; what is out of order, at {time}. It names a lift only by a code, so which one isn’t known.':
+    'Metro İstanbul’dan; arızalar saat {time} itibarıyla. Asansörü yalnızca bir kodla andığı için hangisi olduğu bilinmiyor.',
+  'From Metro İstanbul.': 'Metro İstanbul’dan.',
+  'Lifts and escalators': 'Asansörler ve yürüyen merdivenler',
+  '{n} lift out of service': '{n} asansör hizmet dışı',
+  '{n} lifts out of service': '{n} asansör hizmet dışı',
+  '{n} escalator or walkway out of service': '{n} yürüyen merdiven ya da bant hizmet dışı',
+  '{n} escalators and walkways out of service': '{n} yürüyen merdiven ve bant hizmet dışı',
+  'A lift is out of order on this way': 'Bu yolda arızalı asansör var',
+  '{out} of its {n} lift': 'tek asansörü',
+  '{out} of its {n} lifts': '{n} asansöründen {out} tanesi',
+  'Metro İstanbul doesn’t say which lift it is: the way to your platform may still be open. Ask the station staff before you set off.':
+    'Metro İstanbul hangi asansör olduğunu söylemiyor: peronunuza giden yol yine de açık olabilir. Yola çıkmadan istasyon görevlilerine sorun.',
+  'There is no step-free way round these stations.': 'Bu istasyonların çevresinden dolaşan basamaksız bir yol yok.',
+  'Go round these stations': 'Bu istasyonlardan kaçın',
+  'Don’t go round them': 'Kaçınma',
+  'Goes round the stations with a lift out of order': 'Asansörü arızalı istasyonlardan kaçınıyor',
+  'Goes round the stations with a lift out of order: {n} min longer': 'Asansörü arızalı istasyonlardan kaçınıyor: {n} dk daha uzun',
+  // My places (ui/myPlaces.js, data/saved.js)
+  'My places': 'Yerlerim',
+  'Home, work and your stations': 'Ev, iş ve istasyonlarınız',
+  Home: 'Ev',
+  Work: 'İş',
+  'Set home': 'Ev ekle',
+  'Set work': 'İş ekle',
+  'Go home': 'Eve git',
+  'Go to work': 'İşe git',
+  'Where is your home?': 'Eviniz nerede?',
+  'Where is your work?': 'İş yeriniz nerede?',
+  'It’s where I am now': 'Şu an bulunduğum yer',
+  'Or right-click the map (press and hold on a phone) and pick “My home is here”.': 'Ya da haritaya sağ tıklayın (telefonda basılı tutun) ve “Evim burası”nı seçin.',
+  'My home is here': 'Evim burası',
+  'My work is here': 'İş yerim burası',
+  'Home saved, in this browser only': 'Ev kaydedildi, yalnızca bu tarayıcıda',
+  'Work saved, in this browser only': 'İş kaydedildi, yalnızca bu tarayıcıda',
+  '{name} isn’t on this network': '{name} bu ağda yok',
+  'Kept in this browser only. Tap the star in a station’s panel and its next trains are here when the app opens.':
+    'Yalnızca bu tarayıcıda saklanır. Bir istasyonun panelindeki yıldıza dokunun: uygulama açıldığında sıradaki trenleri burada görünür.',
+  Change: 'Değiştir',
+  Edit: 'Düzenle',
+  Done: 'Bitti',
+  'Remove {name}': '{name} kaldır',
+  'Clear recent searches': 'Son aramaları temizle',
+  'Add to my stations': 'İstasyonlarıma ekle',
+  'Take off my stations': 'İstasyonlarımdan çıkar',
+  // Park and ride (sim/parkRide.js, data/parks.js)
+  'Park and ride': 'Park et, devam et',
+  'Plan it that way': 'Böyle planla',
+  'By public transport all the way': 'Tüm yol toplu taşımayla',
+  'No way by public transport alone': 'Yalnızca toplu taşımayla yol yok',
+  '{n} min quicker than by public transport alone': 'Yalnızca toplu taşımadan {n} dk daha hızlı',
+  '{n} min longer than by public transport alone': 'Yalnızca toplu taşımadan {n} dk daha uzun',
+  'About as long as by public transport alone': 'Yalnızca toplu taşımayla hemen hemen aynı süre',
+  'No car park on the way fits this journey.': 'Yol üzerinde bu yolculuğa uyan bir otopark yok.',
+  'Drive to {name}': 'Arabayla: {name}',
+  'Driving to {name}': 'Arabayla gidiyor: {name}',
+  'Parking at {name}': 'Park ediyor: {name}',
+  '{n} min by car': '{n} dk arabayla',
+  '{km} km in traffic, about {n} min with parking': 'trafikte {km} km, park etmekle birlikte yaklaşık {n} dk',
+  '{n} space': '{n} araçlık',
+  '{n} spaces': '{n} araçlık',
+  covered: 'kapalı',
+  'open {from} – {to}': '{from} – {to} arası açık',
+  'open day and night': 'gece gündüz açık',
+  'closed now': 'şu an kapalı',
+  'full at {time}': 'saat {time} itibarıyla dolu',
+  '{n} space free at {time}': 'saat {time} itibarıyla {n} boş yer',
+  '{n} spaces free at {time}': 'saat {time} itibarıyla {n} boş yer',
+  'There and back, parked for {hours}': 'Gidiş dönüş, {hours} parkla',
+  '{toll} tolls': '{toll} geçiş ücreti',
+  '{fee} parking': '{fee} otopark',
+  '{fare} fares': '{fare} bilet',
+  'By car all the way': 'Tüm yol arabayla',
+  'parking there not known': 'oradaki otopark bilinmiyor',
+  'İSPARK’s park and ride car parks were announced at half price until {date} for a car registered in the İstanbulkart app whose driver goes on by public transport. Which of them take part isn’t listed, so the full price is counted.':
+    'İSPARK’ın park et devam et otoparkları, plakası İstanbulkart uygulamasına kayıtlı olan ve yola toplu taşımayla devam edenlere {date} gününe kadar yarı fiyat olarak duyuruldu. Hangilerinin dahil olduğu listelenmediği için tam fiyat hesaplandı.',
+  'Parking nearby': 'Yakındaki otoparklar',
+  '{hour} for an hour, {day} for a day': 'bir saat {hour}, bir gün {day}',
+  'İSPARK’s car parks, at its 2026 prices.': 'İSPARK otoparkları, 2026 fiyatlarıyla.',
   // Journeys played on the map
   '▶ Play the journey': '▶ Yolculuğu oynat',
   '▶ Play the meet-up': '▶ Buluşmayı oynat',

@@ -10,6 +10,9 @@
 //   'season' (the default): each day draws its own weather from the month's chances
 //     (SEA_CLIMATE), with a generator seeded by the day and the month, as breakdowns are
 //     (incidents.js): jumping in time or replaying a day gives the same weather;
+//     On a real day the forecast covers (data/weather.js) its weather is the forecast's instead,
+//     and none is made up: boats stay in where they are likely to be cancelled, and where they only
+//     may be, they run and the panels say so (risks);
 //   a kind's id ('fog' | 'lodos' | 'poyraz'): that weather every day at its hours, as an
 //     event day comes back every day;
 //   'off': a calm sea.
@@ -94,9 +97,12 @@ export function linesStopped(lines, w) {
     .map((l) => l.code);
 }
 
+// forecast(d): day d's weather by the forecast (data/weather.js riskRuns: [] with none, or not known
+// yet), or null for a day it doesn't cover.
 // The weather of the days around the clock. lines: the network's lines; services: its services.
-// Spells: { id, kind (SEA_WEATHER entry), t0, t1 (simulation time), lines: [codes] }.
-export function createSeaWeather(services, lines, { mode = 'season', month = 1 } = {}) {
+// Spells: { id, kind (SEA_WEATHER entry), t0, t1 (simulation time), lines: [codes], peak (by the
+// forecast: its gusts or sight; else not there) }.
+export function createSeaWeather(services, lines, { mode = 'season', month = 1, forecast = () => null } = {}) {
   const byId = new Map(SEA_WEATHER.map((w) => [w.id, w]));
   const stopsOf = new Map(SEA_WEATHER.map((w) => [w.id, linesStopped(lines, w)]));
   const days = new Map(); // day index -> its spells
@@ -110,6 +116,10 @@ export function createSeaWeather(services, lines, { mode = 'season', month = 1 }
     if (byId.has(mode)) {
       const kind = byId.get(mode);
       return [spell(kind, base + hm(kind.from), base + hm(kind.to))];
+    }
+    const real = forecast(d);
+    if (real) {
+      return real.filter((x) => x.stop).map((x) => ({ ...spell(byId.get(x.id), base + x.stop[0], base + x.stop[1]), id: `${d}:${x.id}:${x.stop[0]}`, peak: x.peak }));
     }
     const r = rng(Math.imul(d + 1000, 2654435761) ^ (month * 40503));
     for (const kind of SEA_WEATHER) {
@@ -174,11 +184,20 @@ export function createSeaWeather(services, lines, { mode = 'season', month = 1 }
       month = m;
       reset();
     },
+    // Other dates for the same day numbers, or another forecast: every day's weather again.
+    restart: () => reset(),
     ensure,
     // The spell going on at time t, or null.
     at: (t) => all().find((s) => s.t0 <= t && t < s.t1) ?? null,
     // Spells touching day d (those kept: d around the clock).
     on: (d) => all().filter((s) => s.t1 > d * DAY && s.t0 < (d + 1) * DAY).sort((a, b) => a.t0 - b.t0),
+    // By the forecast, on day d: the hours boats may be cancelled in ({ id, kind, t0, t1, lines, peak,
+    // likely: whether they are likely to be in some of it }), or null where it doesn't say (another mode,
+    // a day it doesn't cover).
+    risks(d) {
+      const real = mode === 'season' ? forecast(d) : null;
+      return real?.map((x) => ({ id: `${d}:${x.id}:${x.from}`, kind: byId.get(x.id), t0: d * DAY + x.from, t1: d * DAY + x.to, lines: stopsOf.get(x.id), peak: x.peak, likely: x.stop !== null })) ?? null;
+    },
     // The next spell starting after t, looking up to `days` days ahead (computed, not kept), or null.
     next(t, ahead = 21) {
       const d0 = Math.floor(t / DAY);

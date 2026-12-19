@@ -36,7 +36,6 @@ export const SERVICE_HOURS = {
 // Sunday their own.
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-export const dayTypeOf = (weekday) => (weekday === 5 ? 'saturday' : weekday === 6 ? 'sunday' : 'weekday');
 
 // A line's `headway` is its peak-hour value; at other times trains run less often.
 // Hour bands [from, to) with the factor the headway is multiplied by, per day type.
@@ -157,6 +156,16 @@ export const CROWD_TINT_FROM = 0.2;
 // Show waiting counts next to stations from this zoom level (1 = whole network);
 // overcrowded stations show theirs from zoom 2 (mapRenderer.js, ZOOM.crowdedCounts).
 export const LABEL_ZOOM = 6;
+// Zoomed out further than this the map is drawn plainly: trains as short bars inside their
+// line, boats and buses as small marks, small stations as small dots, no moving extras
+// (mapRenderer.js, trainRenderer.js, extras.js).
+export const PLAIN_ZOOM = 10; // (where lines part into two tracks: mapRenderer.js ZOOM.splitTracks)
+// Line width on screen (px) by zoom, up to where a line is drawn as its two tracks: thin over
+// the whole city, bolder as the map stops being plain.
+export const lineWidthAt = (zoom) => {
+  const z = Math.max(zoom, 0.01);
+  return z <= 4 ? Math.max(3, 3 + Math.log2(z)) : Math.min(8, 5 + 3 * Math.min(1, Math.log2(z / 4)));
+};
 
 // Simulated minutes before SIM_START, so stations and trains aren't empty at the start.
 export const WARMUP_SECONDS = 30 * 60;

@@ -5,6 +5,8 @@
 // Strokes keep their width on screen at any zoom (vector-effect: non-scaling-stroke);
 // stations are zero-length round-capped strokes, so they stay round dots too.
 
+import { smoothSegs } from '../model/path.js';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const el = (name, attrs = {}) => {
   const node = document.createElementNS(SVG_NS, name);
@@ -20,7 +22,7 @@ export function createHistoryLayer(svg, project) {
   // Segments of a line: [{ a, b, pts }] in world coordinates.
   function segments(line, track) {
     const sts = line.loop ? [...line.stations, line.stations[0]] : line.stations;
-    return sts.slice(1).map((b, i) => {
+    const segs = sts.slice(1).map((b, i) => {
       const a = sts[i];
       const geo = track?.[i] ?? [
         [a.lng, a.lat],
@@ -28,6 +30,9 @@ export function createHistoryLayer(svg, project) {
       ];
       return { a: a.id, b: b.id, pts: geo.map(([lng, lat]) => project(lng, lat)) };
     });
+    if (line.type === 'ferry') return segs;
+    const curves = smoothSegs(segs.map((s) => s.pts), line.loop); // (as loader.js attachTracks)
+    return segs.map((s, i) => ({ ...s, pts: curves[i] }));
   }
 
   return {

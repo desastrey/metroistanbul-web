@@ -19,7 +19,8 @@
 //
 // router.without(stops, buses): the same router with no trains leaving some stops in some
 // directions (stops: [[dirKey, stationId]], e.g. "M2-0" at Taksim: passengers.js, after the
-// last train or long before the first) and without some İETT buses (busKeys: full ones),
+// last train or long before the first; ['', stationId]: no way into a station nothing stops
+// at, timedClosures.js) and without some İETT buses (busKeys: full ones),
 // and with crowding: crowd = { key, factor(svc, i) } multiplies the time of the ride from
 // stop i of svc (1: as timetabled). { route, cost } that go round them; kept for the last
 // few sets.
@@ -440,6 +441,18 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
       },
     };
   }
+  let into = null; // station id -> the edges arriving at it (from another one or between its lines)
+  function edgesInto(id) {
+    if (!into) {
+      into = new Map();
+      for (const e of edges) {
+        const st = nodeStation[e.to];
+        if (!into.has(st)) into.set(st, []);
+        into.get(st).push(e);
+      }
+    }
+    return into.get(id) ?? [];
+  }
   const all = view(null);
   const views = new Map(); // "dirKey|stationId,…" -> view, the most recently used last
   const VIEWS = 12;
@@ -473,7 +486,7 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
       else {
         let blocked = null;
         const block = (e) => ((blocked ??= new Uint8Array(edges.length))[e.id] = 1);
-        for (const [dirKey, id] of stops) for (const e of rideOut.get(`${dirKey}|${id}`) ?? []) block(e);
+        for (const [dirKey, id] of stops) for (const e of dirKey === '' ? edgesInto(id) : (rideOut.get(`${dirKey}|${id}`) ?? [])) block(e);
         for (const bk of buses) for (const e of busEdges.get(bk) ?? []) block(e);
         const parent = unblocked(crowd);
         v = blocked ? view(blocked, parent.weight, parent) : parent;

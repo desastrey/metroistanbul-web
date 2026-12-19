@@ -10,6 +10,9 @@
 // route is shown), keep a side offset on track shared by several lines, fade vehicles
 // in and out at the ends of their trips, and a pulsing halo on the selected one.
 
+import { PLAIN_ZOOM, lineWidthAt } from '../sim/config.js';
+import { textOn } from '../ui/labels.js';
+
 // Occupancy colour: neutral grey when nearly empty, then yellow → orange → red when full
 // (the same scale as the station crowd colours).
 export function occupancyColor(ratio) {
@@ -30,8 +33,16 @@ const CLOSE_ZOOM = 40;
 const CLOSE_SIZE = 2.4;
 const DETAIL_FROM = 0.62; // windows, nose caps and ferry cabins only from this size up
 const CARS_FROM = 1.05; // separate cars (gangways, roof units, lights) from this size up
-// Zoomed out further than this (size below; ~zoom 2.8), every vehicle is a small dot: shapes
-// that small strung along each line like beads and crowded the overview.
+// Zoomed out further than PLAIN_ZOOM every vehicle is a plain mark (drawMarks): a train a short
+// bar inside its own line, white or dark by the line's colour, with no edge, shadow or wake.
+// Whole trains with white rims there cut the lines into dashes and crowded the map. Lengths in
+// px at full size, by line type; they shrink with the vehicles' size.
+const BAR = { metro: 15, marmaray: 19, tram: 10, funicular: 7, cablecar: 5, bus: 7 };
+const BAR_WIDTH = 0.42; // of the line's width
+const BAR_LIGHT = '#ffffff';
+const BAR_DARK = '#23262c';
+const BOAT = 0.14; // a ferry's hull, of its full size; a little more closer in (+ 0.16 × size)
+// Only the selected vehicle is drawn as a dot or a capsule with its halo there.
 const DOTS_BELOW = 0.75;
 const BERTH_WIDTH = 14; // a ferry's beam (11.2 shape units) and a gap, between berths
 const BERTH_OUT = 15; // its centre half a length (32 units) out from the pier
@@ -353,6 +364,9 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
   const state = new Map(); // trip id -> { angle, born, sx, sy, train }
   let leaving = []; // [{ s, until }] vehicles fading out after their trip ended
   let size = 1; // fraction of full on-screen size
+  let plain = false; // zoomed out: marks instead of vehicles (PLAIN_ZOOM)
+  let zoomNow = 1;
+  let lineW = 5; // the lines' width on screen, px
   let lastTrains = [];
   let selectedId = null;
   let layers = []; // extra layers (setLayers, drawLayer)
@@ -400,6 +414,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
       body: cs.getPropertyValue('--vehicle').trim() || BODY,
       land: cs.getPropertyValue('--land').trim() || '#f4f2ec',
       dark: cs.getPropertyValue('color-scheme').includes('dark'),
+      boat: cs.getPropertyValue('--boat').trim() || HULL,
       // An interchange's ring: its dark outline on a light map, its light fill on a dark one.
       transferRing: cs.getPropertyValue(cs.getPropertyValue('color-scheme').includes('dark') ? '--transfer-fill' : '--transfer-stroke').trim() || '#1d1d1b',
     };
@@ -714,7 +729,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
       ctx.strokeStyle = '#fff';
       ctx.stroke();
       ctx.fillStyle = '#fff';
-      ctx.font = `800 ${Math.round(b * 1.5)}px Inter, system-ui, sans-serif`;
+      ctx.font = `800 ${Math.round(b * 1.5)}px -apple-system, system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('!', bx, by + 0.5);
@@ -722,71 +737,117 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
     ctx.globalAlpha = 1;
   }
 
-  // Zoomed out every vehicle is a dot in its line's colour with a white rim (drawVehicle):
-  // drawn together, one path per colour and alpha, instead of a fill and a stroke each — the
-  // same picture with a few dozen canvas calls instead of thousands (within a colour the rims
-  // now all go over the fills). The selected vehicle, with its halo, goes on its own as before.
-  // Vehicles of a colour closer than DOT_SPACING dots to one already drawn are left out: the
-  // Metrobüs, a bus every few seconds, was a solid string of beads hiding its own line.
-  // İETT buses (the bus layer) are smaller, fainter and further apart, under the rail and
-  // ferry dots: thousands of them at full size covered the city in blue.
-  // On a dark map the rim is the land's colour, not white: white rims on every dot drew each
-  // line as a white dashed line (Marmaray, M4) and the Metrobüs as a glaring string of pearls;
-  // a dot in its line's colour with a dark edge reads as a bead on the line instead.
-  // The Metrobüs (a bus every minute or so) keeps its dots further apart than the trains'.
-  const DOT_SPACING = 2.4; // radii between centres
-  const DENSE_SPACING = { bus: 4.2 }; // by line type, where vehicles follow closely
-  const BUS_DOT = { r: 0.7, alpha: 0.8, spacing: 3.2 }; // of a vehicle's radius / alpha / spacing
-  const DARK_RIM_ALPHA = 0.85;
-  function drawDots(queue, c, now) {
-    const rr = 2 + 2 * size;
-    const groups = new Map(); // "colour|alpha" -> [q]
-    const taken = new Map(); // colour -> Map(screen cell -> the dot drawn there)
+  // Zoomed out, every vehicle is a mark (BAR): drawn together, one path per colour, width and
+  // alpha, so hundreds take a few dozen canvas calls. The bar is the line's own contrast colour
+  // (textOn, as its badge's text). Coloured by crowding it is as wide as the line and has that
+  // colour. Ferries are small plain hulls; İETT buses faint specks on their streets.
+  // Vehicles of a line closer than a bar and a half to one already drawn are left out (the
+  // Metrobüs, a bus every few seconds, was a solid string hiding its own line), and over the
+  // whole city closer than BAR_APART px (every line looked like a railway's sleepers). Those
+  // shown stay until another is well into their space, and they come and go gradually.
+  // The selected vehicle, with its halo, goes on its own, last.
+  const BOAT_APART = 9; // px
+  const BAR_APART = 34; // px at zoom 1, less closer in
+  const WAYS_FROM = 2.4; // from this zoom each way is spaced on its own
+  const SHOW_RATE = 0.12; // of the way to shown or hidden, a frame
+  const BUS_SPECK = { r: 1.3, alpha: 0.75, apart: 9 }; // px
+  const barColors = new Map(); // line colour -> its bars'
+  const barColor = (color) => {
+    let b = barColors.get(color);
+    if (!b) barColors.set(color, (b = textOn(color) === '#fff' ? BAR_LIGHT : BAR_DARK));
+    return b;
+  };
+  function drawMarks(queue, c, now) {
+    const groups = new Map(); // key -> { kind, color, width, alpha, list }
+    const taken = new Map(); // line -> Map(screen cell -> the mark drawn there)
     const single = [];
-    for (const q of queue) {
+    const grow = Math.min(1, 0.25 + 0.75 * size);
+    const apart = BAR_APART / Math.max(1, zoomNow) ** 0.8;
+    // (Standing at an interchange, a train is under its ring: a bar struck the ring through.)
+    const fade = (q, to) => {
+      const was = q.s.shown ?? to;
+      q.s.shown = reducedMotion || Math.abs(to - was) < 0.06 ? to : was + (to - was) * SHOW_RATE;
+      return Math.round(q.s.shown * 6) / 6;
+    };
+    const shownFirst = [...queue].sort((a, b) => Number((b.s.shown ?? 0) > 0.5) - Number((a.s.shown ?? 0) > 0.5));
+    for (const q of shownFirst) {
       if (q.t.id === selectedId) {
         single.push(q);
         continue;
       }
-      const cell = rr * (q.t.bus ? BUS_DOT.r * BUS_DOT.spacing : (DENSE_SPACING[q.t.line.type] ?? DOT_SPACING));
-      let cells = taken.get(q.t.line.color);
-      if (!cells) taken.set(q.t.line.color, (cells = new Map()));
-      const cx = Math.floor(q.sx / cell);
-      const cy = Math.floor(q.sy / cell);
-      let near = false;
-      for (let i = cx - 1; i <= cx + 1 && !near; i++) {
-        for (let j = cy - 1; j <= cy + 1 && !near; j++) {
-          const o = cells.get(i * 1e5 + j);
-          if (o && Math.hypot(o.sx - q.sx, o.sy - q.sy) < cell) near = true;
+      const { type, code, color } = q.t.line;
+      const kind = q.t.bus ? 'speck' : type === 'ferry' ? 'boat' : 'bar';
+      if (kind === 'bar' && q.t.state === 'dwelling' && q.t.at && !byLoad && (stationMark?.(q.t.at.id)?.r ?? 0) > lineW * 0.5) continue;
+      q.len = (BAR[type] ?? BAR.metro) * grow;
+      {
+        // (Each way on its own: trains passing each other both show. Boats at one pier: one.)
+        const way = q.t.bus ? 'bus' : kind === 'boat' ? 'boat' : zoomNow < WAYS_FROM ? code : `${code}|${q.angle < 90 && q.angle >= -90 ? 0 : 1}`;
+        const cell = q.t.bus ? BUS_SPECK.apart : kind === 'boat' ? BOAT_APART : Math.max(q.len * 1.5, apart);
+        let cells = taken.get(way);
+        if (!cells) taken.set(way, (cells = new Map()));
+        const cx = Math.floor(q.sx / cell);
+        const cy = Math.floor(q.sy / cell);
+        let near = false;
+        for (let i = cx - 1; i <= cx + 1 && !near; i++) {
+          for (let j = cy - 1; j <= cy + 1 && !near; j++) {
+            const o = cells.get(i * 1e5 + j);
+            if (o && Math.hypot(o.sx - q.sx, o.sy - q.sy) < cell * (q.s.shown > 0.5 ? 0.75 : 1)) near = true;
+          }
         }
+        q.seen = fade(q, near ? 0 : 1);
+        if (!near) cells.set(cx * 1e5 + cy, q);
+        if (!q.seen) continue;
       }
-      if (near) continue;
-      cells.set(cx * 1e5 + cy, q);
-      const k = `${q.t.bus ? 'b' : 'v'}|${q.t.line.color}|${q.alpha}`;
+      const alpha = q.alpha * q.seen;
+      const fill = byLoad ? occupancyColor(loadOf?.(q.t) ?? 0) : kind === 'bar' ? barColor(color) : kind === 'speck' ? color : c.boat;
+      // (Funiculars, cable cars and the Metrobüs are drawn narrower: css.)
+      const share = type === 'funicular' ? 0.7 : type === 'cablecar' ? 0.7 : type === 'bus' ? 0.8 : 1;
+      const width = lineW * share * (byLoad ? 0.85 : BAR_WIDTH);
+      const k = `${kind}|${fill}|${width}|${alpha}`;
       let g = groups.get(k);
-      if (!g) groups.set(k, (g = []));
-      g.push(q);
+      if (!g) groups.set(k, (g = { kind, fill, width, alpha, list: [] }));
+      g.list.push(q);
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.lineWidth = c.dark ? 1.2 : 1;
-    const rim = c.dark ? c.land : 'rgba(255, 255, 255, 0.7)';
-    ctx.strokeStyle = rim;
-    // Buses first (underneath).
-    const ordered = [...groups.values()].sort((a, b) => Number(Boolean(b[0].t.bus)) - Number(Boolean(a[0].t.bus)));
-    for (const g of ordered) {
-      const bus = Boolean(g[0].t.bus);
-      const r = bus ? rr * BUS_DOT.r : rr;
-      ctx.globalAlpha = g[0].alpha * (bus ? BUS_DOT.alpha : 1);
-      ctx.beginPath();
-      for (const q of g) {
-        ctx.moveTo(q.sx + r, q.sy);
-        ctx.arc(q.sx, q.sy, r, 0, 2 * Math.PI);
+    ctx.lineCap = 'round';
+    // Buses first (underneath), then boats, then the trains.
+    const RANK = { speck: 0, boat: 1, bar: 2 };
+    for (const g of [...groups.values()].sort((a, b) => RANK[a.kind] - RANK[b.kind])) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = ctx.strokeStyle = g.fill;
+      ctx.globalAlpha = g.alpha * (g.kind === 'speck' ? BUS_SPECK.alpha : 1);
+      if (g.kind === 'boat') {
+        const k = (BOAT + 0.16 * size) * dpr;
+        for (const q of g.list) {
+          const a = (q.angle * Math.PI) / 180;
+          ctx.setTransform(Math.cos(a) * k, Math.sin(a) * k, -Math.sin(a) * k, Math.cos(a) * k, q.sx * dpr, q.sy * dpr);
+          ctx.fill(LOOKS.ferry.hull);
+        }
+        continue;
       }
-      ctx.fillStyle = g[0].t.line.color;
-      ctx.fill();
-      if (bus) continue; // (a rim would make a bus speck mostly white)
-      if (c.dark) ctx.globalAlpha *= DARK_RIM_ALPHA;
-      ctx.stroke();
+      ctx.beginPath();
+      for (const q of g.list) {
+        if (g.kind === 'speck') {
+          ctx.moveTo(q.sx + BUS_SPECK.r, q.sy);
+          ctx.arc(q.sx, q.sy, BUS_SPECK.r, 0, 2 * Math.PI);
+          continue;
+        }
+        const a = (q.angle * Math.PI) / 180;
+        const half = Math.max(0.5, (q.len - g.width) / 2); // (the round ends add a width)
+        ctx.moveTo(q.sx - Math.cos(a) * half, q.sy - Math.sin(a) * half);
+        ctx.lineTo(q.sx + Math.cos(a) * half, q.sy + Math.sin(a) * half);
+      }
+      if (g.kind === 'speck') ctx.fill();
+      else {
+        if (byLoad) {
+          // (an edge in the land's colour, to set the crowding's colour off the line's)
+          ctx.lineWidth = g.width + 2;
+          ctx.strokeStyle = c.land;
+          ctx.stroke();
+          ctx.strokeStyle = g.fill;
+        }
+        ctx.lineWidth = g.width;
+        ctx.stroke();
+      }
     }
     for (const q of single) drawVehicle(q.t, q.sx, q.sy, q.angle, q.alpha, c, now);
   }
@@ -911,7 +972,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
     ctx.globalCompositeOperation = 'screen';
     const r = Math.max(8, 16 * size) * dpr;
     // (Zoomed out, the İETT buses' glows would only be a haze over the city: left out.)
-    const dots = size < DOTS_BELOW;
+    const dots = plain;
     for (const q of list) {
       if (dots && q.t.bus) continue;
       ctx.globalAlpha = glow * 0.22 * q.alpha * glowWeight(q.t.line);
@@ -978,7 +1039,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const baseAlpha = isRouteMode?.() ? ROUTE_ALPHA : 1;
-    const env = { ctx, dpr, size, now, width, height, view: v, colors: c, alpha: baseAlpha, toScreen: (x, y) => [(x - v.x) / v.upp, (y - v.y) / v.upp] };
+    const env = { ctx, dpr, size, plain, now, width, height, view: v, colors: c, alpha: baseAlpha, toScreen: (x, y) => [(x - v.x) / v.upp, (y - v.y) / v.upp] };
     for (const l of layers) if (!l.over) drawLayer(l, env);
 
     const seen = new Set();
@@ -994,7 +1055,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
           ? fade
           : baseAlpha * fade * 0.6
         : baseAlpha * fade * (focusCode && t.line.code !== focusCode ? DIMMED_ALPHA : 1);
-      queue.push({ sx: s.sx, sy: s.sy, angle: s.angle, t, alpha });
+      queue.push({ sx: s.sx, sy: s.sy, angle: s.angle, t, alpha, s });
     };
 
     for (const t of trains) {
@@ -1025,8 +1086,8 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
         sx += Math.sin(a) * off;
         sy -= Math.cos(a) * off;
       }
-      // A ferry at or near a pier: its own berth along the shore (drawn as boats, not dots).
-      const b = t.line.type === 'ferry' && size >= DOTS_BELOW ? berth?.(t) : null;
+      // A ferry at or near a pier: its own berth along the shore (drawn as boats, not marks).
+      const b = t.line.type === 'ferry' && !plain ? berth?.(t) : null;
       if (b) {
         const k = b.w * size * LOOKS.ferry.scale;
         sx += (b.nx * b.slot * BERTH_WIDTH + b.ox * BERTH_OUT) * k;
@@ -1062,7 +1123,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
 
     if (selected) drawOne(selected, selected.train, 1);
     notePulses(trains, now);
-    if (!isRouteMode?.()) {
+    if (!isRouteMode?.() && !plain) {
       drawWakes(v, now);
       drawPulses(v, now);
     }
@@ -1070,9 +1131,11 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
     // Tilted, the far vehicles (higher up the plane) go first, so nearer ones stand in front.
     if (tiltNow > 0) queue.sort((p, q) => p.sy - q.sy);
     drawGlows(queue);
-    if (size < DOTS_BELOW && !byLoad) drawDots(queue, c, now);
+    // (Tilted, vehicles stand up from the map: drawn as themselves.)
+    const marks = plain && tiltNow === 0;
+    if (marks) drawMarks(queue, c, now);
     else for (const q of queue) drawVehicle(q.t, q.sx, q.sy, q.angle, q.alpha, c, now);
-    if (stationMark && size >= DOTS_BELOW) drawStationRings(queue, v, c);
+    if (stationMark && !marks) drawStationRings(queue, v, c);
     drawAlerts(queue, now);
     for (const l of layers) if (l.over) drawLayer(l, env);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1129,6 +1192,9 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
   // the vehicles each frame anyway, so drawing here too would do it twice.)
   function setScale(unitsPerPixel, zoom = 1) {
     size = sizeForZoom(zoom);
+    plain = zoom < PLAIN_ZOOM;
+    lineW = lineWidthAt(zoom);
+    zoomNow = zoom;
   }
 
   function setSelected(id) {
