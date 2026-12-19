@@ -430,11 +430,8 @@ p, .p-note, .p-meta { text-wrap: pretty; }
 /* (readable on the picture, in either theme) */
 .map.map-satellite .places:not(.close-up) .district:not(.off) { fill: #fff; opacity: 0.9; }
 .map.map-satellite .district .halo { stroke: #1b2420; }
+.map.map-satellite .water-label { fill: #cfe6f2; }
 .map.map-satellite .landcover { display: none; }
-/* Satellite: the imagery's water is a patchwork of pictures, some white with sun glare
-   (Küçükçekmece Lake, parts of the Marmara at close zoom), so the sea and lakes are drawn
-   over it in one deep water colour, letting a little of the picture through. */
-.map.map-satellite .sea { display: inline; fill: #173447; opacity: 0.96; }
 .map .tiles-relief { mix-blend-mode: multiply; opacity: 0.45; }
 /* The terrain map is light in either theme (Safari doesn't apply CSS filters to SVG
    images, so dimming it for the dark theme didn't work there): the map's own colours
