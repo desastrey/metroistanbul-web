@@ -74,11 +74,12 @@ export function createIncidents(services, { random = true } = {}) {
     const P = stops0[a].station.id;
     const slot0 = moving ? 0 : 1;
     const due0 = st0 + stops0[a].depart; // when the broken vehicle was due to leave P
-    // Gap: half the time between trains in this direction (all patterns together), so the
+    // Adaptive lines keep their signal gap even after a fault. For other lines
+    // use half the time between trains in this direction (all patterns together), so the
     // queue always clears: within [gapMin, gapMax], but never more than that half.
     const rate = (byDirKey.get(s0.dirKey) ?? []).reduce((sum, svc) => sum + 1 / (currentHeadway(svc, t1) ?? Infinity), 0);
     const half = rate > 0 ? 0.5 / rate : INCIDENTS.gapMax;
-    const gap = Math.min(half, INCIDENTS.gapMax, Math.max(INCIDENTS.gapMin, half));
+    const gap = s0.dispatch?.gap ?? Math.min(half, INCIDENTS.gapMax, Math.max(INCIDENTS.gapMin, half));
     const followers = [];
     for (const svc of byDirKey.get(s0.dirKey) ?? []) {
       const b = svc.stopIndex.get(P);

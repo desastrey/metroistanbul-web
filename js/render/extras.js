@@ -13,6 +13,7 @@
 //                 strait (SHIP_LANE) by the simulation clock, and gulls wheeling over the
 //                 ferries, drawn over them, when zoomed in.
 
+import { signalStates } from '../sim/dispatch.js';
 import { makePath, pointAlong } from '../model/path.js';
 
 const TAU = Math.PI * 2;
@@ -282,6 +283,48 @@ export function gullLayer({ vehicles, visible, motion }) {
           ctx.stroke();
         }
       }
+    },
+  };
+}
+
+// Each signal stands beside the platform, pointing towards the next stop.
+export function signalLayer(services, time, visible) {
+  const colors = ['#42dc9a', '#ffca54', '#ff656c'];
+  let second;
+  let states;
+  return {
+    draw({ ctx, plain, alpha, toScreen, width, height }) {
+      if (plain || !services.length) return;
+      const now = Math.floor(time());
+      if (second !== now) {
+        second = now;
+        states = services.map((s) => signalStates(s, now));
+      }
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#162538';
+      ctx.lineWidth = 2;
+      services.forEach((s, i) => {
+        if (!visible(s)) return;
+        const { stops } = s.profile;
+        states[i].forEach((aspect, j) => {
+          const a = stops[j].station;
+          const b = stops[j + 1].station;
+          const [x, y] = toScreen(a.x, a.y);
+          if (x < -30 || x > width + 30 || y < -30 || y > height + 30) return;
+          const [nx, ny] = toScreen(b.x, b.y);
+          const len = Math.hypot(nx - x, ny - y);
+          if (len < 55) return;
+          const dx = (nx - x) / len;
+          const dy = (ny - y) / len;
+          ctx.fillStyle = colors[aspect];
+          ctx.beginPath();
+          ctx.arc(x + dx * 20 - dy * 14, y + dy * 20 + dx * 14, 4, 0, TAU);
+          ctx.fill();
+          ctx.stroke();
+        });
+      });
+      ctx.restore();
     },
   };
 }

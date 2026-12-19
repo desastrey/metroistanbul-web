@@ -12,6 +12,7 @@
 // a few times per second. The live part is only replaced when its content changed,
 // so links in it stay clickable.
 
+import { dispatchStats, signalStates } from '../sim/dispatch.js';
 import { crowdColor, REACH_BANDS, reachBand, SAVED_BANDS, savedBand } from '../render/mapRenderer.js';
 import { readFault } from '../data/faults.js';
 import { DAY, hasNightService, nextArrivals, nextStart, serviceAt, serviceHoursOn, usualGap, weekdayOf } from '../sim/scheduler.js';
@@ -816,6 +817,8 @@ export function createSidePanel(root, ctx, handlers) {
       .slice(0, 8);
 
     const top = [
+      ctx.dispatch.size ? h('div', { className: 'dispatch-active' }, t('Adaptive service'), ' ',
+        [...ctx.dispatch].map((line) => h('button', { type: 'button', className: 'bar-label', dataset: { line } }, badge(line)))) : null,
       disruptions(ctx.incidents?.affectingAt(now0) ?? [], now0),
       ctx.events?.active() && s.event
         ? h('p', { className: 'p-event' }, '★ ', t('{n} on their way to or from {name}, {m} there or home', { n: formatCount(s.event - s.eventArrived), name: t(ctx.events.active().event.name), m: formatCount(s.eventArrived) }))
@@ -1149,6 +1152,20 @@ export function createSidePanel(root, ctx, handlers) {
 
   // ---------------- Line ----------------
 
+  function dispatchBoard(line, time) {
+    const ways = services.filter((s) => s.line === line);
+    const stats = dispatchStats(ways, time);
+    const labels = [t('Proceed'), t('Caution'), t('Stop signal')];
+    const light = (aspect, title) => h('span', { className: 'signal aspect-' + aspect, title, ariaLabel: title, role: 'img' });
+    return h('div', { className: 'dispatch-board' },
+      h('strong', {}, t('{n} extra trips today · {gap} s minimum gap', { n: stats.extra, gap: stats.gap })),
+      stats.held ? h('div', {}, t('{n} departures held for spacing', { n: stats.held })) : null,
+      ways.map((s) => h('div', { className: 'signal-row' }, '→ ' + s.terminus.name,
+        h('div', { className: 'signals' }, Array.from(signalStates(s, time), (v, i) =>
+          light(v, s.profile.stops[i].station.name + ' · ' + labels[v]))))),
+      h('div', { className: 'signal-key' }, labels.map((name, i) => h('span', {}, light(i, name), name))));
+  }
+
   function renderLineLive(line) {
     const trains = ctx.trains().filter((tr) => tr.line === line);
     let load = 0;
@@ -1183,6 +1200,7 @@ export function createSidePanel(root, ctx, handlers) {
       worksNotice([line.code]),
       timedNotice([line.code]),
       disruptions((ctx.incidents?.affectingAt(now0) ?? []).filter((i) => i.line === line), now0),
+      main.dispatch ? dispatchBoard(line, now0) : null,
       h('p', { className: `p-status${gap ? '' : ' closed'}` }, status),
       h(
         'div',
@@ -1202,6 +1220,15 @@ export function createSidePanel(root, ctx, handlers) {
     if (marey?.el.isConnected) marey.update(ctx.now(), ctx.trains().filter((tr) => tr.line === line));
   };
 
+  function fleetCard(line) {
+    const preview = ctx.preview(line);
+    if (!preview) return null;
+    return h('figure', { className: 'fleet-card' }, preview.image,
+      h('figcaption', {}, badge(line.code), line.type === 'tram'
+        ? t('Illustrative train · {n} sections', { n: preview.cars })
+        : t('Illustrative train · {n} cars', { n: preview.cars })));
+  }
+
   function showLine(code) {
     const line = lineByCode.get(code);
     const patterns = services.filter((s) => s.line === line && s.dir === 0 && !s.part);
@@ -1219,6 +1246,11 @@ export function createSidePanel(root, ctx, handlers) {
             h('button', { type: 'button', className: 'btn', onclick: () => ctx.draw.remove(code) }, t('Remove the line')),
           )
         : null,
+      fleetCard(line),
+      ctx.dispatchable.has(code) ? h('div', { className: 'dispatch-controls' },
+        h('button', { type: 'button', className: 'btn dispatch-toggle', ariaPressed: String(ctx.dispatch.has(code)), onclick: () => ctx.toggleDispatch(code) },
+          ctx.dispatch.has(code) ? t('Adaptive service · on') : t('Adaptive service · off')),
+        h('div', { className: 'p-note muted' }, t('Uses hourly entries to add trains. Changing this restarts the simulation.'))) : null,
       impactSection(line),
       liveEl,
       newsBox,
@@ -1737,6 +1769,7 @@ export function createSidePanel(root, ctx, handlers) {
         const note = (a) => {
           const parts = [];
           if (end && a.svc.terminus !== end) parts.push(noDot(t(' · to {name}', { name: a.svc.terminus.name })));
+          if (a.extra) parts.push(t('Extra service · simulation'));
           if (a.late >= 60) parts.push(noDot(t(' · {n} min late', { n: Math.round(a.late / 60) })));
           return parts.join(' · ');
         };
@@ -1781,7 +1814,7 @@ export function createSidePanel(root, ctx, handlers) {
               first.running ? 'button' : 'div',
               { type: first.running ? 'button' : undefined, className: `arr-when${soon ? ' soon' : ''}${first.late >= 60 ? ' late' : ''}`, title: firstTitle || undefined, ...trip(first) },
               h('span', { className: 'arr-eta' }, atPlatform ? h('i', { className: 'arr-dot', ariaHidden: 'true' }) : null, when(first)),
-              cap,
+              first.extra && first.late < 60 ? h('span', { className: 'arr-cap' }, t('Extra trip')) : cap,
             ),
           ),
         );
@@ -1863,6 +1896,27 @@ export function createSidePanel(root, ctx, handlers) {
     );
   }
 
+  function siteSection(station) {
+    const site = ctx.siteOf(station.id);
+    if (!site) return null;
+    const { entrances, platforms } = site;
+    return h('details', { className: 'site-list' },
+      h('summary', { className: 'site-summary' }, t('Entrances and platforms')),
+      h('p', { className: 'p-note muted' }, t('Nearby on OpenStreetMap · {g} entrances · {p} platform shapes. Coverage varies.', { g: entrances.length, p: platforms.length })),
+      h('div', { className: 'chips' },
+        h('button', { type: 'button', className: 'chip', onclick: () => ctx.zoomToSite(station) }, t('Zoom to station')),
+        [...entrances].sort((a, b) => a[2].localeCompare(b[2], lang, { numeric: true })).map(([lng, lat, ref, name]) => {
+          const point = { lng, lat };
+          const angle = Math.atan2((lng - station.lng) * Math.cos(station.lat * Math.PI / 180), lat - station.lat);
+          const arrow = '↑↗→↘↓↙←↖'[(Math.round(angle * 4 / Math.PI) + 8) % 8];
+          const label = name || [t('Entrance'), ref || arrow].join(' ');
+          return h('button', { type: 'button', className: 'chip', onclick: () => ctx.zoomToSite(point) },
+            label, ' · ', Math.round(metresBetween(station, point)), ' m');
+        }),
+      ),
+    );
+  }
+
   function showStation(station) {
     liveEl = h('div', { className: 'p-live' });
     setRoot(
@@ -1880,6 +1934,7 @@ export function createSidePanel(root, ctx, handlers) {
         h('button', { type: 'button', className: 'tool', onclick: () => handlers.onMeet?.({ ids: [station.id, null] }) }, ico('meet'), t('Meet up')),
         h('button', { type: 'button', className: 'tool', onclick: () => handlers.onBoard?.(station) }, ico('board'), t('Departure board')),
       ),
+      siteSection(station),
       liveEl,
       h('section', {}, h('h3', {}, t('Lines')), station.lines.map((code) => lineSection(station, code))),
       walkSection(station),
@@ -2530,6 +2585,7 @@ export function createSidePanel(root, ctx, handlers) {
 
     return [
       alert,
+      tr.extra ? h('strong', { className: 'dispatch-active' }, t('Extra service · simulation')) : null,
       h('section', { className: 'p-first' },
         h('h3', {}, t('Occupancy')),
         h('div', { className: 'occ' }, h('span', { className: 'occ-num' }, pct(ratio * 100)), h('span', { className: 'muted' }, t('{load} / {cap} passengers', { load: formatCount(load), cap: formatCount(cap) }))),
@@ -2575,6 +2631,7 @@ export function createSidePanel(root, ctx, handlers) {
           : t('{name} · towards {to}', { name: svc.pattern && svc.pattern !== svc.line.name ? svc.pattern : svc.line.name, to: svc.terminus.name }),
         back: true,
       }),
+      fleetCard(svc.line),
       h(
         'div',
         { className: 'p-actions' },
@@ -4729,6 +4786,11 @@ export function createSidePanel(root, ctx, handlers) {
     },
     view: () => view,
     // Metro İstanbul said something new about its lines (main.js, data/live.js).
+    sitesReady() {
+      if (view.kind !== 'station' || !liveEl) return;
+      const section = siteSection(view.station);
+      if (section) liveEl.before(section);
+    },
     liveChanged() {
       if (!liveEl) return;
       if (view.kind === 'overview' && liveBox) { fillLive(); fillLiveTile(); }

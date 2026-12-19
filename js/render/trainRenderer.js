@@ -65,7 +65,7 @@ const FADE_MS = 350; // fade in at the start of a trip, out at the end
 const TURN_RATE = 0.25; // fraction of the remaining turn applied per frame
 const DIMMED_ALPHA = 0.12; // other lines while one is in focus
 const ROUTE_ALPHA = 0.25; // all vehicles while a planned route is shown
-const CULL_PX = 30; // vehicles further than this outside the canvas are skipped
+const CULL_PX = 68; // vehicles further than this outside the canvas are skipped
 const OFF_MARGIN = 40; // px: more than any shared-track lane offset
 
 // Ferries are white in both themes, with a dark outline, so they read as boats.
@@ -264,6 +264,32 @@ const LOOKS = {
   // İETT city bus (busFleet.js): one short body, a little smaller than the rail vehicles.
   cityBus: consist({ cars: 1, len: 11, w: 5.6, gap: 0, nose: 1.2, r: 1.4, doors: 2, oneSide: true }),
 };
+// Representative formations, not vehicle assignments for individual departures.
+// Lengths are compressed for the map. Keep a distinct cab, roof and door layout.
+const FLEET = new Map();
+function fleet(codes, cars, len, w, doors, nose, options = {}) {
+  const look = consist({ cars, len, w, doors, nose, gap: options.gap ?? 0.65, r: options.r ?? 1.2 });
+  Object.assign(look, { cars, height: w * 0.62, scale: Math.min(1, 54 / look.length), ...options });
+  for (const code of codes.split(' ')) FLEET.set(code, look);
+}
+fleet('M1A M1B', 4, 10, 5.8, 3, 1.3, { r: 0.7, trim: '#c42c34' });
+fleet('M2', 8, 8.8, 6.6, 4, 2.5, { trim: '#127873' });
+fleet('M2S M6', 4, 9.2, 6.2, 3, 1.7, { r: 0.8, trim: '#395c88' });
+fleet('M3 M9', 4, 10.2, 6.4, 4, 2.1);
+fleet('M4', 4, 10.6, 6.6, 4, 2.9, { trim: '#bb234d' });
+fleet('M5', 6, 9.6, 6.5, 4, 3.1, { trim: '#583f77' });
+fleet('M7 M8 M12', 4, 10.5, 6.3, 4, 3.4, { r: 1.6 });
+fleet('M11', 4, 12.5, 6.4, 3, 4, { trim: '#128c9f' });
+fleet('MARMARAY', 10, 8.2, 6.6, 3, 2.3, { trim: '#1479ab' });
+fleet('T1', 5, 6.7, 5.5, 2, 2.8, { gap: 0.35 });
+fleet('T2', 1, 15, 6, 2, 1, { heritage: true, trim: '#ba2528' });
+fleet('T3', 2, 10, 5.7, 2, 1.6, { heritage: true, trim: '#b03e24' });
+fleet('T4', 3, 10.1, 5.9, 3, 1.6);
+fleet('T5', 5, 6.3, 5.5, 2, 3, { gap: 0.35, trim: '#00a69a' });
+fleet('T6', 4, 9, 6.1, 3, 2.8);
+const fleetOf = (line) => line.vehicle === 'vehicle' ? null : FLEET.get(line.code) ?? FLEET.get(line.label);
+const lookOf = (line) => line.vehicle === 'vehicle' ? LOOKS.cityBus : fleetOf(line) ?? LOOKS[line.type] ?? LOOKS.metro;
+
 // Funicular: the stepped floor of each car on the slope, as lines across the roofs.
 LOOKS.funicular.steps = shape((p) => {
   for (const x of [-6.2, -4.4, -2.6, 1.4, 3.2, 5]) {
@@ -437,7 +463,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
   }
 
   function drawVehicle(t, sx, sy, angle, alpha, c, now) {
-    const look = LOOKS[t.line.type] ?? LOOKS.metro;
+    const look = lookOf(t.line);
     const k = size * look.scale;
     const fill = byLoad ? occupancyColor(loadOf?.(t) ?? 0) : t.line.color;
     // Coloured by crowding, the colour is the information: fill the whole body then.
@@ -574,7 +600,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
     // Trains, trams, funiculars, Metrobüs. Small: one capsule in the line's colour with a
     // white rim and a lighter ridge, so it reads as a train on its line (a silver capsule
     // over the line cut it into dashes).
-    if (k < CARS_FROM) {
+    if (size < CARS_FROM) {
       shadowAt(look.capsule);
       raise(look.capsule, wallOf(fill));
       halo();
@@ -590,7 +616,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
       return;
     }
     if (look.doors && !byLoad) {
-      drawLivery(look, fill, selected, line, c, k, shadowAt, halo, raise);
+      drawLivery(ctx, look, fill, selected, line, c, k, shadowAt, halo, raise);
       return;
     }
     shadowAt(look.body);
@@ -631,7 +657,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
   // Silver livery (consist doors): body shaded from the roof's middle to its sides,
   // windows, doors in the line colour, bellows, roof gear and the cab ends.
   const silver = new Map(); // look -> gradient across the body (user space, so reusable)
-  function drawLivery(look, color, selected, line, c, k, shadowAt, halo, raise) {
+  function drawLivery(ctx, look, color, selected, line, c, k, shadowAt, halo, raise) {
     let g = silver.get(look);
     if (!g) {
       const hw = look.halfWidth;
@@ -648,11 +674,11 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
     halo();
     ctx.fillStyle = '#3a3e45';
     ctx.fill(look.bellows);
-    ctx.fillStyle = g;
+    ctx.fillStyle = look.heritage ? '#ffe7bc' : g;
     ctx.fill(look.body);
     ctx.shadowBlur = 0;
     const fine = k >= 1.4; // windows and door glass only once they are a few pixels across
-    ctx.fillStyle = color;
+    ctx.fillStyle = look.heritage ? look.trim : color;
     ctx.fill(look.doors);
     if (fine) {
       ctx.fillStyle = 'rgba(38, 44, 54, 0.88)';
@@ -674,8 +700,19 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
       ctx.fill(look.windows);
     }
     // Close up the doors carry the line colour; smaller, a wide stripe along the roof does.
-    ctx.fillStyle = color;
-    ctx.fill(fine ? look.roofStripe : look.ridge);
+    ctx.fillStyle = look.trim ?? color;
+    ctx.fill(fine && !look.heritage ? look.roofStripe : look.ridge);
+    if (look.heritage && fine) {
+      ctx.strokeStyle = '#413b36';
+      ctx.lineWidth = 0.35;
+      ctx.beginPath();
+      ctx.moveTo(-3, 0);
+      ctx.lineTo(0, -1.6);
+      ctx.lineTo(3, 0);
+      ctx.lineTo(0, 1.6);
+      ctx.closePath();
+      ctx.stroke();
+    }
     ctx.fillStyle = '#2b2f36';
     ctx.fill(look.rearEnd);
     ctx.fillStyle = 'rgba(12, 18, 28, 0.85)';
@@ -983,7 +1020,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
       const beam = beamSprite();
       for (const q of list) {
         if (q.t.state !== 'moving' || q.t.held) continue;
-        const look = LOOKS[q.t.line.type] ?? LOOKS.metro;
+        const look = lookOf(q.t.line);
         const k = size * look.scale * dpr;
         const a = (q.angle * Math.PI) / 180;
         const cos = Math.cos(a);
@@ -991,7 +1028,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
         // From the nose (about 15 shape units ahead of the middle), 46 long and 26 wide.
         ctx.setTransform(cos * k, sin * k, -sin * k, cos * k, q.sx * dpr, q.sy * dpr);
         ctx.globalAlpha = glow * 0.5 * q.alpha * (q.t.bus ? 0.6 : 1);
-        ctx.drawImage(beam, 13, -13, 46, 26);
+        ctx.drawImage(beam, look.length ? look.length / 2 - 1 : 13, -13, 46, 26);
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
@@ -1207,8 +1244,23 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
   function hitTest(x, y, maxDist) {
     let best = null;
     let bestD = maxDist;
+    const upp = view().upp;
     for (const t of lastTrains) {
-      const d = Math.hypot(t.x - x, t.y - y);
+      const pose = state.get(t.id);
+      let dx = x - (pose?.wx ?? t.x);
+      let dy = y - (pose?.wy ?? t.y);
+      // Select a long train along its full length, including its cab and tail.
+      const look = !plain && fleetOf(t.line);
+      if (look) {
+        const angle = ((pose?.angle ?? t.angle) * Math.PI) / 180;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const half = look.length * look.scale * size * upp / 2;
+        const along = Math.max(-half, Math.min(half, dx * cos + dy * sin));
+        dx -= along * cos;
+        dy -= along * sin;
+      }
+      const d = Math.hypot(dx, dy);
       if (d <= bestD) {
         bestD = d;
         best = t;
@@ -1239,6 +1291,19 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
 
   return {
     update,
+    preview(line) {
+      const look = fleetOf(line);
+      if (!look) return null;
+      const image = document.createElement('canvas');
+      image.width = 560;
+      image.height = 84;
+      const brush = image.getContext('2d');
+      const k = Math.min(10, 530 / look.length);
+      brush.setTransform(k, 0, 0, k, 280, 42);
+      const noop = () => {};
+      drawLivery(brush, look, line.color, false, 2 / k, null, k, noop, noop, noop);
+      return { image, cars: look.cars };
+    },
     setLayers(list) {
       layers = list;
     },

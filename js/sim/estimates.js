@@ -31,6 +31,7 @@ import { BASE_SPAWN_RATE } from './config.js';
 import { demandFactor } from './demand.js';
 import { createPassengerSim } from './passengers.js';
 import { createRouter } from './routing.js';
+import { configureDispatch } from './dispatch.js';
 import { buildServices } from './scheduler.js';
 import { applyTimedClosures } from './timedClosures.js';
 import { estimateImpact } from './impact.js';
@@ -58,6 +59,7 @@ export function createEstimateState(setup) {
       attachTracks(network, s.tracks);
       const timed = applyTimedClosures(network, buildServices(network), name === 'timed' ? setup.closures : []);
       const { services } = timed;
+      if (s.dispatch?.length) configureDispatch(services, s.ridership, new Set(s.dispatch));
       const router = createRouter(network, services);
       const x = { network, services, router, timed };
       if (s.ridership !== undefined && name !== 'timed') {

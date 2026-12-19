@@ -21,7 +21,7 @@
 // modulepreload list).
 
 const RELEASE = true;
-const VERSION = 'metroistanbul-v83-44302e3d38';
+const VERSION = 'metroistanbul-v84-4392555a02';
 // Cache Storage is shared by all sites on this origin, including other project folders.
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
@@ -44,6 +44,7 @@ const APP_FILES = [
   'data/landcover-phone.webp',
   'data/landmarks.json',
   'data/lines.json',
+  'data/station-sites.json',
   'data/places.json',
   'data/ridership.json',
   'data/tracks.json',
@@ -82,6 +83,7 @@ const APP_FILES = [
   'js/render/extras.js',
   'js/render/historyLayer.js',
   'js/render/mapRenderer.js',
+  'js/render/stationSites.js',
   'js/render/gridLayout.js',
   'js/render/schematic.js',
   'js/render/schematic.worker.js',
@@ -129,6 +131,7 @@ const APP_FILES = [
   'js/sim/heap.js',
   'js/sim/planner.js',
   'js/sim/routing.js',
+  'js/sim/dispatch.js',
   'js/sim/scheduler.js',
   'js/sim/simulation.js',
   'js/sim/sun.js',

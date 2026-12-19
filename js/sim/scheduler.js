@@ -126,6 +126,18 @@ function lowerBound(starts, x) {
 // that is for a part of a trip, timedClosures.js.) Kept per service for each such mix.
 const mixes = new WeakMap(); // svc.starts -> Map(key -> departures)
 export function startsOn(svc, d) {
+  const base = scheduledStarts(svc, d);
+  return svc.dispatch ? svc.dispatch.plan(base, d).starts : base;
+}
+
+export function isExtraTrip(svc, k) {
+  if (!svc.dispatch) return false;
+  const day = Math.floor(k / TRIPS_PER_DAY);
+  const plan = svc.dispatch.plan(scheduledStarts(svc, day), day);
+  return plan.extra.has(plan.starts[k - day * TRIPS_PER_DAY]);
+}
+
+export function scheduledStarts(svc, d) {
   const run = runsAs(d);
   const night = nightAs(d);
   const extra = holidayOf(d)?.night?.find((n) => n.lines.includes(svc.line.code)) ?? null;
@@ -283,7 +295,7 @@ export function serviceAt(svc, t) {
     if (!starts.length) continue;
     const base = d * DAY;
     const last = base + starts[starts.length - 1];
-    if (svc.timetabled) {
+    if (svc.timetabled || svc.dispatch) {
       if (t < base + starts[0] || t > last) continue;
       const night = t - base > DAY + 1800 && nightMetroAfter(d, svc.line);
       return { kind: night ? 'night' : 'day', headway: starts.length > 1 ? gapAround(starts, t - base) : svc.headway };
@@ -511,6 +523,7 @@ export function nextArrivals(svc, stopIndex, t, n = 3) {
     if (depart <= t) continue;
     out.push({
       tripId: `${svc.id}-${k}`,
+      extra: isExtraTrip(svc, k),
       arriveIn: start + realTime(shifts, stop.arrive) - t,
       departIn: depart - t,
       late: depart - (start + stop.depart),

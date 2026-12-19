@@ -87,6 +87,23 @@ export function translatePage(root = document) {
 }
 
 export const TR = {
+  'Entrance': 'Giriş',
+  'Extra trip': 'Ek sefer',
+  'Illustrative train · {n} cars': 'Temsilî çizim · {n} vagon',
+  'Illustrative train · {n} sections': 'Temsilî çizim · {n} bölüm',
+  'Entrances and platforms': 'Girişler ve peronlar',
+  'Nearby on OpenStreetMap · {g} entrances · {p} platform shapes. Coverage varies.': 'OpenStreetMap’te yakın çevrede {g} giriş ve {p} peron çizimi var. Veriler eksik olabilir.',
+  'Zoom to station': 'İstasyona yakınlaş',
+  'Adaptive service': 'Dinamik seferler',
+  'Adaptive service · on': 'Dinamik seferler · Açık',
+  'Adaptive service · off': 'Dinamik seferler · Kapalı',
+  'Uses hourly entries to add trains. Changing this restarts the simulation.': 'Saatlik yolcu girişlerine göre ek sefer planlar. Değişiklik simülasyonu yeniden başlatır.',
+  'Extra service · simulation': 'Ek sefer · Simülasyon',
+  '{n} extra trips today · {gap} s minimum gap': 'Bugün {n} ek sefer · En az {gap} sn ara',
+  '{n} departures held for spacing': 'Sefer aralığı için {n} kalkış ertelendi',
+  'Proceed': 'Geç',
+  'Caution': 'Dikkat',
+  'Stop signal': 'Dur',
   // ---- Page (index.html)
   'Find a station': 'İstasyon bul',
   'Find a station or a place': 'İstasyon ya da yer',

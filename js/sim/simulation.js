@@ -1,7 +1,7 @@
 // Ties the timetable to train positions: trainsAt(t) -> [{ id, line, dir, x, y, state, ... }].
 
 import { trainStateAt } from '../model/train.js';
-import { activeTrips, buildServices, realTime } from './scheduler.js';
+import { activeTrips, buildServices, isExtraTrip, realTime } from './scheduler.js';
 import { applyTimedClosures } from './timedClosures.js';
 
 // closures: those for part of the day (timedClosures.js), [] for none.
@@ -23,6 +23,7 @@ export function createSimulation(network, closures = []) {
           service,
           k,
           start,
+          extra: isExtraTrip(service, k),
           elapsed, // where it is in its nominal profile
           stopIndex: s.stopIndex,
           // Seconds until arrival at the next stop, and until leaving the current one (if stopped).
