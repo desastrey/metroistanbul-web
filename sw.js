@@ -14,7 +14,7 @@
 // Add new files to APP_FILES (and modules the page starts with to index.html's
 // modulepreload list); bump VERSION to drop old caches.
 
-const VERSION = 'metroistanbul-v75';
+const VERSION = 'metroistanbul-v76';
 const APP_FILES = [
   './',
   'css/style.css',

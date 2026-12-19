@@ -425,10 +425,7 @@ p, .p-note, .p-meta { text-wrap: pretty; }
 /* The grey map is paler and flatter than the topographic one (white roads, little
    contrast): darkened, warmed and given more contrast so the two look alike. */
 .map .tiles-plain { filter: brightness(0.86) contrast(1.35) sepia(0.04); }
-.map .tiles-veil { display: none; fill: var(--land); opacity: 0.25; }
-.map.map-satellite .tiles-veil { display: inline; }
 .map.map-satellite ~ .train-canvas { --boat: #f4f3ee; } /* (its water is dark in either theme) */
-.map.map-satellite.zoom-close .tiles-veil { opacity: 0; }
 .map.map-satellite .places { display: inline; } /* (the picture's own names come close in only) */
 /* (readable on the picture, in either theme) */
 .map.map-satellite .places:not(.close-up) .district:not(.off) { fill: #fff; opacity: 0.9; }

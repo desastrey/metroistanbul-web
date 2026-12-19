@@ -228,15 +228,13 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   const tilesUnder = el('g', { class: 'tiles tiles-under' });
   const tilesOver = el('g', { class: 'tiles tiles-over' });
   waterLayer.append(tilesUnder);
-  // Over the satellite picture, a veil in the land's colour (css .tiles-veil): the lines and
-  // names stood out too little from a city of roofs.
-  const veil = el('rect', { class: 'tiles-veil' });
+  // The whole map and a degree round it (the night's shade and the sun's light, below).
+  const wide = { x: 0, y: 0, width: 0, height: 0 };
   if (project) {
     const [vx, vy] = project(HILLSHADE.west - 1, HILLSHADE.north + 1);
     const [wx, wy] = project(HILLSHADE.east + 1, HILLSHADE.south - 1);
-    for (const [k, v] of Object.entries({ x: vx, y: vy, width: wx - vx, height: wy - vy })) veil.setAttribute(k, v);
+    Object.assign(wide, { x: vx, y: vy, width: wx - vx, height: wy - vy });
   }
-  waterLayer.append(veil);
   if (project) {
     const [x0, y0] = project(HILLSHADE.west, HILLSHADE.north);
     const [x1, y1] = project(HILLSHADE.east, HILLSHADE.south);
@@ -576,7 +574,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   defs.append(sunGradient);
   for (const cls of ['night-shade', 'sun-light']) {
     const r = el('rect', { class: cls });
-    for (const k of ['x', 'y', 'width', 'height']) r.setAttribute(k, veil.getAttribute(k) ?? 0);
+    for (const [k, v] of Object.entries(wide)) r.setAttribute(k, v);
     lightLayer.append(r);
   }
   svg.append(defs, waterLayer, diagramSea, diagramNames, placeLayer, landmarkLayer, lightLayer, ringLayer, heatLayer, busLayer, constructionLayer, loadLayer, glowLayer, lineLayer, closureLayer, criticalLayer, flowLayer, hitLayer, accessLayer, reachLayer, carLayer, routeLayer, routeEndLayer, walkLayer, stationLayer, parkLayer, draftLayer);
