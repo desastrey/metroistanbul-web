@@ -21,7 +21,11 @@
 // modulepreload list).
 
 const RELEASE = true;
-const VERSION = 'metroistanbul-v80-76565290a1';
+const VERSION = 'metroistanbul-v81-920a16a7d8';
+// Cache Storage is shared by all sites on this origin, including other project folders.
+const PREFIX = `metroistanbul:${self.registration.scope}:`;
+const CACHE = PREFIX + VERSION;
+const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;
 const APP_FILES = [
   './',
   'css/style.css',
@@ -122,6 +126,7 @@ const APP_FILES = [
   'js/sim/onWay.js',
   'js/sim/passengers.js',
   'js/sim/ridership.js',
+  'js/sim/heap.js',
   'js/sim/planner.js',
   'js/sim/routing.js',
   'js/sim/scheduler.js',
@@ -157,24 +162,30 @@ const PICTURES = {
 };
 const LATER = [...PICTURES.phone, ...PICTURES.computer, 'data/busstops.json', 'data/streets.bin', 'data/walkgraph.bin', 'data/roadgraph.bin', 'data/access.bin', 'data/search.json'];
 
+const paths = new Set(APP_FILES.map((f) => new URL(f, self.registration.scope).pathname));
 const fresh = (f) => new Request(f, { cache: 'no-cache' });
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
-      .open(VERSION)
+      .open(CACHE)
       .then((cache) => cache.addAll(APP_FILES.filter((f) => !LATER.includes(f)).map(fresh)))
       .then(() => self.skipWaiting()),
   );
 });
 
+async function removeOldCaches() {
+  for (const key of await caches.keys()) {
+    if (key === CACHE) continue;
+    // Before v81 the scope was only in the cached URLs.
+    if (key.startsWith(PREFIX) || (legacy.test(key) && await caches.match('./', { cacheName: key }))) {
+      await caches.delete(key);
+    }
+  }
+}
+
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil(removeOldCaches().then(() => self.clients.claim()));
 });
 
 // The page is up and idle: keep the rest, one after the other. { keep: 'phone' | 'computer' };
@@ -184,7 +195,7 @@ self.addEventListener('message', (event) => {
   if (!PICTURES[keep]) return;
   event.waitUntil(
     (async () => {
-      const cache = await caches.open(VERSION);
+      const cache = await caches.open(CACHE);
       const others = Object.entries(PICTURES).flatMap(([kind, files]) => (kind === keep ? [] : files));
       let added = 0;
       for (const f of LATER) {
@@ -200,10 +211,11 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
-  if (new URL(request.url).origin !== self.location.origin) return; // (map tiles, live services)
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !paths.has(url.pathname)) return;
   event.respondWith(
     (async () => {
-      const cache = await caches.open(VERSION);
+      const cache = await caches.open(CACHE);
       // (The page itself for any navigation, e.g. with a #link.)
       const kept = async () => (await cache.match(request, { ignoreSearch: true })) ?? (request.mode === 'navigate' ? await cache.match('./') : undefined);
       if (RELEASE) {
@@ -212,7 +224,8 @@ self.addEventListener('fetch', (event) => {
       }
       try {
         const response = await fetch(request, { cache: 'no-cache' });
-        if (response.ok) cache.put(request, response.clone());
+        // Keep the worker alive for the write, without delaying the response or failing on quota.
+        if (response.ok && response.status !== 206) event.waitUntil(cache.put(url.pathname, response.clone()).catch(() => {}));
         return response;
       } catch (err) {
         const have = await kept();

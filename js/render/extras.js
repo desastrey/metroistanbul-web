@@ -26,8 +26,7 @@ export function walkerLayer({ network, passengers, time, visible }) {
       ctx.globalAlpha = 0.55 * alpha;
       ctx.fillStyle = colors.ink;
       ctx.beginPath();
-      let n = 0;
-      passengers.forEachWalker(time(), (fromId, toId, f) => {
+      passengers.forEachWalker(time(), (fromId, toId, f, born) => {
         const a = network.stations.get(fromId);
         const b = network.stations.get(toId);
         if (!a || !b) return;
@@ -35,7 +34,8 @@ export function walkerLayer({ network, passengers, time, visible }) {
         const [bx, by] = toScreen(b.x, b.y);
         // Side by side across the way rather than one on top of the other.
         const len = Math.hypot(bx - ax, by - ay) || 1;
-        const side = (((n++ * 7) % 9) - 4) * r * 1.6;
+        // Keep each dot on its side as the arrival queue changes order.
+        const side = ((Math.floor(Math.abs(born) * 1000) % 9) - 4) * r * 1.6;
         const x = ax + (bx - ax) * f + (-(by - ay) / len) * side;
         const y = ay + (by - ay) * f + ((bx - ax) / len) * side;
         if (x < -10 || y < -10 || x > width + 10 || y > height + 10) return;

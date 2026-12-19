@@ -3235,9 +3235,19 @@ async function main() {
     return b;
   }
   // Which colour is which line, on the map (bottom left).
+  const bar = document.getElementById('phone-bar');
+  const linesButton = bar.querySelector('[data-does="lines"]');
+  const phone = window.matchMedia(`(max-width: ${NARROW}px)`);
+  const showLines = (open) => {
+    lineLegend.setOpen(open, false);
+    linesButton.setAttribute('aria-expanded', String(open));
+  };
   lineLegend = createLineLegend(document.getElementById('line-legend'), network.lines, {
     badge: badgeEl,
-    onSelect: (code) => selectLine(code),
+    onSelect: (code) => {
+      if (phone.matches) showLines(false);
+      selectLine(code);
+    },
     onHover: (code) => showFocus(code ?? focusedLine),
   });
   lineLegend.setHidden(hiddenNow);
@@ -3249,14 +3259,13 @@ async function main() {
   // Phones: the bar at the bottom (index.html .phone-bar) opens what is one tap away on a wide
   // screen. Its Lines opens the legend's box above it (closed when a visit starts).
   (function phoneBar() {
-    const bar = document.getElementById('phone-bar');
-    const linesButton = bar.querySelector('[data-does="lines"]');
-    const phone = window.matchMedia(`(max-width: ${NARROW}px)`);
-    const showLines = (open) => {
-      lineLegend.setOpen(open, false);
-      linesButton.setAttribute('aria-expanded', String(open));
+    let desktopOpen = lineLegend.isOpen();
+    const resize = () => {
+      if (phone.matches) desktopOpen = lineLegend.isOpen();
+      showLines(phone.matches ? false : desktopOpen);
     };
     if (phone.matches) showLines(false);
+    phone.addEventListener?.('change', resize);
     bar.addEventListener('click', (e) => {
       const does = e.target.closest('button')?.dataset.does;
       if (!does) return;

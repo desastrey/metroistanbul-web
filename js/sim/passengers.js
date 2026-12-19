@@ -13,6 +13,7 @@
 
 import { BASE_SPAWN_RATE, BUS, CROWD, MAX_WAIT, RIDERSHIP, STATION_DEMAND, TRAIN_CAPACITY } from './config.js';
 import { busKey, busPace, busRoom, busWait } from './buses.js';
+import { createHeap } from './heap.js';
 import { demandFactor } from './demand.js';
 import { cancelledAt, forEachTrip, realTime, shiftsOf, waitAt } from './scheduler.js';
 import { createLoadRecorder } from './loads.js';
@@ -216,7 +217,7 @@ export function createPassengerSim(network, services, router, options = {}) {
   // from where they were; the rest of them are in gaveUp.)
   const stats = { spawned: 0, waiting: 0, onBoard: 0, walking: 0, onBus: 0, arrived: 0, gaveUp: 0, travelTimeSum: 0, toWork: 0, toHome: 0, event: 0, eventArrived: 0, busFull: 0, rerouted: 0 };
   let extraTrips = null; // (t0, t1) -> [{ origin, dest, born, event }]: trips on top of the usual ones
-  const walkers = []; // { p, from, start, at, to, bus }: passengers walking to a nearby station (or on a bus)
+  const walkers = createHeap(); // { p, from, start, at, to, bus }: passengers walking to a nearby station (or on a bus)
 
   // One passenger followed ("follow a passenger", the rider panel): what happens to them is
   // written down as it happens, p.log = [{ t, kind, … }]:
@@ -267,7 +268,7 @@ export function createPassengerSim(network, services, router, options = {}) {
         seconds = BUS.access + wait + leg.ride * busPace(leg.link, time + BUS.access / 2 + wait - leg.link.stops[leg.at][1]);
         crossings.bus(leg, stationId, time, wait, p);
       }
-      walkers.push({ p, from: stationId, start: time, at: time + seconds, to: leg.to, bus: Boolean(leg.bus) });
+      walkers.push(time + seconds, { p, from: stationId, start: time, at: time + seconds, to: leg.to, bus: Boolean(leg.bus) });
       note(p, { t: time, kind: leg.bus ? 'bus' : 'walk', from: stationId, to: leg.to, until: time + seconds, code: leg.bus ?? null });
       if (leg.bus) stats.onBus++;
       else stats.walking++;
@@ -278,13 +279,8 @@ export function createPassengerSim(network, services, router, options = {}) {
   }
 
   function releaseWalkers(t) {
-    const there = walkers.filter((w) => w.at <= t);
-    if (!there.length) return;
-    let n = 0;
-    for (const w of walkers) if (w.at > t) walkers[n++] = w;
-    walkers.length = n;
-    for (let i = there.length - 1; i >= 0; i--) {
-      const w = there[i];
+    while (walkers.size && walkers.peek() <= t) {
+      const w = walkers.pop();
       if (w.bus) stats.onBus--;
       else stats.walking--;
       if (w.to === w.p.dest) finish(w.p, w.at);
@@ -304,16 +300,16 @@ export function createPassengerSim(network, services, router, options = {}) {
     stats.waiting++;
   }
 
-  function spawn(t0, t1) {
+  function spawn(t0, t1, events) {
     updateClosed(t0);
     const expected = BASE_SPAWN_RATE * demandFactor((t0 + t1) / 2) * (t1 - t0);
     let n = Math.floor(expected) + (Math.random() < expected % 1 ? 1 : 0);
     while (n-- > 0) {
       const born = t0 + Math.random() * (t1 - t0);
       const trip = tripModel.pick(born);
-      if (trip) start(trip, born);
+      if (trip) events.push({ time: born, trip });
     }
-    if (extraTrips) for (const trip of extraTrips(t0, t1)) start(trip, trip.born);
+    if (extraTrips) for (const trip of extraTrips(t0, t1)) events.push({ time: trip.born, trip });
   }
 
   // Seconds on board for a ride leg, by the timetable (0 if no pattern has both stops in order).
@@ -403,7 +399,11 @@ export function createPassengerSim(network, services, router, options = {}) {
       // station): continue from here with a fresh route.
       p.route = routes.route(stationId, p.dest);
       p.leg = 0;
-      if (!p.route) return;
+      if (!p.route?.length) {
+        stats.gaveUp++;
+        note(p, { t: time, kind: 'gaveUp', at: stationId });
+        return;
+      }
     }
     proceed(p, stationId, time);
   }
@@ -549,23 +549,37 @@ export function createPassengerSim(network, services, router, options = {}) {
 
   function advance(t0, t1) {
     if (!(t1 > t0)) return;
-    releaseWalkers(t1);
-    spawn(t0, t1);
-
+    // Starts precede departures on a tie. A walk or bus leg can end within this same step.
     const events = [];
+    spawn(t0, t1, events);
     for (const svc of services) {
       const { profile } = svc;
       // (Delayed trips leave later: look back by the largest delay.)
       forEachTrip(svc, t0 - profile.duration - (svc.maxDelay ?? 0), t1, (k, start) => {
         const shifts = svc.maxDelay ? shiftsOf(svc, k) : null;
-        profile.stops.forEach((stop, i) => {
-          const time = start + realTime(shifts, stop.depart);
-          if (time > t0 && time <= t1) events.push({ time, svc, k, i });
-        });
+        // Departures stay in order even with delays. Skip stops already passed.
+        const { stops } = profile;
+        let lo = 0;
+        let hi = stops.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (start + realTime(shifts, stops[mid].depart) <= t0) lo = mid + 1;
+          else hi = mid;
+        }
+        for (let i = lo; i < stops.length; i++) {
+          const time = start + realTime(shifts, stops[i].depart);
+          if (time > t1) break;
+          events.push({ time, svc, k, i });
+        }
       });
     }
     events.sort((a, b) => a.time - b.time);
-    for (const e of events) onDeparture(e.svc, e.k, e.i, e.time);
+    for (const e of events) {
+      releaseWalkers(e.time);
+      if (e.trip) start(e.trip, e.time);
+      else onDeparture(e.svc, e.k, e.i, e.time);
+    }
+    releaseWalkers(t1);
     sweep(t1);
   }
 
@@ -575,7 +589,7 @@ export function createPassengerSim(network, services, router, options = {}) {
     for (const byService of queues.values()) byService.clear();
     for (const id of stationIds) waitingCount.set(id, 0);
     trips.clear();
-    walkers.length = 0;
+    walkers.clear();
     for (const k of Object.keys(stats)) stats[k] = 0;
     lastSweep = -Infinity;
     closedSlot = null;
@@ -646,9 +660,11 @@ export function createPassengerSim(network, services, router, options = {}) {
       return room > 0 ? (busBoarded.get(`${busKey(link)}|${hour}`) ?? 0) / room : 0;
     },
     // People walking between stations at time t (not those on a bus): calls fn(fromId, toId,
-    // fraction of the way done) for each.
+    // fraction of the way done, trip start time) for each.
     forEachWalker(t, fn) {
-      for (const w of walkers) if (!w.bus && w.at > w.start) fn(w.from, w.to, Math.min(1, Math.max(0, (t - w.start) / (w.at - w.start))));
+      walkers.forEach((w) => {
+        if (!w.bus && w.at > w.start) fn(w.from, w.to, Math.min(1, Math.max(0, (t - w.start) / (w.at - w.start))), w.p.born);
+      });
     },
     // Stretches of line (each way) that people now choose around for crowding (CROWD).
     crowded: () => crowded,

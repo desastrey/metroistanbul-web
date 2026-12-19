@@ -48,6 +48,7 @@ import { BUS, CHANGE_TIME } from './config.js';
 import { changeSeconds } from '../data/loader.js';
 import { busAt, busBoard, busesInHour } from './buses.js';
 import { accessLinks, allTheWay, isPoint, onOwn } from './points.js';
+import { createHeap } from './heap.js';
 import { nextTripAt, realTime } from './scheduler.js';
 
 export const START = '@from';
@@ -59,44 +60,6 @@ const TRANSFER_WEIGHT = 180; // s: how much a change is "worth" when comparing j
 // at every stop to catch the one ahead while it stood there, for a few seconds' gain.
 const SAME_LINE_CHANGE = 60;
 const HORIZON = 36 * 3600; // s: never look further ahead than this
-
-// Minimal binary heap of [key, item].
-function createHeap() {
-  const a = [];
-  return {
-    get size() {
-      return a.length;
-    },
-    push(key, item) {
-      a.push([key, item]);
-      for (let i = a.length - 1; i > 0; ) {
-        const p = (i - 1) >> 1;
-        if (a[p][0] <= a[i][0]) break;
-        [a[p], a[i]] = [a[i], a[p]];
-        i = p;
-      }
-    },
-    peek: () => a[0][0],
-    pop() {
-      const top = a[0];
-      const last = a.pop();
-      if (a.length) {
-        a[0] = last;
-        for (let i = 0; ; ) {
-          const l = 2 * i + 1;
-          const r = l + 1;
-          let m = i;
-          if (l < a.length && a[l][0] < a[m][0]) m = l;
-          if (r < a.length && a[r][0] < a[m][0]) m = r;
-          if (m === i) break;
-          [a[m], a[i]] = [a[i], a[m]];
-          i = m;
-        }
-      }
-      return top[1];
-    },
-  };
-}
 
 // options.changeTime / options.transferWeight override the defaults (tests); buses: false
 // leaves İETT buses out; stepFree: step-free journeys (above); closed: closures for part of the

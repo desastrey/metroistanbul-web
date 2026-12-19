@@ -29,7 +29,7 @@ export function createSheet(panel, { onClose, onChange }) {
 
   let drag = null; // { id, y0, h0, max, last: [[t, y]], moved }
   panel.addEventListener('pointerdown', (e) => {
-    if (!narrow.matches || e.button !== 0 || !panel.classList.contains('open')) return;
+    if (drag || !narrow.matches || e.button !== 0 || !panel.classList.contains('open')) return;
     const grip = e.target.closest('.sheet-grip');
     const head = e.target.closest('.p-head');
     if (!grip && !(head && !e.target.closest('button, a, input, select, label'))) return;
@@ -77,8 +77,18 @@ export function createSheet(panel, { onClose, onChange }) {
     set(ORDER[best]);
   };
   panel.addEventListener('pointerup', end);
-  panel.addEventListener('pointercancel', end);
-  narrow.addEventListener?.('change', () => (panel.style.maxHeight = ''));
+  // A system gesture or rotation can interrupt a drag. Restore the previous snap.
+  const cancel = () => {
+    drag = null;
+    panel.classList.remove('sheet-dragging');
+    panel.style.maxHeight = '';
+  };
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    panel.addEventListener(type, (e) => {
+      if (drag?.id === e.pointerId) cancel();
+    });
+  }
+  narrow.addEventListener?.('change', cancel);
 
   // Typing in the sheet on a touch screen: the keyboard covers its lower half, with the field and
   // the list under it, so it goes up while a field is in use and back down after.
