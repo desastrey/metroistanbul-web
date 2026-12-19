@@ -38,7 +38,7 @@ const MID = 0.18;
 const radiusFor = (s, lw, plain, terminal) => {
   if (terminal && plain) return lw * 0.55 + 1;
   if (plain && (!s.isTransfer || s.pier)) return Math.max(1.6, lw * 0.36);
-  return s.isTransfer ? lw * 0.55 + (plain ? 1.8 : 2.5) : RADIUS.station + (lw - 5) * 0.5;
+  return s.isTransfer ? Math.min(7.5, lw * 0.55 + (plain ? 1.8 : 2.5)) : RADIUS.station + (lw - 5) * 0.5;
 };
 
 // Zoom levels (1 = whole network fits) at which things appear.
@@ -526,11 +526,8 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   const reachLayer = el('g', { class: 'reach' });
   const accessLayer = el('g', { class: 'access' }); // the access map (showAccess)
   const stationLayer = el('g', { class: 'stations' });
-  // Walking transfers between separate stations, drawn as interchange links like a single
-  // interchange on a printed map: a pill joining the two station circles. On the schematic
-  // map all of them; on the geographic one only short ones (one station complex, within
-  // COMPLEX_M), where a long bar across the city would mislead (css: .complex). On the
-  // schematic map longer walks, and those to a pier, are dotted lines.
+  // Geographic map: dotted walks only within one station complex. The diagram
+  // shows all walks, joining nearby stations with a bar unless one is a pier.
   const COMPLEX_M = 400;
   const walkLayer = el('g', { class: 'walk-links' });
   const walkEls = (network.walks ?? []).map((w) => {
@@ -539,7 +536,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     // (To a pier: dotted on the schematic map, css .to-pier.)
     const pier = [a, b].some((s) => !network.lines.some((l) => l.type !== 'ferry' && l.stationIds.includes(s.id)));
     const cls = (metres <= COMPLEX_M ? ' complex' : '') + (pier ? ' to-pier' : '');
-    // A white bar with a dark outline (two strokes), as interchange stations are drawn.
+    // Outer and inner strokes for the dots or the bar.
     const links = [el('line', { class: `walk-link${cls}` }), el('line', { class: `walk-link-inner${cls}` })];
     walkLayer.append(...links);
     return { a, b, links };
@@ -581,7 +578,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     for (const [k, v] of Object.entries(wide)) r.setAttribute(k, v);
     lightLayer.append(r);
   }
-  svg.append(defs, waterLayer, diagramSea, diagramNames, placeLayer, landmarkLayer, lightLayer, ringLayer, heatLayer, busLayer, constructionLayer, loadLayer, glowLayer, lineLayer, closureLayer, criticalLayer, flowLayer, hitLayer, accessLayer, reachLayer, carLayer, routeLayer, routeEndLayer, walkLayer, stationLayer, parkLayer, draftLayer);
+  svg.append(defs, waterLayer, diagramSea, diagramNames, placeLayer, landmarkLayer, lightLayer, ringLayer, heatLayer, busLayer, constructionLayer, loadLayer, glowLayer, walkLayer, lineLayer, closureLayer, criticalLayer, flowLayer, hitLayer, accessLayer, reachLayer, carLayer, routeLayer, routeEndLayer, stationLayer, parkLayer, draftLayer);
   const placeClosureMarks = () => {
     const small = zoom < PLAIN_ZOOM ? 0.75 : 1;
     for (const m of closureMarks) m.g.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp * small})`);
@@ -1187,7 +1184,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     // An interchange pill with a station left out would join a dot to nothing: out too.
     const mergedIds = new Set(dots.filter((d) => d.merged).map((d) => d.s.id));
     for (const { a, b, links } of walkEls) {
-      const out = mergedIds.has(a.id) || mergedIds.has(b.id);
+      const out = mergedIds.has(a.id) || mergedIds.has(b.id) || stationHidden(a) || stationHidden(b);
       for (const link of links) link.classList.toggle('merged', out);
     }
   }
@@ -1257,7 +1254,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     for (const { a, b, links } of walkEls) {
       if (links[0].classList.contains('merged') || !links[0].classList.contains('complex') || (onDiagram && links[0].classList.contains('to-pier'))) continue;
       const [ax, ay, bx, by] = [a.x / upp, a.y / upp, b.x / upp, b.y / upp];
-      const r = lw * 0.55 + 2.5;
+      const r = onDiagram ? Math.min(7.5, lw * 0.55 + 2.5) : 2;
       const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 6));
       for (let k = 0; k <= n; k++) {
         const [x, y] = [ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n];
@@ -1471,6 +1468,9 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     // schematic: hide the sea, place names and lines under construction.
     setGeometry(schematic) {
       svg.classList.toggle('schematic', schematic);
+      // Dotted walks pass under the tracks. Diagram links join the station rings above them.
+      const aboveWalks = schematic ? stationLayer : lineLayer;
+      if (walkLayer.nextSibling !== aboveWalks) aboveWalks.before(walkLayer);
       roadCache = new WeakMap();
       for (const d of drawn) d.segs = segsOf(d.line);
       layoutPairs();

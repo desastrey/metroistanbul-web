@@ -2623,16 +2623,22 @@ kbd {
 .palette-foot kbd { font-size: 11px; line-height: 15px; }
 @media (hover: none) { .palette-foot, .pl-row kbd { display: none; } }
 
-/* Interchange links (walking transfers) on the schematic map. */
+/* Walking transfers. Keep the geographic links lighter than any track. */
 .map .walk-links { pointer-events: none; }
 .map:not(.schematic) .walk-links > :not(.complex), .map.schematic .walk-link:is(:not(.complex), .to-pier) { display: none; }
 /* (A longer walk, or one to a pier: a dotted line, as on printed maps.) */
 .map.schematic .walk-link-inner:is(:not(.complex), .to-pier) { stroke: var(--ink-muted); stroke-width: 2px; stroke-dasharray: 0.5 4; }
 .map .walk-link, .map .walk-link-inner { stroke-linecap: round; vector-effect: non-scaling-stroke; }
-/* As wide as an interchange circle (radius lw * 0.55 + 2.5, mapRenderer.js radiusFor, and
-   its 2 px ring), so the pill and the circles at its ends read as one shape. */
-.map .walk-link { stroke: var(--transfer-stroke); stroke-width: calc(var(--lw, 5) * 1.1px + 7px); }
-.map .walk-link-inner { stroke: var(--transfer-fill); stroke-width: calc(var(--lw, 5) * 1.1px + 3px); }
+/* Dots with a narrow halo remain legible over both imagery and water. */
+.map:not(.schematic) .walk-links { opacity: 0.78; }
+.map:not(.schematic) .walk-link, .map:not(.schematic) .walk-link-inner { stroke-dasharray: 0.2 7; }
+.map:not(.schematic) .walk-link { stroke: var(--track-edge); stroke-width: 4px; }
+.map:not(.schematic) .walk-link-inner { stroke: var(--ink); stroke-width: 2px; }
+.map.map-satellite:not(.schematic) .walk-link { stroke: #162634; }
+.map.map-satellite:not(.schematic) .walk-link-inner { stroke: #fff; }
+/* On the diagram short links join the rings. Match the 7.5 px radius cap in radiusFor. */
+.map.schematic .walk-link { stroke: var(--transfer-stroke); stroke-width: min(17px, calc(var(--lw, 5) * 1.1px + 7px)); }
+.map.schematic .walk-link-inner { stroke: var(--transfer-fill); stroke-width: min(13px, calc(var(--lw, 5) * 1.1px + 3px)); }
 .map.route-mode .walk-links, .map.reach-mode .walk-links, .map.focus-mode .walk-links { opacity: 0.35; }
 
 /* Zoom/pan preview (viewport.js): the drawn map is moved as one picture while a gesture runs. */
@@ -3097,7 +3103,7 @@ kbd {
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map { --lit-share: 0.7; } }
 .map .station.transfer .dot { fill: color-mix(in srgb, var(--transfer-fill), #ffd98a calc(var(--city-lights, 0) * var(--lit-share) * 100%)); }
 .map .station:not(.transfer) .dot { fill: color-mix(in srgb, var(--station-fill), #ffd98a calc(var(--city-lights, 0) * var(--lit-share) * 80%)); }
-.map .walk-link-inner { stroke: color-mix(in srgb, var(--transfer-fill), #ffd98a calc(var(--city-lights, 0) * var(--lit-share) * 100%)); }
+.map.schematic .walk-link-inner { stroke: color-mix(in srgb, var(--transfer-fill), #ffd98a calc(var(--city-lights, 0) * var(--lit-share) * 100%)); }
 /* Phones: the Lines button goes above the scale bar and the Overview button (bottom left),
    the other legends above it. */
 @media (max-width: 700px) {
