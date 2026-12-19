@@ -38,7 +38,7 @@ import { buildServices, insideWindow, nightMetroAfter, refreshGeometry } from '.
 import { dateOf, dayKey, dayOf, hasDates, holidayOf, mondayOf, setCalendar } from './sim/calendar.js';
 import { holidayOn, holidaysFrom } from './data/holidays.js';
 import { createClock } from './sim/clock.js';
-import { BASE_SPAWN_RATE, SERVICE_HOURS, SIM_START, SPEEDS, WARMUP_SECONDS, WEEKDAYS } from './sim/config.js';
+import { BASE_SPAWN_RATE, SERVICE_HOURS, SPEEDS, WARMUP_SECONDS, WEEKDAYS } from './sim/config.js';
 import { useDemandCurve } from './sim/demand.js';
 import { createRouter } from './sim/routing.js';
 import { createPlanner } from './sim/planner.js';
@@ -1165,10 +1165,11 @@ async function main() {
   // Simulation time counts from Monday 00:00: day d is weekday d mod 7. Without a day in
   // the link the simulation starts today, and its days have dates (sim/calendar.js): a public
   // holiday runs as one. A link with a day of the week only, or a past year, has none.
-  const startDate = pastYear ? null : (linkState.date ?? (linkState.weekday === undefined ? todayInIstanbul() : null));
+  const opening = istanbulNow();
+  const startDate = pastYear ? null : (linkState.date ?? (linkState.weekday === undefined ? opening.date : null));
   setCalendar(startDate && mondayOf(startDate));
-  const weekday = startDate ? dayOf(startDate) : (linkState.weekday ?? (new Date().getDay() + 6) % 7);
-  const start = weekday * DAY + (linkState.t ?? SIM_START);
+  const weekday = startDate ? dayOf(startDate) : (linkState.weekday ?? opening.wd);
+  const start = weekday * DAY + (linkState.t ?? opening.tod);
   const clock = createClock({ start, speed: 1, playing: true });
   // Journeys played on the map (route planner, meeting point): people riding the real vehicles.
   player = createJourneyPlayer({
@@ -3045,11 +3046,11 @@ async function main() {
   // stays in the page: it isn't put in the link or sent anywhere.
   function istanbulNow() {
     const parts = Object.fromEntries(
-      new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+      new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
         .formatToParts(new Date())
         .map((p) => [p.type, p.value]),
     );
-    return { wd: WEEKDAYS.indexOf(parts.weekday), tod: Number(parts.hour) * 3600 + Number(parts.minute) * 60 + Number(parts.second) };
+    return { date: [parts.year, parts.month, parts.day].join('-'), wd: WEEKDAYS.indexOf(parts.weekday), tod: Number(parts.hour) * 3600 + Number(parts.minute) * 60 + Number(parts.second) };
   }
   // The clock set to the real time in Istanbul, today, at 1×.
   function goRealTime() {

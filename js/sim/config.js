@@ -80,7 +80,6 @@ export const NIGHT_SERVICE = {
 // for the night) give up and find another way.
 export const MAX_WAIT = 3600;
 
-export const SIM_START = 8 * 3600; // 08:00 (on today's weekday unless the link says otherwise)
 export const SPEEDS = [1, 10, 60];
 
 // ---- Passengers ----
@@ -167,7 +166,7 @@ export const lineWidthAt = (zoom) => {
   return z <= 2 ? 4.25 + z : Math.min(8.5, 6.25 + 2.25 * (z - 2));
 };
 
-// Simulated minutes before SIM_START, so stations and trains aren't empty at the start.
+// Simulated minutes before the initial clock time, so stations and trains aren't empty at the start.
 export const WARMUP_SECONDS = 30 * 60;
 
 // ---- Real passenger numbers (data/ridership.json, ridership.js) ----
