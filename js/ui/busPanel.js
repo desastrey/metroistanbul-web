@@ -183,7 +183,7 @@ export function createBusView({ h, header, stat, stationLink, stationBadges, bus
       stat(t('Buses on the way'), count(`bus.${code}.on`, buses.length)),
       stat(t('Buses today, both ways'), formatCount(today)),
       stat(t('Trip time vs. a weekday noon'), traffic > 0 ? t('+{p}%', { p: traffic }) : traffic < 0 ? t('−{p}%', { p: -traffic }) : '±0'),
-      stat(t('Rail passengers this hour'), count(`bus.${code}.riders`, Math.round(riders / 5) * 5)),
+      stat(t('Rail passengers this hour'), count(`bus.${code}.riders`, Math.round(riders))),
     );
   }
 

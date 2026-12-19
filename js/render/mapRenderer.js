@@ -1375,7 +1375,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   // ---- Heat map
   function heatFor(d) {
     let spot = heatSpots.get(d.s.id);
-    const show = heatOn && d.count >= 15 && !stationHidden(d.s);
+    const show = heatOn && d.count >= 75 && !stationHidden(d.s);
     if (!show) {
       if (spot) spot.c.style.display = 'none';
       return;

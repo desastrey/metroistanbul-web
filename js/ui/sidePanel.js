@@ -698,10 +698,9 @@ export function createSidePanel(root, ctx, handlers) {
     return h(
       'p',
       { className: 'p-note muted' },
-      t('From real İstanbulkart boardings (İBB open data, {month}): about {n} people start a journey per hour at this time of day. Each simulated passenger stands for {k}.', {
+      t('From real İstanbulkart boardings (İBB open data, {month}): about {n} people start a journey per hour at this time of day.', {
         month: monthLabel(r.month),
         n: formatCount(perHour),
-        k: r.scale,
       }),
     );
   }
@@ -780,7 +779,7 @@ export function createSidePanel(root, ctx, handlers) {
         'div',
         { className: 'ride-legend' },
         h('span', {}, h('i', { className: 'sw-bar' }), real.estimated ? t('Estimate') : t('Real, per hour')),
-        h('span', {}, h('i', { className: 'sw-line', style: { background: color } }), t('Simulation (×{k})', { k: r.scale })),
+        h('span', {}, h('i', { className: 'sw-line', style: { background: color } }), t('Simulation')),
       ),
     );
   }
@@ -1513,7 +1512,7 @@ export function createSidePanel(root, ctx, handlers) {
     let note;
     if (!enough) note = t('Counting starts a quarter of an hour after the simulation starts over, once the vehicles have filled up.');
     else {
-      note = t('Passengers on board between two stations, from the simulation (×{k}).', { k: RIDERSHIP.scale });
+      note = t('Passengers on board between two stations, from the simulation.');
       const minutes = Math.round(r.seconds / 60);
       if (!perHour) note += ` ${t('Since {time}.', { time: hhmm(Math.max(a, passengers.loads.since())) })}`;
       else if (minutes < 59) note += ` ${t('From {n} min counted, as an hourly rate.', { n: minutes })}`;
@@ -2148,7 +2147,7 @@ export function createSidePanel(root, ctx, handlers) {
       chart,
       h('table', { className: 'cx-table' }),
       h('div', { className: 'lp-maprow' }, h('span', { className: 'muted' }, t('On the map: arrows between the districts the trips start and end in, as wide as the people on them.')), onMap),
-      h('p', { className: 'p-note muted' }, t('Counted in the simulation as people cross: on a ferry, Marmaray under the strait, Metrobüs over the 15 July bridge, or an İETT bus between two stations (one simulated passenger stands for {n} people). Cars, and buses that don’t stop at a station on both sides, aren’t counted.', { n: RIDERSHIP.scale })),
+      h('p', { className: 'p-note muted' }, t('Counted in the simulation as people cross: on a ferry, Marmaray under the strait, Metrobüs over the 15 July bridge, or an İETT bus between two stations. Cars, and buses that don’t stop at a station on both sides, aren’t counted.')),
     );
     details.addEventListener('toggle', () => {
       crossOpen = details.open;
@@ -2786,7 +2785,7 @@ export function createSidePanel(root, ctx, handlers) {
               ? h('span', {}, l.bus ? [busBadge(l.bus), ' ', t('İETT bus to near {station}', { station: stationName(l.to) })] : t('Walk to {name}', { name: stationName(l.to) }))
               : h('span', {}, badge(l.line), ' ', t('to {station}', { station: stationName(l.to) }))))))
         : null,
-      h('p', { className: 'p-note muted' }, t('One of the simulated people, each standing for {n} real passengers: where they go comes from real boardings by hour (İBB), their way from the fastest journey at the time, crowding and breakdowns included.', { n: RIDERSHIP.scale })),
+      h('p', { className: 'p-note muted' }, t('One of the simulated people: where they go comes from real boardings by hour (İBB), their way from the fastest journey at the time, crowding and breakdowns included.')),
     ];
   }
 

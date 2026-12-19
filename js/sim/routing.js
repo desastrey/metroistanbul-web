@@ -391,9 +391,17 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
       return t;
     }
     // Does the way to node `end` in tree t take a blocked edge?
+    // (Worked out once for each node on the way: 1 it doesn't, 2 it does. The parent's trees stay.)
+    const crossed = new Map(); // tree -> Uint8Array by node
     function crosses(t, end) {
-      for (let n = end; t.prev[n] >= 0; n = t.prev[n]) if (blocked[t.via[n]] === 1) return true;
-      return false;
+      let known = crossed.get(t);
+      if (!known) crossed.set(t, (known = new Uint8Array(t.prev.length)));
+      let n = end;
+      while (known[n] === 0 && t.prev[n] >= 0 && blocked[t.via[n]] !== 1) n = t.prev[n];
+      const is = known[n] || (t.prev[n] >= 0 ? 2 : 1);
+      for (let m = end; m !== n; m = t.prev[m]) known[m] = is;
+      known[n] = is;
+      return is === 2;
     }
     // A tree from origin that answers for dest: the parent's when its way there is clear.
     function tree(origin, dest) {
@@ -415,14 +423,16 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
         const found = search(t, dest);
         if (!found) return null;
         const { end, prev } = found;
-        let changes = 0;
-        let code = nodeCode[end];
-        for (let n = prev[end]; n >= 0; n = prev[n]) {
-          const c = nodeCode[n];
-          if (c !== code) changes++;
-          code = c;
+        // (Changes up to a node, plus one; 0: not worked out yet. Kept with the tree.)
+        const known = (t.changes ??= new Uint8Array(prev.length));
+        if (known[end] === 0) {
+          const way = [];
+          let n = end;
+          for (; known[n] === 0 && prev[n] >= 0; n = prev[n]) way.push(n);
+          if (known[n] === 0) known[n] = 1;
+          for (let i = way.length - 1; i >= 0; i--) known[way[i]] = known[prev[way[i]]] + (nodeCode[way[i]] !== nodeCode[prev[way[i]]] ? 1 : 0);
         }
-        return { seconds: t.dist[end], changes };
+        return { seconds: t.dist[end], changes: known[end] - 1 };
       },
       // Seconds of the fastest route from origin to dest (riding, changes, walks; not the
       // first wait), or null if there is none.

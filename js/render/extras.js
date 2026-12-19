@@ -3,7 +3,7 @@
 // Close in only (PLAIN_ZOOM): zoomed out they crowded the map.
 //
 //   walkerLayer — people walking between two stations to change (passengers.js
-//                 forEachWalker): a small dot each (one simulated passenger, five people),
+//                 forEachWalker): a small dot each (one person),
 //                 close in;
 //   flowLayer   — passengers on the move along the busy stretches: dots running along the
 //                 track each way, on the right of the direction of travel, closer together

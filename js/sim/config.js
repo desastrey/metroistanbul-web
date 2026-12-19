@@ -87,7 +87,7 @@ export const SPEEDS = [1, 10, 60];
 
 // New passengers per second across the whole network when demand factor = 1
 // (midday). Morning/evening peaks multiply this by ~3 (see demand.js).
-export const BASE_SPAWN_RATE = 8;
+export const BASE_SPAWN_RATE = 40;
 
 // Real passengers one vehicle (a train, a bus, a ferry, a cabin) holds, seated and
 // standing, by line type; a line's `capacity` in lines.json overrides it. The simulation
@@ -172,9 +172,10 @@ export const WARMUP_SECONDS = 30 * 60;
 
 // ---- Real passenger numbers (data/ridership.json, ridership.js) ----
 export const RIDERSHIP = {
-  // One simulated passenger for this many real first boardings (~4.4 million on a weekday,
-  // so ~890 000 simulated trips); vehicle capacities (TRAIN_CAPACITY) are divided by it.
-  scale: 5,
+  // Real first boardings for each simulated passenger: one for one (~4.4 million trips on a
+  // weekday), so every number shown is in people. Vehicle capacities (TRAIN_CAPACITY) are
+  // divided by it too.
+  scale: 1,
   // Where trips go: a station attracts trips at hour h like its boardings at hour
   // returnHourSum − h (08:30 ↔ 18:00), for returnShare of the weight; the rest by its daily total.
   returnHourSum: 26.5,

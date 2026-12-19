@@ -194,7 +194,7 @@ export function createPassengerSim(network, services, router, options = {}) {
   }
 
   // Simulated passengers a vehicle holds: its real capacity over the passengers each
-  // simulated one stands for, rounded (a cable car cabin for 8: 2).
+  // simulated one stands for (RIDERSHIP.scale: one).
   const lineCapacity = (line) => Math.max(1, Math.round((line.capacity ?? TRAIN_CAPACITY[line.type] ?? TRAIN_CAPACITY.metro) / RIDERSHIP.scale));
   const capacityOf = (svc) => lineCapacity(svc.line);
 
@@ -278,10 +278,13 @@ export function createPassengerSim(network, services, router, options = {}) {
   }
 
   function releaseWalkers(t) {
-    for (let i = walkers.length - 1; i >= 0; i--) {
-      const w = walkers[i];
-      if (w.at > t) continue;
-      walkers.splice(i, 1);
+    const there = walkers.filter((w) => w.at <= t);
+    if (!there.length) return;
+    let n = 0;
+    for (const w of walkers) if (w.at > t) walkers[n++] = w;
+    walkers.length = n;
+    for (let i = there.length - 1; i >= 0; i--) {
+      const w = there[i];
       if (w.bus) stats.onBus--;
       else stats.walking--;
       if (w.to === w.p.dest) finish(w.p, w.at);

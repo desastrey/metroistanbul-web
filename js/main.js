@@ -817,7 +817,7 @@ async function main() {
   const guideLayer = { over: true, draw: (env) => guide?.layer.draw(env) };
   trains.setLayers([
     // (none of them while a journey plays: only its people and their vehicles then)
-    flowLayer({ network, services: sim.services, passengers, scale: passengers.ridership?.scale ?? 5, time: () => clock.time, visible: () => extras.flow && !player?.playing(), motion: () => motionMs }),
+    flowLayer({ network, services: sim.services, passengers, scale: passengers.ridership?.scale ?? 1, time: () => clock.time, visible: () => extras.flow && !player?.playing(), motion: () => motionMs }),
     shipLayer({ project: bounds.project, time: () => clock.time, visible: () => extras.ships && geoMap() && !player?.playing(), metresPerUnit: () => bounds.metresPerUnit, closed: (t) => Boolean(sea.at(t)?.kind.ships) }),
     walkerLayer({ network, passengers, time: () => clock.time, visible: () => extras.walkers && !player?.playing() }),
     gullLayer({ vehicles: () => trainList, visible: () => extras.ships && !player?.playing(), motion: () => motionMs }),
@@ -1291,7 +1291,7 @@ async function main() {
         // Where people live: where trips start at 08:00 that day.
         homeOf: (dayStart) => passengers.sampleTrip(dayStart + 8 * 3600)?.origin ?? null,
         has: (sid) => network.stations.has(sid),
-        scale: passengers.ridership?.scale ?? 5,
+        scale: passengers.ridership?.scale ?? 1,
       });
     if (event && !gen) showToast(tr('That event’s stations aren’t on this network.'));
     eventOn = gen ? { event, gen } : null;

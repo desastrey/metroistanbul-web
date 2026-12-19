@@ -379,7 +379,7 @@ export const TR = {
   'busiest stretch': 'en yoğun kesim',
   'Counting starts a quarter of an hour after the simulation starts over, once the vehicles have filled up.':
     'Sayım, simülasyon yeniden başladıktan çeyrek saat sonra, araçlar dolunca başlar.',
-  'Passengers on board between two stations, from the simulation (×{k}).': 'İki istasyon arasında araçtaki yolcu sayısı, simülasyondan (×{k}).',
+  'Passengers on board between two stations, from the simulation.': 'İki istasyon arasında araçtaki yolcu sayısı, simülasyondan.',
   'Since {time}.': 'Saat {time} itibarıyla.',
   'From {n} min counted, as an hourly rate.': '{n} dakikalık sayımdan saatlik orana çevrildi.',
 
@@ -923,7 +923,7 @@ export const TR = {
   'So far': 'Şimdiye kadar',
   'Still to come': 'Sırada',
   'to {station}': '{station} istasyonuna',
-  'One of the simulated people, each standing for {n} real passengers: where they go comes from real boardings by hour (İBB), their way from the fastest journey at the time, crowding and breakdowns included.': 'Simüle yolculardan biri; her biri {n} gerçek yolcuyu temsil ediyor. Nereye gittiği saatlik gerçek binişlerden (İBB), yolu o saatteki en hızlı yolculuktan geliyor; kalabalık ve arızalar dahil.',
+  'One of the simulated people: where they go comes from real boardings by hour (İBB), their way from the fastest journey at the time, crowding and breakdowns included.': 'Simüle yolculardan biri. Nereye gittiği saatlik gerçek binişlerden (İBB), yolu o saatteki en hızlı yolculuktan geliyor; kalabalık ve arızalar dahil.',
   'Leave at': 'Çıkış saati',
   'Arrive by': 'Varış saati',
   Time: 'Saat',
@@ -1052,8 +1052,8 @@ export const TR = {
   'People going between Europe and Asia': 'Avrupa ile Asya arasında geçen yolcular',
   'On the map: arrows between the districts the trips start and end in, as wide as the people on them.':
     'Haritada: yolculukların başladığı ve bittiği ilçeler arasında, taşıdığı yolcu kadar kalın oklar.',
-  'Counted in the simulation as people cross: on a ferry, Marmaray under the strait, Metrobüs over the 15 July bridge, or an İETT bus between two stations (one simulated passenger stands for {n} people). Cars, and buses that don’t stop at a station on both sides, aren’t counted.':
-    'Simülasyonda yolcular karşıya geçerken sayılır: vapurla, Boğaz’ın altından Marmaray’la, 15 Temmuz Şehitler Köprüsü’nden Metrobüs’le ya da iki istasyon arasında İETT otobüsüyle (simülasyondaki bir yolcu {n} kişiyi temsil eder). Otomobiller ve iki yakada da bir istasyona uğramayan otobüsler sayılmaz.',
+  'Counted in the simulation as people cross: on a ferry, Marmaray under the strait, Metrobüs over the 15 July bridge, or an İETT bus between two stations. Cars, and buses that don’t stop at a station on both sides, aren’t counted.':
+    'Simülasyonda yolcular karşıya geçerken sayılır: vapurla, Boğaz’ın altından Marmaray’la, 15 Temmuz Şehitler Köprüsü’nden Metrobüs’le ya da iki istasyon arasında İETT otobüsüyle. Otomobiller ve iki yakada da bir istasyona uğramayan otobüsler sayılmaz.',
   '{from}–{to}: {eu} to Europe, {as} to Asia, an hour': '{from}–{to}: saatte Avrupa’ya {eu}, Asya’ya {as} kişi',
   'to Europe': 'Avrupa’ya',
   'to Asia': 'Asya’ya',
@@ -1170,8 +1170,8 @@ export const TR = {
   'Estimate: a sample of the simulation’s trips on this day of the week (where and when real passengers board), each routed with and without the line by running times and changes; waiting and crowding are left out, and demand at new stations is estimated from their size.':
     'Tahmin: simülasyonun haftanın bu günündeki yolculuklarından bir örnek (gerçek yolcuların nereden ve ne zaman bindiği), her biri hat varken ve yokken sefer süreleri ve aktarmalarla yönlendirildi; bekleme ve kalabalık hesaba katılmadı, yeni istasyonların talebi büyüklüklerinden tahmin edildi.',
   // Real ridership (ridership.js, sidePanel.js)
-  'From real İstanbulkart boardings (İBB open data, {month}): about {n} people start a journey per hour at this time of day. Each simulated passenger stands for {k}.':
-    'Gerçek İstanbulkart binişlerinden (İBB Açık Veri, {month}): günün bu saatinde saatte yaklaşık {n} kişi yolculuğa başlıyor. Her simüle yolcu {k} gerçek yolcuyu temsil ediyor.',
+  'From real İstanbulkart boardings (İBB open data, {month}): about {n} people start a journey per hour at this time of day.':
+    'Gerçek İstanbulkart binişlerinden (İBB Açık Veri, {month}): günün bu saatinde saatte yaklaşık {n} kişi yolculuğa başlıyor.',
   'Real passengers': 'Gerçek yolcular',
   'entries {days} (İBB, {month})': 'giriş, {days} (İBB, {month})',
   'on a weekday': 'hafta içi bir günde',
@@ -1181,7 +1181,7 @@ export const TR = {
     'Veride yok (sonradan açıldı ya da sayılmadı): istasyonun büyüklüğüne göre tahmin.',
   Estimate: 'Tahmin',
   'Real, per hour': 'Gerçek, saatlik',
-  'Simulation (×{k})': 'Simülasyon (×{k})',
+  Simulation: 'Simülasyon',
   '{from}–{to}: {real} real': '{from}–{to}: {real} gerçek',
   ', {sim} simulated': ', {sim} simüle',
   'Boardings per hour at {name}: real and simulated': '{name} saatlik binişler: gerçek ve simüle',  // Route planner: bicycles, flights, other ways
