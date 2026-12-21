@@ -415,6 +415,12 @@ export function buildServices(network) {
 
       for (const { dir, stations, runs: r, paths } of directions) {
         const profile = buildProfile(stations, r, dwell);
+        if (['metro', 'marmaray', 'tram'].includes(line.type)) {
+          r.forEach((_, i) => {
+            const index = dir ? pat.b - i - 1 : pat.a + i;
+            profile.stops[i].meters = line.trackMeters?.[index] ?? distanceMeters(stations[i], stations[i + 1]);
+          });
+        }
         // stops[i].path: the track from stop i to stop i + 1 (absent: straight line).
         if (paths) paths.forEach((p, i) => (profile.stops[i].path = p));
         services.push({

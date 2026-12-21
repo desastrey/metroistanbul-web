@@ -59,7 +59,7 @@ export function createEstimateState(setup) {
       attachTracks(network, s.tracks);
       const timed = applyTimedClosures(network, buildServices(network), name === 'timed' ? setup.closures : []);
       const { services } = timed;
-      if (s.dispatch?.length) configureDispatch(services, s.ridership, new Set(s.dispatch));
+      if (s.dispatch?.length || s.orders?.length) configureDispatch(services, s.ridership, new Set(s.dispatch), new Set(), s.orders);
       const router = createRouter(network, services);
       const x = { network, services, router, timed };
       if (s.ridership !== undefined && name !== 'timed') {

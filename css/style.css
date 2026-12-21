@@ -3778,3 +3778,14 @@ polyline.site-platform { fill: none; stroke-width: 3px; }
 .aspect-2 { background: #ff5761; }
 .signal-key { margin-top: 12px; display: flex; gap: 14px; color: var(--ink-muted); font-size: 12px; }
 .signal-key .signal { margin-right: 4px; }
+
+.metro-control, .manual-service { margin: 12px 0; padding: 12px; border-radius: var(--r-sm); background: var(--hover); font-size: 13px; }
+.metro-control summary { cursor: pointer; font-weight: 650; }
+.control-row { display: grid; grid-template-columns: 48px 1fr 1.4fr 48px; align-items: center; width: 100%; min-height: 44px; background: transparent; color: inherit; border: 0; font: inherit; cursor: pointer; }
+.control-row:hover { background: var(--hover); }
+.manual-service .btn { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 6px; margin-top: 6px; white-space: normal; text-align: left; }
+.manual-service b { white-space: nowrap; }
+.car-list { margin: 8px 0 12px; }
+.car-strip { display: flex; gap: 2px; margin: 6px 0; }
+.car-strip div { flex: 1; text-align: center; border-bottom: 4px solid; background: var(--hover); border-radius: 4px; padding: 5px 0; font-size: clamp(9px, 2.6vw, 11px); }
+.car-strip b { display: block; letter-spacing: -.4px; }

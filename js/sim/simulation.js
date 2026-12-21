@@ -36,6 +36,8 @@ export function createSimulation(network, closures = []) {
           y: s.y,
           angle: s.angle,
           state: s.state,
+          speed: held ? 0 : s.speed,
+          doors: s.doors ?? 0,
           at: stops[s.stopIndex].station,
           next: s.nextIndex === null ? null : stops[s.nextIndex].station,
           // Delays: broken (this vehicle has broken down), held (standing still for a

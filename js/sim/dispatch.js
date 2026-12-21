@@ -3,7 +3,7 @@
 // Plan the whole service day so trip ids stay stable on time jumps and the planner,
 // station boards and passengers all see the same trains.
 import { crowdDay } from './calendar.js';
-import { DAY, forEachTrip, realTime, shiftsOf, scheduledStarts } from './scheduler.js';
+import { DAY, forEachTrip, realTime, shiftsOf, scheduledStarts, startsOn, weekdayOf } from './scheduler.js';
 
 export const SIGNAL_GAP = 90; // simulated seconds between successive releases
 const CAUTION = 30;
@@ -36,7 +36,24 @@ export function planDispatch(base, demand, peak, dwell) {
   return { starts: Float64Array.from(starts), extra, held };
 }
 
-export function configureDispatch(services, ridership, enabled, curtailed = new Set()) {
+// A manual order reserves a start on a weekday in one direction. Keep
+// departures inside service hours and never displace an existing trip.
+function fits(a, start, b) {
+  return b - a <= 900 && start - a >= SIGNAL_GAP && b - start >= SIGNAL_GAP;
+}
+
+export function nextSlot(svc, time) {
+  const day = Math.floor(time / DAY);
+  const starts = startsOn(svc, day);
+  for (let i = 1; i < starts.length; i++) {
+    const start = Math.max(Math.ceil(time - day * DAY), Math.ceil(starts[i - 1] + SIGNAL_GAP));
+    if (start + svc.profile.stops[0].depart >= DAY) break;
+    if (fits(starts[i - 1], start, starts[i])) return start;
+  }
+  return null;
+}
+
+export function configureDispatch(services, ridership, enabled, curtailed = new Set(), orders = []) {
   const eligible = new Set();
   // Shared trunks (M1), shuttles and split/temporarily closed lines need a
   // joint dispatch plan. Do not change them independently.
@@ -47,7 +64,9 @@ export function configureDispatch(services, ridership, enabled, curtailed = new 
     const rows = line.stationIds.map((id) => ridership?.stations?.[id]?.origins).filter(Boolean);
     if (!rows.length) continue;
     eligible.add(line.code);
-    if (!enabled.has(line.code)) continue;
+    const manual = orders.filter((o) => o.code === line.code);
+    const adaptive = enabled.has(line.code);
+    if (!adaptive && !manual.length) continue;
     const hours = Array.from({ length: 6 }, (_, d) => Array.from({ length: 24 }, (_, h) =>
       rows.reduce((sum, row) => sum + (row[d] ?? row[2])[h], 0)));
     const peak = Math.max(...hours[0]);
@@ -59,7 +78,23 @@ export function configureDispatch(services, ridership, enabled, curtailed = new 
           const kind = crowdDay(day);
           if (!cache.has(base)) cache.set(base, []);
           const plans = cache.get(base);
-          return plans[kind] ??= planDispatch(base, hours[kind], peak, svc.profile.stops[0].depart);
+          const weekday = weekdayOf(day * DAY);
+          const key = kind * 7 + (manual.length ? weekday : 0);
+          if (plans[key]) return plans[key];
+          const dwell = svc.profile.stops[0].depart;
+          const plan = adaptive ? planDispatch(base, hours[kind], peak, dwell)
+            : { starts: base, held: 0, extra: new Set() };
+          if (!manual.length) return plans[key] = plan;
+          const starts = Array.from(plan.starts);
+          for (const o of manual) {
+            if (o.dir !== svc.dir || o.day !== weekday || o.start + dwell >= DAY) continue;
+            const i = starts.findIndex((s) => s >= o.start);
+            if (i <= 0 || !fits(starts[i - 1], o.start, starts[i])) continue;
+            starts.splice(i, 0, o.start);
+            plan.extra.add(o.start);
+          }
+          plan.starts = Float64Array.from(starts);
+          return plans[key] = plan;
         },
       };
     }

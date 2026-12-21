@@ -191,6 +191,7 @@ function consist({ cars, len, w, gap, nose = 2.6, r = 1.6, units = 1, doors = 0,
     const usable = len - (i === cars - 1 ? nose * 0.6 : 0);
     return Array.from({ length: doors }, (_, d) => x + (usable * (d + 0.5)) / doors);
   });
+  Object.assign(look, { carX, len, doorX: doorCentres.flat(), doorW, band });
   look.doors = shape((p) => doorCentres.flat().forEach((cx) => sideRects(p, cx - doorW / 2, cx + doorW / 2, 0, band, oneSide)));
   // Windows: each stretch between doors (and the car ends) as one or two panes.
   look.windows = shape((p) =>
@@ -288,6 +289,7 @@ fleet('T4', 3, 10.1, 5.9, 3, 1.6);
 fleet('T5', 5, 6.3, 5.5, 2, 3, { gap: 0.35, trim: '#00a69a' });
 fleet('T6', 4, 9, 6.1, 3, 2.8);
 const fleetOf = (line) => line.vehicle === 'vehicle' ? null : FLEET.get(line.code) ?? FLEET.get(line.label);
+export const carCount = (line) => fleetOf(line)?.cars ?? 0;
 const lookOf = (line) => line.vehicle === 'vehicle' ? LOOKS.cityBus : fleetOf(line) ?? LOOKS[line.type] ?? LOOKS.metro;
 
 // Funicular: the stepped floor of each car on the slope, as lines across the roofs.
@@ -385,7 +387,7 @@ LOOKS.ferry.scale = 0.95;
 // `slot` boat widths along (nx, ny) (the shore) and half a boat out along (ox, oy) (to sea),
 // by share w (1 at the pier), so boats of different lines lie side by side on the water
 // instead of on top of each other.
-export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteMode, berth, stationMark } = {}) {
+export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, view, isRouteMode, berth, stationMark } = {}) {
   const ctx = canvas.getContext('2d');
   const state = new Map(); // trip id -> { angle, born, sx, sy, train }
   let leaving = []; // [{ s, until }] vehicles fading out after their trip ended
@@ -617,6 +619,11 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
     }
     if (look.doors && !byLoad) {
       drawLivery(ctx, look, fill, selected, line, c, k, shadowAt, halo, raise);
+      if (look.cars && t.doors) {
+        const width = look.doorW * (reducedMotion ? 1 : t.doors);
+        ctx.fillStyle = '#17202b';
+        for (const x of look.doorX) ctx.fillRect(x - width / 2, look.halfWidth - look.band, width, look.band + width);
+      }
       return;
     }
     shadowAt(look.body);
@@ -624,6 +631,15 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, view, isRouteM
     halo();
     ctx.fillStyle = body;
     ctx.fill(look.body);
+    if (byLoad && look.cars && loadsByCar) {
+      ctx.save();
+      ctx.clip(look.body);
+      loadsByCar(t, look.cars).forEach((car, i) => {
+        ctx.fillStyle = occupancyColor(car.ratio);
+        ctx.fillRect(look.carX[i], -look.halfWidth, look.len, look.width);
+      });
+      ctx.restore();
+    }
     ctx.shadowBlur = 0;
     // Rounded roof: darker sides, and the ridge as the line-colour stripe.
     ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';

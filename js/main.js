@@ -31,6 +31,7 @@ import { busesAt } from './sim/busFleet.js';
 import { busLinks, busTitle } from './ui/busPanel.js';
 import { loadWalkGraph } from './sim/walkgraph.js';
 import { loadRoadGraph } from './sim/roadgraph.js';
+import { carLoads } from './model/train.js';
 import { configureDispatch } from './sim/dispatch.js';
 import { signalLayer, flowLayer, gullLayer, shipLayer, walkerLayer } from './render/extras.js';
 import { createSimulation } from './sim/simulation.js';
@@ -184,6 +185,10 @@ function readLink() {
   // Map style (View menu): clean, terrain or satellite; standard when left out.
   if (['standard', 'clean', 'terrain', 'satellite'].includes(p.get('style'))) out.style = p.get('style');
   // What-if: lines under construction to run as if open (codes from construction.json).
+  out.orders = (p.get('orders') ?? '').split(',').filter((v) => /^M(?:[2-9]|1[0-2])-[01]-[0-6]-[0-9]{1,5}$/.test(v)).map((v) => {
+    const [code, dir, day, start] = v.split('-');
+    return { code, dir: +dir, day: +day, start: +start };
+  });
   out.dispatch = (p.get('dispatch') ?? '').split(',').filter(Boolean);
   out.open = (p.get('open') ?? '').split(',').filter(Boolean);
   // Lines drawn on the map (data/drawn.js).
@@ -668,6 +673,7 @@ async function main() {
     sideOffset: map.sideOffset,
     stationMark: map.stationMark,
     berth: berthOf,
+    loadsByCar: (t, n) => carLoads(passengers.loadOf(t.id), passengers.capacityOf(t.service), n),
     loadOf: (t) => (t.bus ? passengers.busFill(t.link, clock.time) : passengers.loadOf(t.id) / passengers.capacityOf(t.service)),
   });
 
@@ -766,7 +772,9 @@ async function main() {
     ...serviceChanges.filter((c) => c.stretch).map((c) => c.line),
     ...(closure?.applied ?? []).map((c) => c.line).filter(Boolean),
   ]);
-  const dispatchable = pastYear ? new Set() : configureDispatch(sim.services, simRidership, requestedDispatch, curtailed);
+  let orders = linkState.orders ?? [];
+  const dispatchable = pastYear ? new Set() : configureDispatch(sim.services, simRidership, requestedDispatch, curtailed, orders);
+  orders = orders.filter((o) => dispatchable.has(o.code));
   const dispatch = new Set([...requestedDispatch].filter((code) => dispatchable.has(code)));
   const { timed } = sim; // the closures for part of the day
   for (const s of timed.skipped) console.warn(`Closure ${closureKey(s.closure)} ignored — ${s.reason}`);
@@ -864,7 +872,7 @@ async function main() {
   // Estimates that route thousands of trips (a new line's riders, what closures cost,
   // suggested lines) run in a worker on copies of these networks (sim/estimates.js).
   const estimator = createEstimator({
-    current: { data: closure?.data ?? scenario.data, tracks, ridership: simRidership, dispatch: [...dispatch] },
+    current: { data: closure?.data ?? scenario.data, tracks, ridership: simRidership, dispatch: [...dispatch], orders },
     before: closedNowAll.length ? { data: scenario.data, tracks: scenario.tracks, ridership } : null,
     closures: timedClosures,
     today: scenario.opened.length || pastYear ? { data: live.data, tracks: baseTracks } : null,
@@ -2232,7 +2240,13 @@ async function main() {
       now: () => clock.time,
       trains: () => trainList,
       preview: trains.preview,
-      dispatchable, dispatch,
+      dispatchable, dispatch, orders,
+      changeOrder(order, remove = false) {
+        if (remove) orders.splice(orders.indexOf(order), 1);
+        else orders.push(order);
+        writeLink();
+        location.reload();
+      },
       toggleDispatch(code) {
         if (dispatch.has(code)) dispatch.delete(code);
         else dispatch.add(code);
@@ -3575,6 +3589,7 @@ async function main() {
       const ids = panel.meetIds().map((x) => (isPoint(x) ? formatPoint(x).replace(',', ':') : x));
       if (ids.length) p.set('meet', ids.join(','));
     }
+    if (orders.length) p.set('orders', orders.map((o) => [o.code, o.dir, o.day, o.start].join('-')).join(','));
     if (dispatch.size) p.set('dispatch', [...dispatch].join(','));
     if (openedCodes.size) p.set('open', [...openedCodes].join(','));
     if (drawnRun.length) p.set('draw', encodeDrawn(drawn));

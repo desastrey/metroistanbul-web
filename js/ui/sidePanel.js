@@ -12,10 +12,12 @@
 // a few times per second. The live part is only replaced when its content changed,
 // so links in it stay clickable.
 
-import { dispatchStats, signalStates } from '../sim/dispatch.js';
+import { carCount } from '../render/trainRenderer.js';
+import { carLoads } from '../model/train.js';
+import { dispatchStats, signalStates, nextSlot } from '../sim/dispatch.js';
 import { crowdColor, REACH_BANDS, reachBand, SAVED_BANDS, savedBand } from '../render/mapRenderer.js';
 import { readFault } from '../data/faults.js';
-import { DAY, hasNightService, nextArrivals, nextStart, serviceAt, serviceHoursOn, usualGap, weekdayOf } from '../sim/scheduler.js';
+import { DAY, scheduledStarts, hasNightService, nextArrivals, nextStart, serviceAt, serviceHoursOn, usualGap, weekdayOf } from '../sim/scheduler.js';
 import { BUS, HEADWAY_BANDS, NIGHT_SERVICE, RIDERSHIP } from '../sim/config.js';
 import { SLOT } from '../sim/loads.js';
 import { WALK_M_PER_MIN, isPoint, metresBetween, onOwn, walkLinks } from '../sim/points.js';
@@ -913,7 +915,23 @@ export function createSidePanel(root, ctx, handlers) {
     return { top, ranks };
   }
   let ranksEl = null;
+  let controlRows;
+  function updateControl() {
+    if (!controlRows?.parentNode?.open) return;
+    const trains = ctx.trains();
+    patch(controlRows, [...ctx.dispatchable].map((code) => {
+      const active = trains.filter((tr) => tr.line.code === code);
+      const load = active.reduce((n, tr) => n + passengers.loadOf(tr.id), 0);
+      const capacity = active.reduce((n, tr) => n + passengers.capacityOf(tr.service), 0);
+      const late = active.filter((tr) => tr.late >= 60).length;
+      return h('button', { className: 'control-row', type: 'button', dataset: { line: code } },
+        badge(code), h('span', {}, t('{n} trains', { n: active.length })),
+        h('span', {}, t('{n} late', { n: late })), h('b', {}, capacity ? pct(load * 100 / capacity) : '–'));
+    }));
+  }
+
   function patchOverview() {
+    updateControl();
     const { top, ranks } = renderOverviewLive();
     patch(liveEl, top);
     patch(ranksEl, ranks);
@@ -1078,7 +1096,11 @@ export function createSidePanel(root, ctx, handlers) {
       { icon: 'crit', label: t('Critical stretches'), el: criticalSection() },
       { icon: 'access', label: t('Access to work'), el: accessMapSection() },
     ]);
-    setRoot(header({ title: t('Overview'), sub: t('Whole network') }), liveEl, closuresSection(), tools, ranksEl, chartsEl);
+    controlRows = h('div');
+    const control = ctx.dispatchable.size ? h('details', { className: 'metro-control', ontoggle: updateControl },
+      h('summary', {}, t('Control centre')),
+      h('p', { className: 'muted' }, t('Running trains, delays of 1 min or more and occupancy. Select a line to add trips.')), controlRows) : null;
+    setRoot(header({ title: t('Overview'), sub: t('Whole network') }), liveEl, control, closuresSection(), tools, ranksEl, chartsEl);
     fillLiveTile();
     patchOverview();
     renderCharts();
@@ -1152,6 +1174,28 @@ export function createSidePanel(root, ctx, handlers) {
 
   // ---------------- Line ----------------
 
+  function manualControls(line, time) {
+    const code = line.code;
+    const ways = services.filter((s) => s.line === line);
+    return h('div', { className: 'manual-service' },
+      h('strong', {}, t('Control centre')),
+      h('div', { className: 'p-note muted' }, t('Next available departure in each direction. Changes restart the simulation and repeat weekly.')),
+      ways.map((svc) => {
+        const start = nextSlot(svc, time);
+        const depart = svc.profile.stops[0].depart;
+        return h('button', { className: 'btn manual-add', type: 'button', disabled: start === null,
+          onclick: () => ctx.changeOrder({ code, dir: svc.dir, day: weekdayOf(time), start }) },
+          '→ ' + svc.terminus.name, h('b', {}, start === null ? t('No slot today') : '+ ' + formatClock(start + depart)));
+      }),
+      ctx.orders.filter((o) => o.code === code).map((o) => {
+        const svc = ways.find((s) => s.dir === o.dir);
+        const plan = svc.dispatch.plan(scheduledStarts(svc, o.day), o.day);
+        return h('button', { className: 'btn manual-remove', type: 'button', onclick: () => ctx.changeOrder(o, true) },
+          weekdayShort(o.day) + ' ' + formatClock(o.start + svc.profile.stops[0].depart) + ' → ' + svc.terminus.name,
+          h('b', {}, plan.extra.has(o.start) ? t('Remove') : t('Conflict · remove')));
+      }));
+  }
+
   function dispatchBoard(line, time) {
     const ways = services.filter((s) => s.line === line);
     const stats = dispatchStats(ways, time);
@@ -1200,6 +1244,7 @@ export function createSidePanel(root, ctx, handlers) {
       worksNotice([line.code]),
       timedNotice([line.code]),
       disruptions((ctx.incidents?.affectingAt(now0) ?? []).filter((i) => i.line === line), now0),
+      ctx.dispatchable.has(line.code) ? manualControls(line, now0) : null,
       main.dispatch ? dispatchBoard(line, now0) : null,
       h('p', { className: `p-status${gap ? '' : ' closed'}` }, status),
       h(
@@ -2555,6 +2600,7 @@ export function createSidePanel(root, ctx, handlers) {
     const cap = passengers.capacityOf(tr.service);
     const load = passengers.loadOf(tr.id);
     const ratio = load / cap;
+    const cars = carCount(tr.line);
     const stops = tr.service.profile.stops;
 
     const now0 = ctx.now();
@@ -2588,6 +2634,12 @@ export function createSidePanel(root, ctx, handlers) {
       tr.extra ? h('strong', { className: 'dispatch-active' }, t('Extra service · simulation')) : null,
       h('section', { className: 'p-first' },
         h('h3', {}, t('Occupancy')),
+        cars ? h('div', { className: 'car-list' },
+          h('div', { className: 'p-meta' }, t('Estimated by car · rear → front')),
+          h('div', { className: 'car-strip' }, carLoads(load, cap, cars).map((car, i) =>
+            h('div', { title: car.load + ' / ' + car.capacity, style: { borderColor: loadColor(car.ratio) } },
+              h('small', {}, String(cars - i)), h('b', {}, pct(car.ratio * 100))))),
+          h('div', { className: 'p-meta' }, Math.round((tr.speed ?? 0) * 3.6) + ' km/h · ', tr.doors > 0 ? t('Doors open') : t('Doors closed'))) : null,
         h('div', { className: 'occ' }, h('span', { className: 'occ-num' }, pct(ratio * 100)), h('span', { className: 'muted' }, t('{load} / {cap} passengers', { load: formatCount(load), cap: formatCount(cap) }))),
         h('div', { className: 'bar' }, h('div', { className: 'bar-fill', style: { width: `${Math.min(100, ratio * 100)}%`, background: loadColor(ratio) } })),
       ),
