@@ -3035,6 +3035,13 @@ async function main() {
     { ride: 'yenikapi', zoom: 9, ms: 3800, hold: 14000 },
     { lat: 41.04, lng: 29.0, zoom: 1.7, ms: 5000, hold: 1500 },
   ];
+  const CAMERA = [
+    { lat: 41.045, lng: 29.035, zoom: 10, ms: 4600, hold: 1800 },
+    { ride: 'yenikapi', zoom: 24, ms: 4900, hold: 11000 },
+    { lat: 41.02, lng: 28.973, zoom: 12, ms: 4800, hold: 2200 },
+    { ride: 'yenikapi', ferry: true, zoom: 16, ms: 5200, hold: 9500 },
+    { lat: 41.036, lng: 29.01, zoom: 3, ms: 5600, hold: 1400 },
+  ];
   let tour = null; // { steps, i, story, until, rideId, wasTilt, wasPanel, wasTime, wasSpeed }
   const tourHint = document.createElement('div');
   tourHint.className = 'tour-hint';
@@ -3077,14 +3084,16 @@ async function main() {
     else if (step.ride) {
       // The vehicle leaving the station soonest, on its way somewhere.
       const st = network.stations.get(step.ride);
-      const near = trainList
+      const vehicles = tour.live ? trainList.filter((t) => !t.held && t.state === 'moving' &&
+        (step.ferry ? t.line.type === 'ferry' : ['metro', 'tram', 'marmaray'].includes(t.line.type))) : trainList;
+      const near = vehicles
         .filter((t) => t.state === 'moving' && Math.hypot(t.x - st.x, t.y - st.y) < 60)
         .sort((a, b) => Math.hypot(a.x - st.x, a.y - st.y) - Math.hypot(b.x - st.x, b.y - st.y))[0];
-      const target = near ?? trainList[0];
+      const target = near ?? vehicles[0] ?? trainList.find((t) => t.state === 'moving') ?? trainList[0];
       if (target) {
         tour.rideId = target.id;
         viewport.flyTo(target.x, target.y, step.zoom, 0.5, 0.5, step.ms, { smooth: true });
-      }
+      } else viewport.flyTo(st.x, st.y, 10, 0.5, 0.5, step.ms, { smooth: true });
     } else {
       const [x, y] = bounds.project(step.lng, step.lat);
       viewport.flyTo(x, y, step.zoom, 0.5, 0.5, step.ms, { smooth: true });
@@ -3097,7 +3106,7 @@ async function main() {
       tour.i++;
       // The day's story told: on to the endless glide.
       if (tour.i >= tour.steps.length) {
-        tour.steps = TOUR;
+        tour.steps = tour.live ? CAMERA : TOUR;
         tour.i = 0;
       }
       startTourStep(now);
@@ -3109,28 +3118,42 @@ async function main() {
       else tour.until = now; // the ride ended at a terminus: next step
     }
   }
-  function startTour() {
-    if (tour) return;
+  function startTour(live = false) {
+    if (tour || rec) return;
+    const origin = viewport.getView();
+    const wasFollowing = following;
+    const wasSchematic = schematicOn;
+    if (live && schematicOn) setSchematic(false, { animate: false });
     setFollow(null);
-    tour = { steps: DAY_TOUR, i: 0, until: 0, rideId: null, wasTilt: tiltOn, wasPanel: panel.isOpen(), wasTime: clock.time, wasSpeed: clock.speed, wasPlaying: clock.playing };
+    tour = { live, origin, wasFollowing, wasSchematic, steps: live ? CAMERA : DAY_TOUR, i: 0, until: 0, rideId: null, wasTilt: tiltOn, wasPanel: panel.isOpen(), wasTime: clock.time, wasSpeed: clock.speed, wasPlaying: clock.playing };
     if (tour.wasPanel) setPanelOpen(false);
     if (!tiltOn) setTilt(true);
     wrap.classList.add('touring');
+    if (live) {
+      clock.playing = true;
+      wrap.classList.add('cinema');
+    }
     tourHint.hidden = false;
     startTourStep(performance.now());
     // Stop on the next tap or key (not the click that started it).
     setTimeout(() => {
+      if (!tour) return;
       window.addEventListener('pointerdown', stopTour, { capture: true, once: true });
       window.addEventListener('keydown', stopTour, { capture: true, once: true });
     }, 0);
   }
-  function stopTour() {
+  function stopTour(event) {
     if (!tour) return;
+    const { live, origin, wasFollowing, wasSchematic } = tour;
+    if (live) {
+      event?.stopImmediatePropagation();
+      wrap.classList.remove('cinema');
+    }
     const { wasTilt, wasPanel, wasTime, wasSpeed, wasPlaying } = tour;
     tour = null;
     tourCaption.hidden = true;
     // The clock back where it was before the day's story moved it.
-    if (clock.time !== wasTime) jumpTo(wasTime, true);
+    if (!live && clock.time !== wasTime) jumpTo(wasTime, true);
     clock.speed = wasSpeed;
     clock.playing = wasPlaying;
     window.removeEventListener('pointerdown', stopTour, { capture: true });
@@ -3139,12 +3162,18 @@ async function main() {
     tourHint.hidden = true;
     if (!wasTilt) setTilt(false);
     if (wasPanel) setPanelOpen(true);
+    if (live) {
+      if (wasSchematic) setSchematic(true, { animate: false });
+      viewport.flyTo(origin.cx, origin.cy, origin.zoom, 0.5, 0.5, 0);
+      if (wasFollowing && vehicleById(wasFollowing)) setFollow(wasFollowing);
+    }
   }
+  document.getElementById('cinema').addEventListener('click', () => startTour(true));
   document.getElementById('tour').addEventListener('click', () => (tour ? stopTour() : startTour()));
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (e.key === '3') setTilt(!tiltOn);
-    else if ((e.key === 't' || e.key === 'T') && !tour) startTour();
+    else if ((e.key === 't' || e.key === 'T') && !tour && !e.repeat) startTour(e.shiftKey);
   });
 
   // ---- Near me: the stations closest to where you are and their next trains ----
@@ -3809,6 +3838,7 @@ async function main() {
         cmd('Stations near me', () => nearMe(), { keys: 'L', icon: '#near-me' }),
         cmd('Schematic map / geographic map', () => toggleSchematic(), { keys: 'S', icon: '#schematic-toggle' }),
         cmd('3D view', click('tilt'), { keys: '3', icon: '#tilt' }),
+        cmd('Live camera', click('cinema'), { keys: '⇧T', icon: '#cinema' }),
         cmd('Cinematic tour', click('tour'), { keys: 'T', icon: '#tour' }),
         cmd('Record the day as a video', click('record'), { keys: 'V', icon: '#record' }),
         cmd('Take a picture of the map', click('photo'), { icon: '#photo' }),

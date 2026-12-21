@@ -586,10 +586,11 @@ export function createSidePanel(root, ctx, handlers) {
   const stationLink = (st) => h('button', { type: 'button', className: 'link', dataset: { station: st.id } }, st.name);
 
   // star: the station whose favourite button goes beside the × (data/saved.js).
-  function header({ title, badges, sub, back, star = null }) {
+  function header({ title, badges, sub, back, star = null, color = null }) {
+    const accent = star ? lineByCode.get(star.lines[0])?.color ?? 'var(--accent)' : color;
     return h(
       'header',
-      star ? { className: 'p-head station-card', style: { '--station-color': lineByCode.get(star.lines[0])?.color ?? 'var(--accent)' } } : { className: 'p-head' },
+      accent ? { className: 'p-head station-card', style: { '--station-color': accent } } : { className: 'p-head' },
       h(
         'div',
         { className: 'p-head-main' },
@@ -650,7 +651,8 @@ export function createSidePanel(root, ctx, handlers) {
     svg.setAttribute('viewBox', '0 0 100 22');
     svg.setAttribute('preserveAspectRatio', 'none');
     svg.setAttribute('aria-hidden', 'true');
-    svg.innerHTML = `<path class="sp-area" d="${d}L100,22L${X(vals.findIndex((v) => v !== null)).toFixed(1)},22Z"/><path class="sp-line" d="${d}"/>`;
+    const last = X(vals.findLastIndex((v) => v !== null));
+    svg.innerHTML = `<path class="sp-area" d="${d}L${last},22L${X(vals.findIndex((v) => v !== null)).toFixed(1)},22Z"/><path class="sp-line" d="${d}"/><circle cx="${last}" cy="${Y(known.at(-1))}" r="2" fill="var(--accent)"/>`;
     return svg;
   }
 
@@ -841,7 +843,7 @@ export function createSidePanel(root, ctx, handlers) {
       notesOpen ? ridershipNote(now0) : null,
       h(
         'div',
-        { className: 'stats-grid' },
+        { className: 'stats-grid overview-stats' },
         stat(t('Passengers total'), count('spawned', s.spawned), spark('spawned', 'rate'), 'passengers'),
         stat(t('Arrived'), count('arrived', s.arrived), spark('arrived', 'rate'), 'check'),
         stat(t('On board'), count('onBoard', s.onBoard), spark('onBoard'), 'rail'),
@@ -1114,8 +1116,10 @@ export function createSidePanel(root, ctx, handlers) {
       { icon: 'crit', label: t('Critical stretches'), el: criticalSection() },
       { icon: 'access', label: t('Access to work'), el: accessMapSection() },
     ]);
+    // Loading map data can rebuild the overview just after the user opens this section.
+    const controlOpen = controlRows?.isConnected && controlRows.parentNode.open;
     controlRows = h('div');
-    const control = ctx.dispatchable.size ? h('details', { className: 'metro-control', ontoggle: updateControl },
+    const control = ctx.dispatchable.size ? h('details', { className: 'metro-control', open: controlOpen, ontoggle: updateControl },
       h('summary', {}, ico('sliders'), t('Control centre'), ico('chevron')),
       h('p', { className: 'muted' }, t('Running trains, delays of 1 min or more and occupancy. Select a line to add trips.')), controlRows) : null;
     setRoot(header({ title: t('Overview'), sub: t('Whole network') }), liveEl, control, closuresSection(), tools, ranksEl, chartsEl);
@@ -1338,7 +1342,7 @@ export function createSidePanel(root, ctx, handlers) {
     newsBox = h('section', { className: 'line-news' });
     fillLineNews(code);
     setRoot(
-      header({ title: line.name, badges: [badge(code)], sub: tn(line.stationIds.length, '{n} station', '{n} stations') + (line.loop ? t(' · one-way loop') : ''), back: true }),
+      header({ title: line.name, color: line.color, badges: [badge(code)], sub: tn(line.stationIds.length, '{n} station', '{n} stations') + (line.loop ? t(' · one-way loop') : ''), back: true }),
       ctx.draw?.isDrawn(code)
         ? h(
             'div',
@@ -2750,6 +2754,7 @@ export function createSidePanel(root, ctx, handlers) {
     setRoot(
       header({
         title: `${lineLabel(svc.line.code)} ${vehicleName(vehicleOf(svc.line))}`,
+        color: svc.line.color,
         badges: [badge(svc.line.code)],
         sub: svc.loop
           ? svc.line.name + t(' · one-way loop')

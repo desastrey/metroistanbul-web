@@ -329,6 +329,38 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     waterLayer.append(shore);
     glintPath = el('path', { class: 'sea-glint', d, 'fill-rule': 'evenodd', fill: 'url(#sea-glint)' });
     waterLayer.append(glintPath);
+
+    // Broken streaks below bridge lamps and around piers. Batch by colour and
+    // distance from the lamp so the whole layer needs only six static paths.
+    const reflections = el('g', { class: 'reflections', 'clip-path': 'url(#sea-clip)' });
+    const metre = Math.abs(project(29, 41)[1] - project(29, 41.01)[1]) / 1113;
+    const streaks = Array(6).fill('');
+    function reflect(x, y, cool, phase) {
+      for (let i = 0; i < 18; i++) {
+        const wave = Math.sin(phase * 31 + i * 17);
+        const width = (12 + i * 1.9 + 8 * wave) * metre;
+        const left = x + wave * i * metre - width / 2;
+        const top = y + (i * 15 + wave * 4) * metre;
+        streaks[(cool ? 3 : 0) + Math.floor(i / 6)] += `M${left.toFixed(3)} ${top.toFixed(3)}h${width.toFixed(3)}`;
+      }
+    }
+    for (const lm of landmarks) {
+      if (lm.kind !== 'bridge') continue;
+      const [x, y] = project(lm.from[1], lm.from[0]);
+      const [u, v] = project(lm.to[1], lm.to[0]);
+      for (let i = 1; i < 16; i++) reflect(x + (u - x) * i / 16, y + (v - y) * i / 16, i % 5 !== 0, i);
+    }
+    const piers = new Set(lines.filter((l) => l.type === 'ferry').flatMap((l) => l.stationIds));
+    for (const id of piers) {
+      const { lng, lat } = stations.get(id);
+      const [x, y] = project(lng, lat);
+      for (let i = -2; i <= 2; i++) reflect(x + i * 48 * metre, y - 100 * metre, false, i);
+    }
+    streaks.forEach((d, i) => reflections.append(el('path', {
+      d, stroke: i < 3 ? '#ffd28a' : '#9deaff', opacity: [0.86, 0.48, 0.22][i % 3],
+      'stroke-width': 8 * metre, 'stroke-linecap': 'round', fill: 'none',
+    })));
+    waterLayer.append(reflections);
     seaFog = el('path', { class: 'sea-fog', d, 'fill-rule': 'evenodd' });
     seaFoam = el('g', { class: 'sea-foam', mask: 'url(#gale-area)' });
     // (the water darkened a little under a gale, then the crests)
@@ -379,19 +411,33 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       ctx.globalAlpha = alpha;
       ctx.drawImage(speck, x - size / 2, y - size / 2, size, size);
     };
+    // Keep individual lamps sharp at street scale. Use a single path under
+    // the sea, with the same district distribution as the diffuse glow.
+    const lamps = [];
     for (const d of places.districts) {
       const homes = population?.[d.name]?.homes ?? 100;
-      const n = Math.round(homes / 4);
+      const n = Math.round(homes / 2);
       const sigma = (1.6 + Math.sqrt(homes) / 12) * pxPerKm;
       const cx = pxX(d.lng);
       const cy = pxY(d.lat);
-      for (let i = 0; i < n; i++) stamp(cx + gauss() * sigma, cy + gauss() * sigma, 3 + rand() * 4, 0.25 + rand() * 0.35);
+      stamp(cx, cy, sigma * 4, 0.14);
+      for (let i = 0; i < n; i++) {
+        const x = cx + gauss() * sigma;
+        const y = cy + gauss() * sigma;
+        stamp(x, y, 4 + rand() * 6, 0.22);
+        stamp(x, y, 2.2, 0.85);
+        const [u, v] = project(HILLSHADE.west + x / W * (HILLSHADE.east - HILLSHADE.west),
+          HILLSHADE.north - y / H * (HILLSHADE.north - HILLSHADE.south));
+        lamps.push(`M${u.toFixed(2)} ${v.toFixed(2)}h0.01`);
+      }
     }
     for (const st of stations.values()) {
       const cx = pxX(st.lng);
       const cy = pxY(st.lat);
       for (let i = 0; i < 6; i++) stamp(cx + gauss() * 0.5 * pxPerKm, cy + gauss() * 0.5 * pxPerKm, 3 + rand() * 3, 0.3 + rand() * 0.3);
     }
+    lightsImage.after(el('path', { class: 'city-lamps', d: lamps.join(''), fill: 'none',
+      stroke: '#ffdd97', 'stroke-linecap': 'round', 'stroke-width': 1.65, 'vector-effect': 'non-scaling-stroke' }));
     const [x0, y0] = project(HILLSHADE.west, HILLSHADE.north);
     const [x1, y1] = project(HILLSHADE.east, HILLSHADE.south);
     canvas.toBlob((blob) => {

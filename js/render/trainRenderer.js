@@ -715,6 +715,17 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
       ctx.fillStyle = 'rgba(38, 44, 54, 0.6)';
       ctx.fill(look.windows);
     }
+    if (glow > 0.01) {
+      ctx.save();
+      ctx.globalAlpha *= glow;
+      ctx.fillStyle = '#ffdf95';
+      ctx.fill(look.windows);
+      if (fine) {
+        ctx.fillStyle = '#fff1bf';
+        ctx.fill(look.doorGlass);
+      }
+      ctx.restore();
+    }
     // Close up the doors carry the line colour; smaller, a wide stripe along the roof does.
     ctx.fillStyle = look.trim ?? color;
     ctx.fill(fine && !look.heritage ? look.roofStripe : look.ridge);
@@ -1035,7 +1046,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     if (!dots) {
       const beam = beamSprite();
       for (const q of list) {
-        if (q.t.state !== 'moving' || q.t.held) continue;
+        const moving = q.t.state === 'moving' && !q.t.held;
         const look = lookOf(q.t.line);
         const k = size * look.scale * dpr;
         const a = (q.angle * Math.PI) / 180;
@@ -1043,8 +1054,18 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
         const sin = Math.sin(a);
         // From the nose (about 15 shape units ahead of the middle), 46 long and 26 wide.
         ctx.setTransform(cos * k, sin * k, -sin * k, cos * k, q.sx * dpr, q.sy * dpr);
-        ctx.globalAlpha = glow * 0.5 * q.alpha * (q.t.bus ? 0.6 : 1);
-        ctx.drawImage(beam, look.length ? look.length / 2 - 1 : 13, -13, 46, 26);
+        const nose = look.length ? look.length / 2 - 1 : 13;
+        if (look.doors && size >= CARS_FROM) {
+          ctx.globalAlpha = glow * q.alpha * 0.9;
+          ctx.drawImage(glowSprite('#ff382e'), -nose - 9, -8, 16, 16);
+          ctx.drawImage(glowSprite('#fff1b8'), nose - 8, -9, 18, 18);
+          ctx.globalAlpha *= moving ? 0.85 : 0.28;
+          const offset = look.halfWidth * 0.55;
+          for (const y of [-offset, offset]) ctx.drawImage(beam, nose, y - 10, 54, 20);
+        } else if (moving) {
+          ctx.globalAlpha = glow * 0.5 * q.alpha * (q.t.bus ? 0.6 : 1);
+          ctx.drawImage(beam, nose, -13, 46, 26);
+        }
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }

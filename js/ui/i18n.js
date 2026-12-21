@@ -296,6 +296,7 @@ export const TR = {
   'Replay the network’s history': 'Ağın tarihçesini yeniden oynat',
   'Tap to skip': 'Geçmek için dokunun',
   'Cinematic tour (T)': 'Sinematik tur (T)',
+  'Live camera': 'Sinematik kamera',
   'Cinematic tour': 'Sinematik tur',
   'Map tools': 'Harita araçları',
   'More time controls': 'Diğer zaman ayarları',

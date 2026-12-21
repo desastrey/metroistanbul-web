@@ -4002,3 +4002,34 @@ html.focus-map #focus-map { background: var(--glass); color: var(--accent-text);
   #launch path { stroke-dasharray: 100; animation: trace-route 1.25s ease-in-out infinite alternate; }
   @keyframes trace-route { from { stroke-dashoffset: 96; } to { stroke-dashoffset: 0; } }
 }
+
+.map.zoom-close .city-lights { --lights-k: .28; }
+.map .city-lamps { display: none; pointer-events: none; }
+.map.zoom-close:not(.map-tiles) .city-lamps { display: inline; opacity: calc(var(--city-lights, 0) * .8); }
+.map .reflections {
+  pointer-events: none;
+  opacity: calc(var(--city-lights, 0) * .94);
+  mix-blend-mode: screen;
+  transition: opacity 1.2s ease;
+}
+.map.zoom-far .reflections, .map.map-tiles .reflections { display: none; }
+
+.overview-stats .stat { --tone: var(--accent); position: relative; overflow: hidden; }
+.overview-stats .stat:nth-child(2) { --tone: #0cb19c; }
+.overview-stats .stat:nth-child(3) { --tone: #9985fa; }
+.overview-stats .stat:nth-child(4) { --tone: #ed9f36; }
+.overview-stats .stat:nth-child(5) { --tone: #51aec9; }
+.overview-stats .stat:nth-child(6) { --tone: #26af8c; }
+.overview-stats .stat:nth-child(-n+2) {
+  background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 17%, transparent), transparent), var(--glass);
+  border-color: color-mix(in srgb, var(--tone) 30%, var(--glass-border));
+}
+.overview-stats .stat:nth-child(-n+2) .stat-value { font-size: 22px; }
+.overview-stats .stat > .ico { color: color-mix(in srgb, var(--tone) 78%, var(--ink)); }
+.overview-stats .stat .stat-spark { --accent: var(--tone); }
+.overview-stats .stat-label { margin-top: 3px; }
+
+.topbar:has(+ .cinema),
+.map-wrap.cinema > :not(.stage,.columns-canvas,.weather-canvas,.fog,.attribution,.tour-hint,.error) { display: none !important; }
+.map-wrap.cinema .tour-hint { animation: camera-hint 4s both; }
+@keyframes camera-hint { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
