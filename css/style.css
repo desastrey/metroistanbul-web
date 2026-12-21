@@ -3789,3 +3789,45 @@ polyline.site-platform { fill: none; stroke-width: 3px; }
 .car-strip { display: flex; gap: 2px; margin: 6px 0; }
 .car-strip div { flex: 1; text-align: center; border-bottom: 4px solid; background: var(--hover); border-radius: 4px; padding: 5px 0; font-size: clamp(9px, 2.6vw, 11px); }
 .car-strip b { display: block; letter-spacing: -.4px; }
+
+/* Station cross-section and driving practice */
+.rv-inside, .rv-drive { width: 100%; margin: 10px 0; }
+.rail-view {
+  color-scheme: dark; width: min(824px, 96vw); max-width: 96vw; max-height: 94dvh;
+  margin: auto; padding: clamp(12px, 2vw, 22px); box-sizing: border-box;
+  background: #101d2b; color: #f3f7fa; border: 1px solid #435469;
+  border-radius: 18px; box-shadow: 0 20px 76px #0007; overflow: auto;
+  font: 14px/1.35 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+.rail-view::backdrop { background: #031020aa; }
+.rail-view button, .rv-select {
+  font: inherit; font-weight: 600; color: inherit; background: #233549; border-radius: 9px;
+  padding: 8px 12px; min-height: 44px; border: 1px solid #435469; cursor: pointer;
+}
+.rail-view button:hover:not(:disabled) { background: #354d65; }
+.rail-view button:disabled { opacity: .48; cursor: default; }
+.rv-select { display: block; width: 100%; margin: 12px 0; font-size: 16px; }
+.rv-head, .rv-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.rv-head strong { font-size: clamp(17px, 3vw, 22px); }
+.rv-note { color: #b6c8dc; margin: 6px 0; }
+.rv-scene { width: 100%; display: block; border-radius: 10px; margin: 10px 0; }
+.rv-board, .rv-message { padding: 12px; text-align: center; color: #88f3d6; background: #192e3e; border-radius: 8px; font-weight: 600; }
+.rv-message.warning { color: #ffcb7c; background: #4b2e19; }
+.rv-meters, .rv-controls { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; margin: 12px 0; }
+.rv-meters div { display: grid; align-content: space-between; text-align: center; }
+.rv-meters small { color: #b6c8dc; }
+.rv-meters b { font-size: clamp(13px, 2.6vw, 22px); }
+.rail-view button[aria-pressed=true], .rail-view .rv-drive, .rail-view .rv-doors:enabled { background: #087764; border-color: #31c09d; }
+.rail-view .rv-brake[aria-pressed=true] { background: #9c3e2d; border-color: #ff936d; }
+.rv-foot span { flex: 1; color: #b6c8dc; }
+@media (max-width: 540px) {
+  .rv-controls { grid-template-columns: repeat(2, 1fr); }
+  .rail-view button { font-size: 13px; padding: 6px; }
+  .rv-foot { flex-wrap: wrap; }
+  .rv-meters b { font-size: 12px; }
+  .rv-message { min-height: 2.8em; padding: 6px; }
+}
+@media (max-height: 520px) {
+  .rv-scene { max-height: 30dvh; object-fit: contain; }
+  .rv-meters, .rv-controls, .rv-scene { margin: 5px 0; }
+}

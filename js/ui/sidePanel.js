@@ -12,6 +12,7 @@
 // a few times per second. The live part is only replaced when its content changed,
 // so links in it stay clickable.
 
+import { driveTrain, insideStation, railWays } from './railViews.js';
 import { carCount } from '../render/trainRenderer.js';
 import { carLoads } from '../model/train.js';
 import { dispatchStats, signalStates, nextSlot } from '../sim/dispatch.js';
@@ -1963,6 +1964,7 @@ export function createSidePanel(root, ctx, handlers) {
   }
 
   function showStation(station) {
+    const ways = railWays(services, station);
     liveEl = h('div', { className: 'p-live' });
     setRoot(
       header({ title: station.name, badges: uniqueByLabel(station.lines).map(badge), sub: stationSub(station), back: true, star: station }),
@@ -1979,6 +1981,7 @@ export function createSidePanel(root, ctx, handlers) {
         h('button', { type: 'button', className: 'tool', onclick: () => handlers.onMeet?.({ ids: [station.id, null] }) }, ico('meet'), t('Meet up')),
         h('button', { type: 'button', className: 'tool', onclick: () => handlers.onBoard?.(station) }, ico('board'), t('Departure board')),
       ),
+      ways.length ? h('button', { type: 'button', className: 'btn rv-inside', onclick: () => insideStation(station, ways, ctx) }, t('Inside station')) : null,
       siteSection(station),
       liveEl,
       h('section', {}, h('h3', {}, t('Lines')), station.lines.map((code) => lineSection(station, code))),
@@ -2684,6 +2687,8 @@ export function createSidePanel(root, ctx, handlers) {
         back: true,
       }),
       fleetCard(svc.line),
+      tr && svc.profile.stops[tr.stopIndex].meters > 0 ? h('button', { type: 'button', className: 'btn rv-drive',
+        onclick: () => driveTrain(svc, tr.stopIndex) }, t('Driver mode') + ' · ' + tr.at.name) : null,
       h(
         'div',
         { className: 'p-actions' },
