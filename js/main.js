@@ -1,3 +1,4 @@
+import { createCity, seasonFor } from './render/city.js';
 import { createStationSites } from './render/stationSites.js';
 import { attachTracks, buildNetwork, loadBuses, loadBusStops, loadCoastline, loadConstruction, loadDemand, loadLandmarks, loadLinesData, loadPlaces, loadRidership, loadMeetSpots, loadTracks, loadTraffic } from './data/loader.js';
 import { carTrip } from './sim/car.js';
@@ -491,6 +492,10 @@ async function main() {
   let viewport;
   let hiddenNow = new Set(); // lines hidden in the lines menu
   let sites = null;
+  let city = null;
+  function drawCity() {
+    city?.update(viewport.visibleBox(0.15), viewport.unitsPerPixel(), wrap.classList.contains('tilt'));
+  }
   function drawSites() {
     sites?.draw(viewport.visibleBox(0.1), viewport.unitsPerPixel(), hiddenNow);
   }
@@ -769,6 +774,7 @@ async function main() {
       if (!settled) return;
       map.setScale(upp, zoom);
       drawSites();
+      drawCity();
       scheduleUrlUpdate();
     },
     onHome: () => goHome(true),
@@ -904,7 +910,7 @@ async function main() {
   const calmPenalty = (svc, i) => CALM_WEIGHT * Math.min(1, Math.max(0, ((crowdOf(svc, i) ?? 0) - 0.35) / 0.55));
   // Drawn with the vehicles (render/extras.js): passenger flow along busy stretches, ships in
   // the Bosphorus and gulls over the ferries, people walking to change; View menu options.
-  const extras = { flow: false, ships: true, walkers: true };
+  const extras = { cars: false, buildings: false, seasons: false, flow: false, ships: true, walkers: true };
   // Real ms gone by with the clock running: moves the flow dashes and the gulls, which stand
   // still while it's paused (the vehicles follow the clock itself).
   let motionMs = 0;
@@ -917,7 +923,12 @@ async function main() {
   let guide = null;
   let guideClosedPanel = false;
   const guideLayer = { over: true, draw: (env) => guide?.layer.draw(env) };
+  city = createCity(svg, bounds, traffic, extras, () => ({
+    time: clock.time, motion: reducedMotionOn ? 0 : motionMs, night: Math.max(0, lastNight),
+    visible: geoMap() && !player?.playing() && !pastYear,
+  }));
   trains.setLayers([
+    city,
     // (none of them while a journey plays: only its people and their vehicles then)
     signalLayer(sim.services.filter((s) => s.dispatch), () => clock.time, (s) => !hiddenNow.has(s.line.code) && !player?.playing()),
     flowLayer({ network, services: sim.services, passengers, scale: passengers.ridership?.scale ?? 1, time: () => clock.time, visible: () => extras.flow && !player?.playing(), motion: () => motionMs }),
@@ -1337,6 +1348,7 @@ async function main() {
 
   function setMonth(m) {
     month = m;
+    if (extras.seasons) svg.dataset.season = seasonFor(m);
     controls.setMonth(m);
     sea.setMonth(m); // the month's chances of fog and gales
     seaChanged();
@@ -3005,6 +3017,7 @@ async function main() {
   function setTilt(on) {
     tiltOn = on;
     wrap.classList.toggle('tilt', on);
+    drawCity();
     tiltButton.setAttribute('aria-pressed', String(on));
     trains.setTilt(on); // vehicles rise to their height with the tilt
     hideTooltip();
@@ -3348,6 +3361,9 @@ async function main() {
       { id: 'occupancy', label: 'Color vehicles by occupancy', hint: 'Gray when empty, yellow → red as they fill up', on: false },
       { id: 'heat', label: 'Crowd heat map', hint: 'A glow around stations with people waiting', on: false },
       { id: 'daylight', label: 'Day and night', hint: 'Sunrise and sunset light; at night the map darkens and vehicles light up', on: true },
+      { id: 'seasons', label: 'Seasons', hint: 'Vegetation and winter frost change with the selected month', on: true },
+      { id: 'cars', label: 'Road traffic', hint: 'Simulated cars on major roads when zoomed in', on: true },
+      { id: 'buildings', label: '3D buildings', hint: 'Zoom in near stations in 3D view. Some heights are estimated.', on: true },
       { id: 'places', label: 'Place names', hint: 'Districts and the sea', on: true },
       { id: 'landmarks', label: 'Landmarks', hint: 'Towers, mosques, palaces and bridges', on: true },
       { id: 'pulses', label: 'Departure pulses', hint: 'Close up, a ring spreads from a station as each vehicle leaves', on: true },
@@ -3369,6 +3385,14 @@ async function main() {
       else if (id === 'daylight') {
         daylightOn = on;
         updateDaylight();
+      } else if (id === 'seasons') {
+        extras.seasons = on;
+        if (on) svg.dataset.season = seasonFor(month);
+        else delete svg.dataset.season;
+      } else if (id === 'cars' || id === 'buildings') {
+        extras[id] = on && !pastYear;
+        drawCity();
+        trains.redraw();
       } else if (id === 'places') {
         map.setPlacesVisible(on);
         basemap.setNames(on); // the terrain and satellite tiles' own names

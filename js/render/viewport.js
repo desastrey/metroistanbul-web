@@ -12,10 +12,10 @@
 // show blank edges): settled, but not ended — what can wait for the end (map tiles of a
 // new zoom level) waits.
 
-// Closest zoom: this many metres per screen pixel (~100 m across the scale bar), so how
+// Closest zoom: this many metres per screen pixel (~40 m across the scale bar), so how
 // close you can get doesn't depend on the window size. Without metresPerUnit, falls back
 // to MAX_ZOOM_IN times the "fit whole network" zoom.
-const MIN_METRES_PER_PX = 1;
+const MIN_METRES_PER_PX = 0.4;
 const MAX_ZOOM_IN = 40;
 const ANIM_MS = 320; // duration of button/keyboard/fit/center animations
 

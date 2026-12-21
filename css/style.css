@@ -3749,10 +3749,10 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
 .map:is(.schematic, .morphing, .history-preview, .intro) .station-sites,
 .map-wrap.journey-play .station-sites { display: none; }
 .site-platform {
-  stroke: #08796f; stroke-width: 1.6px; stroke-linejoin: round; vector-effect: non-scaling-stroke;
-  fill: #5af1c15c; pointer-events: none;
+  stroke: #64706f; stroke-width: 3px; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+  fill: #8f9a99b8; pointer-events: none;
 }
-polyline.site-platform { fill: none; stroke-width: 3px; }
+polyline.site-platform { fill: none; stroke-width: 7px; }
 .site-gate { cursor: pointer; }
 .site-gate rect { fill: #086b60; stroke: white; stroke-width: 1.5; }
 .site-gate circle { fill: transparent; }
@@ -4039,3 +4039,34 @@ html.focus-map #focus-map { background: var(--glass); color: var(--accent-text);
 .map-wrap.cinema > :not(.stage,.columns-canvas,.weather-canvas,.fog,.attribution,.tour-hint,.error) { display: none !important; }
 .map-wrap.cinema .tour-hint { animation: camera-hint 4s both; }
 @keyframes camera-hint { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* The alpha of the WorldCover image is strongest in forests and weakest in town. */
+:root .map[data-season]:not(.map-clean,.map-tiles) .landcover {
+  opacity: .23;
+  filter: var(--foliage);
+}
+.map[data-season="spring"] { --foliage: saturate(1.5) brightness(1.14); }
+.map[data-season="summer"] { --foliage: hue-rotate(18deg) saturate(1.65) brightness(.86); }
+.map[data-season="fall"] { --foliage: hue-rotate(-77deg) saturate(2.2) brightness(1.12); }
+.map[data-season="winter"] { --foliage: grayscale(.94) brightness(1.8); }
+:root .map[data-season].zoom-close:not(.map-clean,.map-tiles) .landcover { opacity: .12; }
+.city-blocks, .platform-fixtures, .platform-edge { pointer-events: none; }
+.map:is(.schematic,.morphing,.history-preview,.intro) .city-blocks,
+.map-wrap.journey-play .city-blocks { display: none; }
+.city-blocks { opacity: .84; }
+.wall-dark { fill: color-mix(in srgb, var(--land), #111114 37%); }
+.wall-light { fill: color-mix(in srgb, var(--land), #82817d 24%); }
+.roof {
+  fill: color-mix(in srgb, var(--land), #999995 42%);
+  stroke: color-mix(in srgb, var(--ink) 26%, transparent);
+  stroke-width: .55;
+  stroke-linejoin: round;
+}
+.map[data-season="winter"] .roof { fill: color-mix(in srgb, var(--land), #d1d1d3 40%); }
+.lit-windows { stroke: #ffdc92; stroke-width: 1.6; stroke-dasharray: 2 3; opacity: calc(var(--city-lights, 0) * .8); }
+.site-gate .gate-steps rect { fill: #45484a; stroke: #b4bcbe; }
+.site-gate .gate-steps path { stroke: #c9cfcc; stroke-width: 1; }
+.building .foot-shadow { fill: #0002; }
+.platform-edge { stroke: #ffcf48; stroke-dasharray: 5 1; stroke-width: 1.65px; fill: none; vector-effect: non-scaling-stroke; }
+.platform-fixtures rect { fill: #38434a; stroke: #e3ebeb; stroke-width: .45; }
+.platform-fixtures circle { fill: #fff3cd; stroke: #ffcf62; stroke-width: .4; }

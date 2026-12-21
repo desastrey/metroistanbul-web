@@ -21,7 +21,7 @@
 // modulepreload list).
 
 const RELEASE = true;
-const VERSION = 'metroistanbul-v94-eb541b6715';
+const VERSION = 'metroistanbul-v95-08be828322';
 // Cache Storage is shared by all sites on this origin, including other project folders.
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
@@ -47,6 +47,8 @@ const APP_FILES = [
   'data/landcover-phone.webp',
   'data/landmarks.json',
   'data/lines.json',
+  'data/buildings.json',
+  'data/arterials.json',
   'data/station-sites.json',
   'data/places.json',
   'data/ridership.json',
@@ -84,6 +86,7 @@ const APP_FILES = [
   'js/render/basemap.js',
   'js/render/journeyPlayer.js',
   'js/render/columns.js',
+  'js/render/city.js',
   'js/render/extras.js',
   'js/render/historyLayer.js',
   'js/render/mapRenderer.js',
@@ -169,7 +172,7 @@ const PICTURES = {
   phone: ['data/hillshade-phone.jpg', 'data/landcover-phone.webp'],
   computer: ['data/hillshade.jpg', 'data/landcover.webp'],
 };
-const LATER = [...PICTURES.phone, ...PICTURES.computer, 'data/busstops.json', 'data/streets.bin', 'data/walkgraph.bin', 'data/roadgraph.bin', 'data/access.bin', 'data/search.json'];
+const LATER = ['data/buildings.json', 'data/arterials.json', ...PICTURES.phone, ...PICTURES.computer, 'data/busstops.json', 'data/streets.bin', 'data/walkgraph.bin', 'data/roadgraph.bin', 'data/access.bin', 'data/search.json'];
 
 const paths = new Set(APP_FILES.map((f) => new URL(f, self.registration.scope).pathname));
 const fresh = (f) => new Request(f, { cache: 'no-cache' });
