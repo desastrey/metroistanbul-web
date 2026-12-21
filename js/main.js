@@ -185,6 +185,12 @@ function readLink() {
   // Map style (View menu): clean, terrain or satellite; standard when left out.
   if (['standard', 'clean', 'terrain', 'satellite'].includes(p.get('style'))) out.style = p.get('style');
   // What-if: lines under construction to run as if open (codes from construction.json).
+  out.fleets = {};
+  for (const spec of (p.get('fleet') ?? '').split(',')) {
+    if (!/^M(?:[2-9]|1[0-2])-[0-9]{1,2}-[0-9]{1,2}$/.test(spec)) continue;
+    const [code, total, maintenance] = spec.split('-');
+    if (+maintenance <= +total && +total <= 24) out.fleets[code] = { total: +total, maintenance: +maintenance };
+  }
   out.orders = (p.get('orders') ?? '').split(',').filter((v) => /^M(?:[2-9]|1[0-2])-[01]-[0-6]-[0-9]{1,5}$/.test(v)).map((v) => {
     const [code, dir, day, start] = v.split('-');
     return { code, dir: +dir, day: +day, start: +start };
@@ -772,8 +778,9 @@ async function main() {
     ...serviceChanges.filter((c) => c.stretch).map((c) => c.line),
     ...(closure?.applied ?? []).map((c) => c.line).filter(Boolean),
   ]);
+  const fleets = linkState.fleets;
   let orders = linkState.orders ?? [];
-  const dispatchable = pastYear ? new Set() : configureDispatch(sim.services, simRidership, requestedDispatch, curtailed, orders);
+  const dispatchable = pastYear ? new Set() : configureDispatch(sim.services, simRidership, requestedDispatch, curtailed, orders, fleets);
   orders = orders.filter((o) => dispatchable.has(o.code));
   const dispatch = new Set([...requestedDispatch].filter((code) => dispatchable.has(code)));
   const { timed } = sim; // the closures for part of the day
@@ -872,7 +879,7 @@ async function main() {
   // Estimates that route thousands of trips (a new line's riders, what closures cost,
   // suggested lines) run in a worker on copies of these networks (sim/estimates.js).
   const estimator = createEstimator({
-    current: { data: closure?.data ?? scenario.data, tracks, ridership: simRidership, dispatch: [...dispatch], orders },
+    current: { data: closure?.data ?? scenario.data, tracks, ridership: simRidership, dispatch: [...dispatch], orders, fleets },
     before: closedNowAll.length ? { data: scenario.data, tracks: scenario.tracks, ridership } : null,
     closures: timedClosures,
     today: scenario.opened.length || pastYear ? { data: live.data, tracks: baseTracks } : null,
@@ -2240,7 +2247,21 @@ async function main() {
       now: () => clock.time,
       trains: () => trainList,
       preview: trains.preview,
-      dispatchable, dispatch, orders,
+      dispatchable, dispatch, orders, fleets,
+      setFleet(code, fleet) {
+        if (fleet) fleets[code] = fleet;
+        else delete fleets[code];
+        writeLink();
+        location.reload();
+      },
+      passengerClock() {
+        controls.stopLapse();
+        const previous = { speed: clock.speed, playing: clock.playing };
+        return (speed) => {
+          Object.assign(clock, speed == null ? previous : { playing: !!speed, speed: speed || 1 });
+          controls.sync();
+        };
+      },
       changeOrder(order, remove = false) {
         // The live panel can still redraw with the old timetable before reload.
         orders = remove ? orders.filter((o) => o !== order) : [...orders, order];
@@ -3589,6 +3610,8 @@ async function main() {
       const ids = panel.meetIds().map((x) => (isPoint(x) ? formatPoint(x).replace(',', ':') : x));
       if (ids.length) p.set('meet', ids.join(','));
     }
+    const fleetSpecs = Object.entries(fleets).map(([code, f]) => [code, f.total, f.maintenance].join('-'));
+    if (fleetSpecs.length) p.set('fleet', fleetSpecs.join(','));
     if (orders.length) p.set('orders', orders.map((o) => [o.code, o.dir, o.day, o.start].join('-')).join(','));
     if (dispatch.size) p.set('dispatch', [...dispatch].join(','));
     if (openedCodes.size) p.set('open', [...openedCodes].join(','));

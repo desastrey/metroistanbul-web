@@ -12,7 +12,7 @@
 // a few times per second. The live part is only replaced when its content changed,
 // so links in it stay clickable.
 
-import { driveTrain, insideStation, railWays } from './railViews.js';
+import { driveTrain, insideStation, railWays, passengerMode, underground } from './railViews.js';
 import { carCount } from '../render/trainRenderer.js';
 import { carLoads } from '../model/train.js';
 import { dispatchStats, signalStates, nextSlot } from '../sim/dispatch.js';
@@ -1175,12 +1175,50 @@ export function createSidePanel(root, ctx, handlers) {
 
   // ---------------- Line ----------------
 
+  function depot(line) {
+    const code = line.code;
+    const saved = ctx.fleets[code];
+    const list = (name, n) => h('select', { ariaLabel: name }, Array.from({ length: 25 }, (_, i) =>
+      h('option', { value: String(i), selected: i === n }, String(i))));
+    const total = list(t('Reserve per terminus'), saved?.total ?? 4);
+    const repair = list(t('In maintenance'), saved?.maintenance ?? 0);
+    const sync = () => {
+      for (const o of repair.options) o.disabled = +o.value > +total.value;
+      if (+repair.value > +total.value) repair.value = total.value;
+    };
+    total.onchange = sync;
+    sync();
+    return h('details', { className: 'rv-depot', open: !!saved },
+      h('summary', {}, t('Depot and fleet')),
+      h('p', { className: 'p-note' }, t('Reserves per terminus for extra trips only. Sets return empty after a round trip. Changes restart the simulation.')),
+      h('label', {}, t('Reserve per terminus'), total),
+      h('label', {}, t('In maintenance'), repair),
+      h('div', { className: 'chips' },
+        h('button', { className: 'btn fleet-apply', onclick: () => ctx.setFleet(code, { total: +total.value, maintenance: +repair.value }) }, t('Apply fleet')),
+        saved ? h('button', { className: 'btn', onclick: () => ctx.setFleet(code, null) }, t('Unlimited reserves')) : null));
+  }
+
+  function depotStatus(svc, time) {
+    const fleet = svc.dispatch?.fleet;
+    if (!fleet) return null;
+    const day = Math.floor(time / DAY);
+    const plan = svc.dispatch.plan(scheduledStarts(svc, day), day);
+    const now = time - day * DAY;
+    const busy = plan.runs.filter((r) => r.start <= now && now < r.ready);
+    const ready = fleet.total - fleet.maintenance - busy.length;
+    return h('div', { className: 'rv-pool' },
+      h('b', {}, svc.profile.stops[0].station.name),
+      h('div', {}, t('{ready} ready · {busy} assigned · {lost} declined today', { ready, busy: busy.length, lost: plan.refused })),
+      busy.length ? h('small', {}, t('Return to depot') + ' · ' + busy.map((r) => '#' + (r.unit + 1) + ' ' + hhmm(r.ready)).join(' · ')) : null);
+  }
+
   function manualControls(line, time) {
     const code = line.code;
     const ways = services.filter((s) => s.line === line);
     return h('div', { className: 'manual-service' },
       h('strong', {}, t('Control centre')),
       h('div', { className: 'p-note muted' }, t('Next available departure in each direction. Changes restart the simulation and repeat weekly.')),
+      ways.map((svc) => depotStatus(svc, time)),
       ways.map((svc) => {
         const start = nextSlot(svc, time);
         const depart = svc.profile.stops[0].depart;
@@ -1293,6 +1331,8 @@ export function createSidePanel(root, ctx, handlers) {
           )
         : null,
       fleetCard(line),
+      ['metro', 'marmaray'].includes(line.type) ? h('button', { className: 'btn rv-underground', onclick: () => underground(line, ctx) }, t('Underground view')) : null,
+      ctx.dispatchable.has(code) ? depot(line) : null,
       ctx.dispatchable.has(code) ? h('div', { className: 'dispatch-controls' },
         h('button', { type: 'button', className: 'btn dispatch-toggle', ariaPressed: String(ctx.dispatch.has(code)), onclick: () => ctx.toggleDispatch(code) },
           ctx.dispatch.has(code) ? t('Adaptive service · on') : t('Adaptive service · off')),
@@ -1981,6 +2021,7 @@ export function createSidePanel(root, ctx, handlers) {
         h('button', { type: 'button', className: 'tool', onclick: () => handlers.onMeet?.({ ids: [station.id, null] }) }, ico('meet'), t('Meet up')),
         h('button', { type: 'button', className: 'tool', onclick: () => handlers.onBoard?.(station) }, ico('board'), t('Departure board')),
       ),
+      ways.length ? h('button', { type: 'button', className: 'btn rv-ride', onclick: () => passengerMode(station, ctx) }, t('Passenger mode')) : null,
       ways.length ? h('button', { type: 'button', className: 'btn rv-inside', onclick: () => insideStation(station, ways, ctx) }, t('Inside station')) : null,
       siteSection(station),
       liveEl,

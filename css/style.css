@@ -3831,3 +3831,17 @@ polyline.site-platform { fill: none; stroke-width: 3px; }
   .rv-scene { max-height: 30dvh; object-fit: contain; }
   .rv-meters, .rv-controls, .rv-scene { margin: 5px 0; }
 }
+
+.rv-ride, .rv-underground, .rail-view .rv-action { width: 100%; margin-top: 8px; }
+.rail-view .rv-action, .rail-view .rv-ride { background: #087764; }
+.rv-head strong { flex: 1; }
+.rv-head .rv-audio { font-size: 12px; white-space: nowrap; }
+.rv-profile, .rv-switches, .rv-depot label { display: flex; align-items: center; gap: 6px; }
+.rv-profile select { min-width: 0; }
+.rv-switches { margin: 8px 0; }
+.rv-switches button { flex: 1; font-size: 13px; }
+.rv-depot { margin: 10px 0; padding: 12px; border-radius: var(--r-sm); background: var(--hover); font-size: 13px; }
+.rv-depot summary { font-weight: 650; cursor: pointer; }
+.rv-depot label { justify-content: space-between; margin: 8px 0; }
+.rv-depot select { padding: 6px; min-width: 66px; font-size: 16px; border-radius: 6px; }
+.rv-pool { margin: 10px 0; padding-left: 10px; border-left: 3px solid #209683; }

@@ -83,10 +83,10 @@ export function trainStateAt(profile, elapsed) {
   const e = motion?.fraction ?? ease(progress);
   if (here.path) {
     const p = pointAlong(here.path, e);
-    return { state: 'moving', speed: motion?.speed, x: p.x, y: p.y, angle: p.angle, stopIndex: lo, nextIndex: lo + 1, progress };
+    return { state: 'moving', fraction: e, speed: motion?.speed, x: p.x, y: p.y, angle: p.angle, stopIndex: lo, nextIndex: lo + 1, progress };
   }
   return {
-    state: 'moving', speed: motion?.speed,
+    state: 'moving', fraction: e, speed: motion?.speed,
     x: here.x + (next.x - here.x) * e,
     y: here.y + (next.y - here.y) * e,
     angle,

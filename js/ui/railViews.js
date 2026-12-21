@@ -1,8 +1,11 @@
 import { createCab } from '../model/cab.js';
 import { nextArrivals } from '../sim/scheduler.js';
 import { formatClock } from '../sim/clock.js';
-import { t } from './i18n.js';
-import { formatEta } from './labels.js';
+import { t, tn } from './i18n.js';
+import { railSound } from './railSound.js';
+import { changeSeconds } from '../data/loader.js';
+import { fareOf } from '../sim/fares.js';
+import { formatTL, formatEta } from './labels.js';
 
 const el = (tag, cls, text = '') => {
   const node = document.createElement(tag);
@@ -41,7 +44,7 @@ function view(title, subtitle) {
     }
     frame(last);
   }
-  return { dialog, ctx, canvas, start };
+  return { dialog, ctx, canvas, start, sound: railSound(dialog) };
 }
 
 function rect(c, color, x, y, w, h) {
@@ -143,8 +146,12 @@ export function insideStation(station, ways, ctx) {
   });
   let current;
   v.canvas.before(select);
-  v.dialog.append(board, gates, drive);
-  let last, departure, direction;
+  const ride = button('rv-ride', t('Passenger mode'), () => {
+    v.dialog.close();
+    passengerMode(station, ctx, select.value);
+  });
+  v.dialog.append(board, gates, ride, drive);
+  let last, departure, direction, announced;
   v.start(() => {
     const now = ctx.now();
     if (last === now && current?.dirKey === select.value) return;
@@ -153,6 +160,11 @@ export function insideStation(station, ways, ctx) {
     const first = group.flatMap((svc) => nextArrivals(svc, svc.stopIndex.get(station.id), now, 1).map((a) => ({ ...a, svc })))
       .sort((a, b) => a.departIn - b.departIn)[0];
     current = first?.svc ?? group[0];
+    if (first && first.arriveIn <= 12 && first.tripId !== announced) {
+      announced = first.tripId;
+      v.sound.chime();
+      v.sound.say(t('Train to {name}', { name: current.terminus.name }));
+    }
     const count = ctx.passengers.waitingByService(station.id).find((q) => q.svcId === select.value)?.count ?? 0;
     if (direction !== select.value) departure = undefined;
     direction = select.value;
@@ -167,7 +179,7 @@ export function insideStation(station, ways, ctx) {
 }
 
 // Project trackside points in metres onto a cab windscreen.
-function windscreen(c, cab, color, destination) {
+function windscreen(c, cab, color, destination, equipment) {
   const { run } = cab;
   const left = cab.remaining();
   const zScale = (z) => 420 / z;
@@ -212,13 +224,69 @@ function windscreen(c, cab, color, destination) {
   rect(c, '#101d2b', 0, 0, 800, 44);
   rect(c, color, 0, 42, 800, 4);
   label(c, destination, 22, 31, 26);
-  rect(c, '#101d2b', 0, 281, 800, 39);
-  rect(c, '#44546a', 22, 297, 756, 7);
-  rect(c, '#6ae5c0', 22, 297, Math.min(756, 756 * run.position / run.distance), 7);
+  if (equipment.lights) {
+    const beam = c.createRadialGradient(400, 217, 1, 400, 217, 262);
+    beam.addColorStop(0, '#fff3b543');
+    beam.addColorStop(1, '#fff3b500');
+    rect(c, beam, 0, 90, 800, 190);
+  }
+  if (equipment.wiper) {
+    const angle = Math.sin(equipment.phase) * 1.04;
+    c.save();
+    c.translate(400, 284);
+    c.rotate(angle);
+    rect(c, '#07121b', -4, -213, 8, 216);
+    rect(c, '#3e5361', -2, -218, 3, 152);
+    c.restore();
+  }
+  // Windscreen pillars, dashboard and traction lever.
+  for (const side of [0, 1]) {
+    c.save();
+    if (side) { c.translate(800, 0); c.scale(-1, 1); }
+    c.beginPath();
+    c.moveTo(0, 44); c.lineTo(48, 44); c.lineTo(21, 276); c.lineTo(0, 276);
+    c.fillStyle = '#354254'; c.fill();
+    c.restore();
+  }
+  rect(c, '#101d2b', 0, 274, 800, 46);
+  rect(c, '#23394b', 0, 271, 800, 6);
+  for (const [x, fraction, tint] of [[112, run.speed / run.limit, '#70e5c5'], [688, run.setting === 'brake' ? 1 : run.setting === 'power' ? 0.5 : 0, '#ffa865']]) {
+    c.beginPath(); c.arc(x, 288, 62, 0, Math.PI * 2);
+    c.fillStyle = '#102131'; c.fill();
+    c.strokeStyle = '#526579'; c.lineWidth = 4; c.stroke();
+    for (let j = 0; j <= 10; j++) {
+      c.save(); c.translate(x, 288); c.rotate(-1.85 + j * 0.37);
+      rect(c, tint, -1.4, -53, 3, j % 5 ? 6 : 11);
+      c.restore();
+    }
+    c.save(); c.translate(x, 288); c.rotate(-1.85 + 3.7 * fraction);
+    rect(c, tint, -2, -41, 4, 44); c.restore();
+  }
+  label(c, Math.round(run.speed * 3.6) + ' km/h', 80, 311, 16);
+  label(c, run.setting === 'power' ? 'P' : run.setting === 'brake' ? 'B' : 'N', 682, 311, 17);
+  const lever = run.setting === 'power' ? 0 : run.setting === 'brake' ? 2 : 1;
+  rect(c, '#050f17', 535, 287, 70, 18);
+  rect(c, '#b4c3cd', 534 + lever * 29, 282, 15, 28);
+  rect(c, '#44546a', 200, 294, 305, 7);
+  rect(c, '#6ae5c0', 200, 294, Math.min(305, 305 * run.position / run.distance), 7);
 }
 
 export function driveTrain(svc, index) {
   const v = view(t('Driver mode') + ' · ' + svc.line.code, t('Practice run · independent of the network clock'));
+  const equipment = { lights: true, wiper: false, phase: 0 };
+  const switches = el('div', 'rv-switches');
+  for (const [key, title] of [['lights', t('Headlights')], ['wiper', t('Wiper')]]) {
+    const control = button('rv-' + key, title, () => {
+      equipment[key] = !equipment[key];
+      control.setAttribute('aria-pressed', String(equipment[key]));
+      paint();
+    });
+    control.setAttribute('aria-pressed', String(equipment[key]));
+    switches.append(control);
+  }
+  const horn = button('rv-horn', t('Horn'), v.sound.horn);
+  horn.disabled = true;
+  switches.append(horn);
   const cab = createCab(svc, index);
   const { run } = cab;
   const stops = svc.profile.stops;
@@ -236,10 +304,15 @@ export function driveTrain(svc, index) {
   let paused = false;
   let rate = 1;
   const set = (action) => {
+    const before = run.phase;
     if (action === 'retry') {
       paused = false;
       cab.command(action);
     } else if (!paused) cab.command(action);
+    if (action === 'doors' && before !== run.phase) {
+      v.sound.chime(before === 'boarding');
+      v.sound.say(run.phase === 'boarding' ? stops[run.index + 1].station.name : t('Doors closing'));
+    }
     paint();
   };
   const buttons = {};
@@ -256,7 +329,7 @@ export function driveTrain(svc, index) {
   });
   const retry = button('', t('Retry segment'), () => set('retry'));
   footer.append(score, speed, pause, retry);
-  v.dialog.append(meters, message, controls, footer);
+  v.dialog.append(meters, message, controls, switches, footer);
   v.dialog.addEventListener('keydown', (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || !Object.hasOwn(keys, event.key)) return;
     event.preventDefault();
@@ -271,7 +344,8 @@ export function driveTrain(svc, index) {
     const running = run.phase === 'run';
     const stopped = !run.speed && Math.abs(left) <= 5;
     const boarding = run.phase === 'boarding';
-    windscreen(v.ctx, cab, svc.line.color, here + '   →   ' + next);
+    windscreen(v.ctx, cab, svc.line.color, here + '   →   ' + next, equipment);
+    v.sound.speed(paused ? 0 : run.speed);
     readings[0].textContent = (run.speed * 3.6).toFixed(1) + ' km/h';
     readings[1].textContent = left.toFixed(1) + ' m';
     readings[2].textContent = brake.toFixed(1) + ' m';
@@ -305,7 +379,276 @@ export function driveTrain(svc, index) {
     const approach = run.speed > 0 && cab.remaining() - cab.braking() < 5 * run.speed;
     const actualRate = approach ? 1 : rate;
     speed.textContent = actualRate === rate ? rate + '×' : '3× → 1×';
-    if (!paused) cab.step(dt * actualRate);
+    if (!paused) {
+      equipment.phase += dt * 3;
+      const before = run.position;
+      cab.step(dt * actualRate);
+      if (!before && run.position) v.sound.say(t('Next station, {name}', { name: stops[run.index + 1].station.name }));
+    }
     paint();
+  });
+}
+
+// Passenger mode watches an actual simulated trip. Its ticket belongs to
+// this session only and does not change the network's passenger counts.
+function carriage(c, tr, time, ratio) {
+  const color = tr.line.color;
+  rect(c, '#dbe5e9', 0, 0, 800, 320);
+  rect(c, color, 0, 42, 800, 8);
+  rect(c, '#354454', 0, 257, 800, 63);
+  for (const x of [20, 530]) {
+    rect(c, '#44576a', x, 68, 250, 120);
+    rect(c, '#162638', x + 7, 75, 236, 106);
+    const motion = (tr.elapsed * 90) % 230;
+    if (tr.state === 'moving') rect(c, '#fce7a1', x + 7 + motion, 85, 5, 65);
+    else label(c, tr.at.name.slice(0, 18), x + 15, 136, 18);
+    rect(c, color, x, 197, 250, 44);
+    rect(c, '#98aab8', x, 240, 250, 15);
+  }
+  rect(c, '#152b3f', 290, 55, 220, 203);
+  for (const i of [-1, 1]) {
+    const x = 400 + (i < 0 ? -108 : 0) + i * 66 * tr.doors;
+    rect(c, '#9eafb8', x, 60, 106, 196);
+    rect(c, '#35536a', x + 10, 77, 86, 98);
+  }
+  for (const x of [140, 275, 520, 650]) {
+    rect(c, '#8499a8', x, 55, 8, 238);
+    rect(c, '#f3f7fa', x, 55, 3, 238);
+  }
+  for (let i = 0; i < Math.round(26 * ratio); i++) {
+    c.save();
+    c.translate(38 + i * 137 % 724 + Math.sin(time + i) * 2, 269 + (i * 7 % 45));
+    c.scale(4.3, 4.3);
+    person(c, 0, 0, i);
+    c.restore();
+  }
+  rect(c, '#152a3c', 0, 0, 800, 42);
+  label(c, tr.line.code + '   ' + tr.at.name + (tr.next ? '   →   ' + tr.next.name : ''), 20, 30, 23);
+}
+
+export function passengerMode(origin, ctx, preferred) {
+  const v = view(t('Passenger mode'), t('Simulated İstanbulkart · follows the network clock'));
+  const clock = ctx.passengerClock();
+  const legs = [];
+  const choose = el('select', 'rv-select');
+  const dest = el('select', 'rv-select');
+  choose.setAttribute('aria-label', t('Direction'));
+  dest.setAttribute('aria-label', t('Get off at'));
+  const ticket = el('div', 'rv-note');
+  const board = el('div', 'rv-board');
+  const action = button('rv-action', '', act);
+  const speeds = el('div', 'rv-switches');
+  let playback = 1;
+  function rate(n) {
+    playback = n;
+    clock(n);
+    for (const b of speeds.children) b.setAttribute('aria-pressed', String(+b.value === n));
+  }
+  for (const n of [0, 1, 10, 60]) {
+    const b = button('rv-rate', n ? n + '×' : t('Pause'), () => rate(n));
+    b.value = n;
+    speeds.append(b);
+  }
+  rate(1);
+  v.dialog.addEventListener('close', () => clock(), { once: true });
+  v.canvas.before(choose, dest);
+  v.dialog.append(board, ticket, action, speeds);
+  let station = origin, options, svc, index, target, trip, ready, phase, lastStop, boarded, walkStart;
+  function destinations() {
+    const option = options[+choose.value];
+    svc = option.svc;
+    index = svc.stopIndex.get(option.st.id);
+    dest.replaceChildren();
+    svc.profile.stops.forEach((s, i) => {
+      if (i > index) dest.add(new Option('↓ ' + s.station.name, String(i)));
+    });
+    target = index + 1;
+  }
+  function platform() {
+    phase = 'gate';
+    choose.disabled = dest.disabled = false;
+    choose.replaceChildren();
+    const locations = [{ st: station, seconds: 0 }];
+    for (const w of ctx.network.walks ?? []) {
+      if (!w.between.includes(station.id)) continue;
+      const st = ctx.network.stations.get(w.between.find((id) => id !== station.id));
+      if (st) locations.push({ st, seconds: w.seconds });
+    }
+    options = locations.flatMap(({ st, seconds }) => railWays(ctx.services, st).map((s) => ({ svc: s, st, seconds })));
+    options.forEach((o, i) => choose.add(new Option((o.seconds ? '↗ ' + o.st.name + ' · ' : '') + o.svc.line.code + ' → ' + o.svc.terminus.name, String(i))));
+    if (preferred) choose.selectedIndex = Math.max(0, options.findIndex((o) => o.svc.dirKey === preferred));
+    preferred = null;
+    if (options.length) destinations();
+    action.textContent = legs.length ? t('Transfer · tap card') : t('Tap İstanbulkart');
+    action.disabled = !options.length;
+    const total = fareOf({ legs }, 'full', ctx.dateOf?.(legs[0]?.board ?? ctx.now()) ?? undefined).total;
+    ticket.textContent = origin.name + '   ·   ' + tn(legs.length, '{n} ride', '{n} rides') + '   ·   ' + formatTL(total);
+  }
+  function alight(i) {
+    const stops = svc.profile.stops.slice(index, i + 1);
+    station = stops.at(-1).station;
+    legs.push({ kind: 'ride', line: svc.line, from: stops[0].station.id, to: station.id, stops, board: boarded });
+    v.sound.speed(0);
+    v.sound.chime();
+    v.sound.say(station.name);
+    rate(1);
+    platform();
+  }
+  function act() {
+    if (phase === 'gate') {
+      const o = options[+choose.value];
+      const last = legs.at(-1);
+      const walk = o.seconds || (last ? changeSeconds(station, last.line.code, svc.line.code) : 12);
+      station = o.st;
+      walkStart = ctx.now();
+      ready = walkStart + walk;
+      choose.disabled = dest.disabled = true;
+      phase = 'wait';
+      action.textContent = t('Cancel boarding');
+      v.sound.chime();
+    } else if (phase === 'wait') {
+      station = legs.length ? ctx.network.stations.get(legs.at(-1).to) : origin;
+      platform();
+    } else if (phase === 'ride') {
+      const tr = ctx.trains().find((x) => x.id === trip);
+      if (tr?.doors && tr.stopIndex > index) alight(tr.stopIndex);
+      else if (tr?.next) {
+        target = tr.stopIndex + 1;
+        dest.value = String(target);
+      }
+    }
+  }
+  choose.onchange = destinations;
+  dest.onchange = () => { target = +dest.value; };
+  platform();
+  v.start(() => {
+    const now = ctx.now();
+    let status;
+    if (phase === 'ride') {
+      const tr = ctx.trains().find((x) => x.id === trip);
+      if (!tr || tr.stopIndex > target || (tr.stopIndex === target && tr.doors > 0)) {
+        alight(target);
+        return;
+      }
+      const ratio = ctx.passengers.loadOf(tr.id) / ctx.passengers.capacityOf(svc);
+      carriage(v.ctx, tr, now, ratio);
+      v.sound.speed(playback ? tr.speed ?? 0 : 0);
+      if (tr.next && tr.stopIndex !== lastStop) {
+        lastStop = tr.stopIndex;
+        v.sound.say(t('Next station, {name}', { name: tr.next.name }));
+      }
+      status = tr.at.name + ' · ' + tn(target - tr.stopIndex, '{n} stop left', '{n} stops left') + ' · ' + Math.round(ratio * 100) + '%';
+      action.textContent = tr.doors && tr.stopIndex > index ? t('Get off here') : t('Get off at next stop');
+    } else if (options.length) {
+      const st = options[+choose.value].st;
+      const first = nextArrivals(svc, index, now, 1)[0];
+      const count = ctx.passengers.waitingByService(st.id).find((q) => q.svcId === svc.dirKey)?.count ?? 0;
+      cutaway(v.ctx, st, svc, now, count, first);
+      status = station.name;
+      if (phase === 'wait') {
+        // Follow the cardholder from the turnstiles down to the platform.
+        const f = Math.min(1, (now - walkStart) / Math.max(1, ready - walkStart));
+        const x = f < 0.75 ? 250 + f * 660 : 745 - (f - 0.75) * 1160;
+        const y = f < 0.75 ? 138 + Math.max(0, x - 507) * 6 / 11 : 268;
+        const c = v.ctx;
+        c.beginPath();
+        c.arc(x, y - 13, 21, 0, Math.PI * 2);
+        c.fillStyle = '#ffc343'; c.fill();
+        c.strokeStyle = '#15283f'; c.lineWidth = 3; c.stroke();
+        person(c, x, y, 1);
+        status = ready > now ? t('Walking to platform · {eta}', { eta: formatEta(ready - now) })
+          : !first ? t('No departures') : t('Arrives in {eta}', { eta: formatEta(first.arriveIn) });
+        const tr = first && ctx.trains().find((x) => x.id === first.tripId);
+        if (ready <= now && tr?.stopIndex === index && tr.doors > 0) {
+          const room = ctx.passengers.capacityOf(svc) - ctx.passengers.loadOf(tr.id) + ctx.passengers.alightingAt(tr.id, st.id);
+          if (room <= count) status = t('Full train · waiting for the next one');
+          else {
+            phase = 'ride';
+            trip = tr.id;
+            boarded = now;
+            lastStop = null;
+            v.sound.chime();
+          }
+        }
+      }
+    } else status = t('No departures');
+    const text = formatClock(now) + ' · ' + status;
+    if (board.textContent !== text) board.textContent = text;
+  });
+}
+
+// A longitudinal section with schematic, explicitly simulated depths.
+// Positions along each span come from the running services, not wall time.
+export function underground(line, ctx) {
+  const v = view(t('Underground view') + ' · ' + line.code, t('Illustrative tunnel and depths · train positions from the simulation'));
+  const ids = line.stationIds;
+  const select = el('select', 'rv-select');
+  select.setAttribute('aria-label', t('Station'));
+  const depth = ids.map((id, i) => {
+    const st = ctx.network.stations.get(id);
+    select.add(new Option(st.name, String(i)));
+    return 14 + 5 * (st.lines.length > 1 ? 1 : 0) + Math.round(8 * (1 + Math.sin(i * 0.91)));
+  });
+  const controls = el('div', 'rv-profile');
+  const prev = button('', '←', () => { select.selectedIndex--; });
+  const next = button('', '→', () => { select.selectedIndex++; });
+  prev.setAttribute('aria-label', t('Previous station'));
+  next.setAttribute('aria-label', t('Next station'));
+  controls.append(prev, select, next);
+  v.canvas.before(controls);
+  const board = el('div', 'rv-board');
+  v.dialog.append(board);
+  const c = v.ctx;
+  let last = -1;
+  v.start(() => {
+    const index = select.selectedIndex;
+    if (last !== index) {
+      last = index;
+      v.sound.say(select.options[index].text);
+      prev.disabled = !index;
+      next.disabled = index === ids.length - 1;
+    }
+    const x = (i) => 400 + (i - index) * 255;
+    const y = (i) => 95 + depth[i] * 4;
+    rect(c, '#94cbdc', 0, 0, 800, 72);
+    for (let i = 0; i < 32; i++) {
+      const height = 18 + ((i * 17 + index * 19) % 45);
+      rect(c, '#536d83', i * 25, 72 - height, 23, height);
+      for (let j = 0; j < 3; j++) rect(c, '#d7e3e4', i * 25 + 3 + j * 6, 79 - height, 4, 6);
+    }
+    rect(c, '#443e3d', 0, 72, 800, 248);
+    for (let i = 0; i < 5; i++) rect(c, i % 2 ? '#36353b' : '#302e34', 0, 92 + 50 * i, 800, 50);
+    const lo = Math.max(0, index - 2), hi = Math.min(ids.length - 1, index + 2);
+    for (let i = lo; i <= hi; i++) {
+      rect(c, '#89959f', x(i) - 10, 68, 20, y(i) - 68);
+      for (let j = 80; j < y(i); j += 8) rect(c, '#516070', x(i) - 6, j, 12, 4);
+      if (i < hi) {
+        for (const [width, color] of [[42, '#67717b'], [35, '#091727'], [3, line.color]]) {
+          c.beginPath(); c.moveTo(x(i), y(i)); c.lineTo(x(i + 1), y(i + 1));
+          c.strokeStyle = color; c.lineWidth = width; c.stroke();
+        }
+      }
+      rect(c, i === index ? '#fbc469' : '#b8c7ce', x(i) - 74, y(i) - 29, 148, 58);
+      rect(c, '#101d2b', x(i) - 72, y(i) - 23, 144, 46);
+      rect(c, line.color, x(i) - 70, y(i) - 2, 140, 4);
+      c.save();
+      c.textAlign = 'center';
+      rect(c, '#0d2133', x(i) - 115, 8, 230, 39);
+      c.fillStyle = '#fff'; c.font = 'bold 22px system-ui';
+      c.fillText(select.options[i].text, x(i), 35, 218);
+      label(c, '−' + depth[i] + ' m', x(i), y(i) + 56, 21);
+      c.restore();
+    }
+    const trains = ctx.trains().filter((tr) => tr.line === line);
+    for (const tr of trains) {
+      const a = ids.indexOf(tr.at.id), b = tr.next ? ids.indexOf(tr.next.id) : a;
+      if (a < 0 || b < 0 || Math.max(a, b) < lo || Math.min(a, b) > hi) continue;
+      const f = tr.fraction ?? 0;
+      const px = x(a) + (x(b) - x(a)) * f;
+      const py = y(a) + (y(b) - y(a)) * f + (tr.dir ? -10 : 10);
+      for (let j = -1; j <= 1; j++) rect(c, '#eef7fb', px + j * 15 - 7, py - 5, 13, 10);
+      rect(c, '#ff674c', px + (tr.dir ? 18 : -22), py - 5, 4, 10);
+    }
+    board.textContent = formatClock(ctx.now()) + ' · ' + t('{n} trains', { n: trains.length }) + ' · ' + t('Simulated depth {n} m', { n: depth[index] });
   });
 }

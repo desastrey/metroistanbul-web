@@ -36,6 +36,7 @@ export function createSimulation(network, closures = []) {
           y: s.y,
           angle: s.angle,
           state: s.state,
+          fraction: s.fraction ?? 0,
           speed: held ? 0 : s.speed,
           doors: s.doors ?? 0,
           at: stops[s.stopIndex].station,
