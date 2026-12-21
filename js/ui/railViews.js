@@ -1,4 +1,4 @@
-import { architecture, atmosphere, drawDesk } from '../render/cabScene.js';
+import { architecture, atmosphere, drawDesk, tunnelBay } from '../render/cabScene.js';
 import { boardingExtension } from '../sim/passengers.js';
 import { createCab } from '../model/cab.js';
 import { nextArrivals } from '../sim/scheduler.js';
@@ -57,17 +57,86 @@ function label(c, text, x, y, size = 18) {
   c.font = 'bold ' + size + 'px system-ui';
   c.fillText(text, x, y, 740);
 }
-function person(c, x, y, i) {
-  rect(c, '#223148', x - 3, y - 10, 2, 10);
-  rect(c, '#223148', x + 1, y - 10, 2, 10);
-  rect(c, ['#dc6043', '#245a97', '#9d5695', '#097f75', '#cc8c28'][i % 5], x - 4, y - 19, 8, 12);
-  c.fillStyle = i % 2 ? '#975f47' : '#eab584';
-  c.beginPath();
-  c.arc(x, y - 22, 3.7, 0, Math.PI * 2);
-  c.fill();
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const jackets = ['#d35435','#2d6cb0','#94518c','#088675','#da942b','#465064','#905637'];
+const skin = ['#b77955','#f1be97','#82513b','#d99d73'];
+function person(c, x, y, i, phase = 0, walking = false, scale = 1) {
+  const moving = walking && !reducedMotion.matches;
+  const step = moving ? Math.sin(phase+i) : 0;
+  const lift = moving ? Math.abs(Math.cos(phase+i)) : 0;
+  c.save();
+  c.translate(x,y);
+  c.scale(scale,scale*(.92+(i%5)*.035));
+  c.fillStyle = '#101c3040';
+  c.beginPath(); c.ellipse(0,0,6,1.4,0,0,Math.PI*2); c.fill();
+  c.translate(0,-Math.abs(step)*.65);
+  c.lineCap = 'round';
+  function limb(color,w,x1,y1,x2,y2,x3,y3) {
+    c.strokeStyle = color; c.lineWidth = w;
+    c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.lineTo(x3,y3); c.stroke();
+  }
+  const jacket = jackets[i%jackets.length];
+  for (const d of [-1,1]) {
+    const foot = d*(1.45+step*3.6);
+    const h = d*step < 0 ? lift*2 : 0;
+    limb('#263347',2.6,d*1.4,-10,foot*.6+h,-6,foot,-1.3-h);
+    rect(c,'#101823',foot-1.2,-1.7-h,3.4,1.6);
+    limb(jacket,2.35,3*d,-17,4.5*d-step*d,-13,4*d-step*d*3,-10);
+  }
+  c.fillStyle = jacket;
+  c.beginPath(); c.roundRect(-4,-19,8,11,2); c.fill();
+  if (i%3 === 0) {
+    rect(c,'#303a4b',-3,-17,6,7);
+    rect(c,'#65798a',-2,-14,4,1);
+  }
+  c.fillStyle = skin[i%4]; c.beginPath(); c.arc(0,-22,3.65,0,Math.PI*2); c.fill();
+  c.fillStyle = ['#362621','#1e222b','#724124','#54535a'][i%4];
+  c.beginPath(); c.arc(0,-22,3.95,Math.PI*.93,Math.PI*2.08); c.fill();
+  if (i%4 === 1) rect(c,c.fillStyle,-3.8,-22,2.2,5);
+  c.restore();
 }
 
-function cutaway(c, station, svc, time, count, arrival, sinceDeparture) {
+// A sample of the queue. An animation never changes simulation totals.
+// Stagger each door's queue between fully opening and the closing warning.
+export function boardingProgress(arrival, rank, rows) {
+  if (!arrival || arrival.arriveIn >= -1.5) return 0;
+  const window = arrival.departIn - arrival.arriveIn - 4;
+  if (window <= 0) return 0;
+  const duration = Math.min(window, 2.6);
+  const delay = rank * (window-duration)/Math.max(1,rows-1);
+  return Math.max(0,Math.min(1,(-arrival.arriveIn-1.5-delay)/duration));
+}
+
+function cardholder(c,x,y,time,moving) {
+  c.save();
+  c.beginPath();
+  c.arc(x, y - 13, 19, 0, Math.PI * 2);
+  c.fillStyle = '#ffc343'; c.fill();
+  c.strokeStyle = '#15283f'; c.lineWidth = 3; c.stroke();
+  person(c, x, y, 1, time*8, moving);
+  c.restore();
+}
+
+function platformCrowd(c,time,n,arrival,room) {
+  const boarding = Math.min(n,Math.max(0,room));
+  const rows = Math.ceil(boarding/4);
+  for (let i=0; i<n; i++) {
+    const row = Math.floor(i/4);
+    const center = 98 + 200*(i%4);
+    const progress = i < boarding ? boardingProgress(arrival,row,rows) : 0;
+    if (progress >= 1) continue;
+    const p = reducedMotion.matches ? 0 : progress*progress*(3-2*progress);
+    const side = row%2 ? -1 : 1;
+    const x = center + side*(18+Math.floor(row/2)*9)*(1-p);
+    const y = 299 + row%3*7 - p*(15+row%3*7);
+    c.save();
+    c.globalAlpha = Math.min(1,(1-p)*5);
+    person(c,x,y,i,time*8,p>0,1.18-.25*p);
+    c.restore();
+  }
+}
+
+function cutaway(c, station, svc, time, count, arrival, sinceDeparture, room) {
   const color = svc.line.color;
   rect(c, '#acccd9', 0, 0, 800, 320);
   for (let i = 0; i < 28; i++) {
@@ -95,25 +164,47 @@ function cutaway(c, station, svc, time, count, arrival, sinceDeparture) {
   const n = Math.min(60, count);
   for (let i = 0; i < Math.min(10, n); i++) {
     const x = (time * 26 + i * 79) % 750;
-    person(c, x, 138 + Math.max(0, x - 507) * 6 / 11, i);
+    person(c, x, 138 + Math.max(0, x - 507) * 6 / 11, i, time*7, true);
   }
-  for (let i = 0; i < n; i++) person(c, 25 + (i * 139 % 660), 249 + (i * 7 % 24), i);
+
   rect(c, '#ffbc39', 0, 278, 800, 6);
   for (let i = 0; i < 800; i += 26) rect(c, '#0e1623', i, 300, 18, 20);
   rect(c, '#93a2aa', 0, 304, 800, 5);
   const departing = sinceDeparture >= 0 && sinceDeparture < 8;
-  if (!departing && (!arrival || arrival.arriveIn > 10)) return;
-  const offset = departing ? 800 * (sinceDeparture / 8) ** 2 : -800 * (Math.max(0, arrival.arriveIn) / 10) ** 2;
-  const door = departing ? 0 : Math.max(0, Math.min(1, -arrival.arriveIn / 1.5, (arrival.departIn - 1) / 1.5));
-  for (let i = 0; i < 4; i++) {
+  const trainVisible = departing || (arrival && arrival.arriveIn <= 10);
+  const offset = departing ? 800 * (sinceDeparture / 8) ** 2 : -800 * (Math.max(0, arrival?.arriveIn ?? 10) / 10) ** 2;
+  const door = departing || !arrival ? 0 : Math.max(0, Math.min(1, -arrival.arriveIn / 1.5, (arrival.departIn - 1) / 1.5));
+  if (trainVisible) for (let i = 0; i < 4; i++) {
     const x = offset + i * 200;
     rect(c, '#172331', x + 14, 289, 164, 14);
     rect(c, '#eef2f3', x, 224, 196, 70);
     rect(c, color, x, 264, 196, 9);
-    for (let j = 0; j < 4; j++) rect(c, '#2e4b5e', x + 10 + j * 29 + (j > 1 ? 60 : 0), 233, 24, 23);
+    for (let j = 0; j < 4; j++) {
+      const windowX = x + 10 + j * 29 + (j > 1 ? 60 : 0);
+      rect(c,'#263b4a',windowX,233,24,23);
+      c.save();
+      c.beginPath(); c.rect(windowX+1,234,22,21); c.clip();
+      rect(c,'#f2dfba',windowX+1,234,22,21);
+      person(c,windowX+8,262,i*4+j);
+      person(c,windowX+18,266,i*4+j+1);
+      rect(c,'#30455b55',windowX,233,24,23);
+      c.restore();
+    }
     rect(c, color, x + 75, 230, 46, 62);
     rect(c, '#162633', x + 97 - door * 19, 230, 2 + door * 38, 62);
+    rect(c, door > .9 ? '#51efa2' : '#ffc568', x+91,225,14,3);
+    if (door > .2) rect(c,'#d4d1bf',x+98-19*door,282,38*door,8);
   }
+  rect(c,'#68777e',0,291,800,29);
+  rect(c,'#ffcc58',0,294,800,3);
+  for (let i=0;i<800;i+=18) rect(c,'#c7942d',i,294,3,3);
+  platformCrowd(c,time,n,departing ? null : arrival,room);
+}
+
+function availableRoom(ctx, svc, station, arrival) {
+  if (!arrival || arrival.arriveIn > 0) return 0;
+  const p = ctx.passengers;
+  return p.capacityOf(svc) - p.loadOf(arrival.tripId) + p.alightingAt(arrival.tripId, station.id);
 }
 
 export function railWays(services, station) {
@@ -162,7 +253,7 @@ export function insideStation(station, ways, ctx) {
     if (direction !== select.value) departure = undefined;
     direction = select.value;
     if (first?.arriveIn <= 0) departure = now + first.departIn;
-    cutaway(v.ctx, station, current, now, count, first, now - departure);
+    cutaway(v.ctx, station, current, now, count, first, now - departure, availableRoom(ctx,current,station,first));
     const status = !first ? t('No departures') : first.arriveIn > 0 ? t('Arrives in {eta}', { eta: formatEta(first.arriveIn) })
       : t('Departs in {eta}', { eta: formatEta(first.departIn) });
     board.textContent = formatClock(now) + '   ·   ' + t('{n} waiting', { n: count }) + '   ·   ' + status;
@@ -216,13 +307,18 @@ function windscreen(c, cab, color, destination, equipment) {
       }
     }
   }
-  for (let z = 118 - run.position % 6; z > 1; z -= 6) {
-    const far = z + 6;
+  for (let start = 118 - run.position % 6; start > -5; start -= 6) {
+    const z = Math.max(1,start);
+    const far = start + 6;
+    const bay = Math.round((run.position + start - 4)/6);
     const platform = z > left - Math.min(100, run.distance * 0.15) && z < left + 12;
     const split = junction.enabled && z > cab.signalDistance() && z < cab.signalDistance() + junction.span + 24;
+    const tunnel = !outside && !platform && !split;
+    if (tunnel) tunnelBay(face,z,far,bay,equipment.lights);
     face('#28323a', [-2,0,z], [split?6:2,0,z], [split?6:2,0,far], [-2,0,far]);
     const s = zScale(z);
     for (const side of [-1, 1]) {
+      if (tunnel) continue;
       const x = side * 3.3 + (split && side>0 ? 4.4 : 0);
       if (outside && !platform) {
         if (Math.floor((run.position + z) / 6) % 4 === 0) {
@@ -239,12 +335,36 @@ function windscreen(c, cab, color, destination, equipment) {
       if (platform) {
         face('#819298', [side * 1.55, 1, z], [wall, 1, z], [wall, 1, far], [side * 1.55, 1, far]);
         face('#ffd661', [side * 1.6, 1, z], [side * 1.75, 1, z], [side * 1.75, 1, far], [side * 1.6, 1, far]);
+        face('#4f585c',[side*1.55,0,z],[side*1.55,1,z],[side*1.55,1,far],[side*1.55,0,far]);
+        const column = side*4.15;
+        face('#8b989e',[column,1,z],[column,4.7,z],[column+side*.42,4.7,z],[column+side*.42,1,z]);
+        face('#ffffff',[column,1,z],[column,4.7,z],[column,4.7,z+.4],[column,1,z+.4]);
+        if (bay%2===0 && z>3) {
+          const [sx,sy] = point(side*3.32,3.24,z);
+          rect(c,'#16242c',sx-s*1.16,sy-s*.38,s*2.32,s*.49);
+          c.save();
+          c.textAlign='center'; c.font='bold '+s*.26+'px system-ui'; c.fillStyle='#fff';
+          c.fillText(equipment.station,sx,sy,s*2.15);
+          c.restore();
+        }
+        // Spread a sample of the waiting queue across consecutive bays.
+        const row = Math.floor((left+12-start)/6);
+        for (let j=0; j<3; j++) {
+          if (row*6 + 2*j + (side>0 ? 1 : 0) >= equipment.waiting) break;
+          const depth = z+1+j*1.4;
+          const [px,py] = point(side*(2.26+.28*((bay+j)%4)),1,depth);
+          person(c,px,py,Math.abs(bay*3+j+side),0,false,zScale(depth)*.066);
+        }
       }
     }
-    if (!outside) rect(c, '#526072', centre(z) - 3.3 * s, 145 - 2.15 * s, 6.6 * s, 0.08 * s);
+    if (!outside && !tunnel) {
+      face('#485762',[-5,4.7,z],[6,4.7,z],[6,4.7,far],[-5,4.7,far]);
+      rect(c,'#82939c',centre(z)-5*s,145-2.85*s,11*s,.1*s);
+    }
     for (let d = far; d > z; d--) {
       const k = zScale(d);
-      rect(c, '#3c4855', centre(d) - 1.22 * k, 145 + 1.85 * k, 2.44 * k, 0.08 * k);
+      face('#55575a',[-1.21,0,d],[1.21,0,d],[1.21,0,d+.24],[-1.21,0,d+.24]);
+      for (const x of [-.77,.68]) rect(c,'#171c21',centre(d)+x*k,145+1.85*k,.22*k,.038*k);
     }
     if (split || (junction.enabled && cab.offset(run.position + far,true))) {
       const a = cab.offset(run.position+z,true), b = cab.offset(run.position+far,true);
@@ -252,7 +372,8 @@ function windscreen(c, cab, color, destination, equipment) {
         [x+b,0,far],[x+b+0.09,0,far],[x+a+0.09,0,z],[x+a,0,z]);
     }
     for (const x of [-0.72, 0.72]) {
-      face('#abc0cd', [x, 0, far], [x + 0.08, 0, far], [x + 0.08, 0, z], [x, 0, z]);
+      face('#161b21',[x,-.1,far],[x+.14,-.1,far],[x+.14,-.1,z],[x,-.1,z]);
+      face('#d2dce0', [x, 0, far], [x + 0.08, 0, far], [x + 0.08, 0, z], [x, 0, z]);
     }
   }
   const signalZ = cab.signalDistance();
@@ -451,6 +572,11 @@ export function driveTrain(svc, index, ctx) {
     aspect.textContent = passed ? t('Signal passed') : (red ? '🔴 ' : junction.branch ? '🟡 ' : '🟢 ') + Math.ceil(cab.signalDistance()) + ' m';
     const stopped = !run.speed && Math.abs(left) <= 5;
     const boarding = run.phase === 'boarding';
+    equipment.station = next;
+    if (left < 230 && equipment.stop !== run.index) {
+      equipment.stop = run.index;
+      equipment.waiting = ctx.passengers.waitingByService(stops[run.index+1].station.id).find(q => q.svcId === svc.dirKey)?.count ?? 0;
+    }
     windscreen(v.ctx, cab, svc.line.color, here + '   →   ' + next, equipment);
     readings[0].textContent = (run.speed * 3.6).toFixed(1) + ' km/h';
     readings[1].textContent = left.toFixed(1) + ' m';
@@ -591,6 +717,7 @@ export function passengerMode(origin, ctx, preferred) {
   v.canvas.before(choose, dest);
   v.dialog.append(board, ticket, action, speeds);
   let station = origin, options, svc, index, target, trip, ready, phase, boarded, walkStart;
+  let boardingView = null;
   function destinations() {
     const option = options[+choose.value];
     svc = option.svc;
@@ -664,26 +791,32 @@ export function passengerMode(origin, ctx, preferred) {
         return;
       }
       const ratio = ctx.passengers.loadOf(tr.id) / ctx.passengers.capacityOf(svc);
-      carriage(v.ctx, tr, now, ratio);
+      // The ticket is already valid. Animate the last steps through the door
+      // without holding the train or changing the fare or simulation clock.
+      const progress = boardingView ? (now-boarded)/boardingView.duration : 1;
+      if (progress < 1 && tr.doors > 0 && !reducedMotion.matches) {
+        const { st, count, first, room } = boardingView;
+        const elapsed = now-boarded;
+        cutaway(v.ctx, st, svc, now, count, { arriveIn: first.arriveIn-elapsed, departIn: first.departIn-elapsed }, NaN, room);
+        cardholder(v.ctx,498,305-23*progress,now,true);
+      } else {
+        boardingView = null;
+        carriage(v.ctx, tr, now, ratio);
+      }
       status = tr.at.name + ' · ' + tn(target - tr.stopIndex, '{n} stop left', '{n} stops left') + ' · ' + Math.round(ratio * 100) + '%';
       action.textContent = tr.doors && tr.stopIndex > index ? t('Get off here') : t('Get off at next stop');
     } else if (options.length) {
       const st = options[+choose.value].st;
       const first = nextArrivals(svc, index, now, 1)[0];
       const count = ctx.passengers.waitingByService(st.id).find((q) => q.svcId === svc.dirKey)?.count ?? 0;
-      cutaway(v.ctx, st, svc, now, count, first);
+      cutaway(v.ctx, st, svc, now, count, first, NaN, availableRoom(ctx,svc,st,first));
       status = station.name;
       if (phase === 'wait') {
         // Follow the cardholder from the turnstiles down to the platform.
         const f = Math.min(1, (now - walkStart) / Math.max(1, ready - walkStart));
-        const x = f < 0.75 ? 250 + f * 660 : 745 - (f - 0.75) * 1160;
-        const y = f < 0.75 ? 138 + Math.max(0, x - 507) * 6 / 11 : 268;
-        const c = v.ctx;
-        c.beginPath();
-        c.arc(x, y - 13, 21, 0, Math.PI * 2);
-        c.fillStyle = '#ffc343'; c.fill();
-        c.strokeStyle = '#15283f'; c.lineWidth = 3; c.stroke();
-        person(c, x, y, 1);
+        const x = f < 0.75 ? 250 + f * 660 : 745 - (f - 0.75) * 988;
+        const y = f < 0.75 ? 138 + Math.max(0, x - 507) * 6 / 11 : 268 + (f-.75)*148;
+        cardholder(v.ctx,x,y,now,f<1);
         status = ready > now ? t('Walking to platform · {eta}', { eta: formatEta(ready - now) })
           : !first ? t('No departures') : t('Arrives in {eta}', { eta: formatEta(first.arriveIn) });
         const tr = first && ctx.trains().find((x) => x.id === first.tripId);
@@ -694,6 +827,7 @@ export function passengerMode(origin, ctx, preferred) {
             phase = 'ride';
             trip = tr.id;
             boarded = now;
+            boardingView = { st, count, first, room, duration: Math.max(.1,Math.min(1.6,first.departIn-1)) };
           }
         }
       }

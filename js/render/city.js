@@ -18,6 +18,8 @@ export function createCity(svg, bounds, traffic, options, state) {
   const { project, unproject, metresPerUnit: unit } = bounds;
   const skyline = node('g', 'city-blocks');
   svg.querySelector('.places').before(skyline);
+  // A mapped building may also have its own detailed landmark model.
+  const models = [...svg.querySelectorAll('.lm-model')].map(m => [+m.dataset.x, +m.dataset.y]);
   const data = {};
   let scene;
   let routes = [];
@@ -94,7 +96,19 @@ export function createCity(svg, bounds, traffic, options, state) {
       visible.length = 700;
     }
     for (const { x, y, ring } of visible.sort((a,b) => a.cy-b.cy)) {
-      fragment.append(building(x, y, ring, unit, mpp));
+      const block = building(x, y, ring, unit, mpp);
+      if (ring[0] >= 20) {
+        let east = 0, north = 0;
+        for (let i=1; i<ring.length; i+=2) {
+          east += ring[i];
+          north += ring[i+1];
+        }
+        const n = (ring.length-1)/2;
+        if (models.some(([mx,my]) => Math.hypot((x-mx)*unit+east/n,(y-my)*unit-north/n) < 12)) {
+          block.classList.add('landmark-base');
+        }
+      }
+      fragment.append(block);
     }
     skyline.append(fragment);
   }

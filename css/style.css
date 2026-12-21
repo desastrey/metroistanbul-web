@@ -4070,3 +4070,11 @@ html.focus-map #focus-map { background: var(--glass); color: var(--accent-text);
 .platform-edge { stroke: #ffcf48; stroke-dasharray: 5 1; stroke-width: 1.65px; fill: none; vector-effect: non-scaling-stroke; }
 .platform-fixtures rect { fill: #38434a; stroke: #e3ebeb; stroke-width: .45; }
 .platform-fixtures circle { fill: #fff3cd; stroke: #ffcf62; stroke-width: .4; }
+
+.lm-model { display: none; pointer-events: none; }
+.map-wrap.tilt .landmarks.named .modeled .lm-shape { display: none; }
+.map-wrap.tilt .landmarks.named .lm-model { display: inline; }
+.lm-model path { stroke: #20181026; stroke-width: .16; stroke-linejoin: round; }
+.lm-model .lm-windows { fill: color-mix(in srgb, #342b29, #ffda85 calc(var(--city-lights, 0) * 100%)); }
+.map-wrap.tilt .map:has(.architectural-models.named:not(.is-hidden)) .landmark-base { display: none; }
+.map-wrap.tilt .modeled .lm-name { transform: translateY(var(--model-depth)); fill: var(--ink); }

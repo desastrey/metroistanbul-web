@@ -8,6 +8,7 @@ import { busLegRoad, busLegStops } from '../sim/busFleet.js';
 import { legStreetPath, onOwn } from '../sim/points.js';
 import { t as tr } from '../ui/i18n.js';
 import { lineLabel, textOn } from '../ui/labels.js';
+import { landmarkModel } from './landmarkModels.js';
 import { smoothSegs } from '../model/path.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -486,7 +487,8 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     palace: 'M-11 0V-8H11V0Z M-12-8L0-13L12-8Z M-7 0V-5H-5V0Z M-1 0V-5H1V0Z M5 0V-5H7V0Z',
   };
   const landmarkLayer = el('g', { class: 'landmarks' });
-  const landmarkMarks = []; // { g, label, name, x, y }
+  const models = el('g', { class: 'landmarks architectural-models' });
+  const landmarkMarks = [];
   if (project) {
     for (const lm of landmarks) {
       if (lm.kind === 'bridge') {
@@ -507,16 +509,31 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       shape.append(title);
       const label = haloText({ class: 'lm-name', x: 0, y: 11, 'text-anchor': 'middle' });
       label.textContent = lm.name;
+      const model = landmarkModel(lm.name);
+      if (model) {
+        g.classList.add('modeled');
+        model.dataset.x = x;
+        model.dataset.y = y;
+        models.append(model);
+      }
       g.append(shape, label.node);
       landmarkLayer.append(g);
-      landmarkMarks.push({ g, label, name: lm.name, x, y });
+      landmarkMarks.push({ g, model, label, name: lm.name, x, y });
     }
   }
   const placeLandmarks = () => {
     landmarkLayer.classList.toggle('far', zoom < LANDMARK_ZOOM);
     landmarkLayer.classList.toggle('named', zoom >= LANDMARK_NAMES);
+    models.classList.toggle('named', zoom >= LANDMARK_NAMES);
     if (zoom < LANDMARK_ZOOM) return;
-    for (const m of landmarkMarks) m.g.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp})`);
+    for (const m of landmarkMarks) {
+      m.g.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp})`);
+      if (m.model) {
+        const scale = Math.max(.42, 1 / (upp * (111320 / UNITS_PER_DEGREE)));
+        m.g.style.setProperty('--model-depth', (scale * m.model.dataset.depth + 3) + 'px');
+        m.model.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${scale*upp})`);
+      }
+    }
   };
 
   // ---- Travel-time map rings (minutes from the start station), under everything else
@@ -624,7 +641,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     for (const [k, v] of Object.entries(wide)) r.setAttribute(k, v);
     lightLayer.append(r);
   }
-  svg.append(defs, waterLayer, diagramSea, diagramNames, placeLayer, landmarkLayer, lightLayer, ringLayer, heatLayer, busLayer, constructionLayer, loadLayer, glowLayer, walkLayer, lineLayer, closureLayer, criticalLayer, flowLayer, hitLayer, accessLayer, reachLayer, carLayer, routeLayer, routeEndLayer, stationLayer, parkLayer, draftLayer);
+  svg.append(defs, waterLayer, diagramSea, diagramNames, placeLayer, landmarkLayer, lightLayer, ringLayer, heatLayer, busLayer, constructionLayer, loadLayer, glowLayer, walkLayer, lineLayer, models, closureLayer, criticalLayer, flowLayer, hitLayer, accessLayer, reachLayer, carLayer, routeLayer, routeEndLayer, stationLayer, parkLayer, draftLayer);
   const placeClosureMarks = () => {
     const small = zoom < PLAIN_ZOOM ? 0.75 : 1;
     for (const m of closureMarks) m.g.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp * small})`);
@@ -2080,6 +2097,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
 
     setLandmarksVisible(on) {
       landmarkLayer.classList.toggle('is-hidden', !on);
+      models.classList.toggle('is-hidden', !on);
     },
 
     // Where basemap.js puts its tiles.
