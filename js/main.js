@@ -8,7 +8,7 @@ import { openProjects } from './data/scenario.js';
 import { decodeDrawn, DRAWN_COLORS, drawnCode, drawnCost, drawnIndex, drawnLength, drawnProjects, encodeDrawn, MAX_DRAWN, nameLines } from './data/drawn.js';
 import { createDrawMode } from './ui/draw.js';
 import { applyClosures, applyServiceChanges, closureKey, decodeClosures, encodeClosures, moveRidership } from './data/closures.js';
-import { EVENTS, eventTrips } from './sim/events.js';
+import { EVENTS, audience, eventTrips } from './sim/events.js';
 import { createSeaWeather, SEA_WEATHER } from './sim/seaWeather.js';
 import { createEstimator } from './sim/estimates.js';
 import { historyYears, lineSpeeds, networkInYear } from './data/history.js';
@@ -202,6 +202,9 @@ function readLink() {
   // Stations and stretches of line taken out of service (data/closures.js).
   out.closed = decodeClosures(p.get('closed'));
   // An event day (sim/events.js).
+  out.attendance = [25, 50, 75, 100].includes(+p.get('attendance')) ? +p.get('attendance') : 100;
+  out.stagger = p.get('stagger') === '1';
+  out.dwell = (p.get('dwell') ?? '').split(',');
   if (p.get('event')) out.event = p.get('event');
   // Weather at sea that stops the ferries (sim/seaWeather.js): off, or one kind every day;
   // by the month's chances when left out.
@@ -782,6 +785,8 @@ async function main() {
   let orders = linkState.orders ?? [];
   const dispatchable = pastYear ? new Set() : configureDispatch(sim.services, simRidership, requestedDispatch, curtailed, orders, fleets);
   orders = orders.filter((o) => dispatchable.has(o.code));
+  const dwell = new Set(linkState.dwell.filter((code) => dispatchable.has(code)));
+  for (const svc of sim.services) if (dwell.has(svc.line.code)) svc.boarding = new Map();
   const dispatch = new Set([...requestedDispatch].filter((code) => dispatchable.has(code)));
   const { timed } = sim; // the closures for part of the day
   for (const s of timed.skipped) console.warn(`Closure ${closureKey(s.closure)} ignored — ${s.reason}`);
@@ -1361,8 +1366,9 @@ async function main() {
   }
   // ---- Event day: a match or concert adds its crowd before the start and after the end ----
   let eventOn = null; // { event, gen (events.js eventTrips) }
-  function setEvent(id) {
-    const event = EVENTS.find((e) => e.id === id) ?? null;
+  function setEvent(id, percent = 100, stagger = false) {
+    const preset = EVENTS.find((e) => e.id === id);
+    const event = preset ? audience(preset, percent, stagger) : null;
     const gen =
       event &&
       eventTrips(event, {
@@ -1381,7 +1387,7 @@ async function main() {
     scheduleUrlUpdate();
     if (panel?.view().kind === 'overview') panel.show({ kind: 'overview' });
   }
-  if (linkState.event) setEvent(linkState.event);
+  if (linkState.event) setEvent(linkState.event, linkState.attendance, linkState.stagger);
 
   // ---- Weather at sea: fog or a gale keeps the ferries (and cable cars) still ----
   // By the month's chances unless the link says otherwise (sim/seaWeather.js).
@@ -2247,7 +2253,19 @@ async function main() {
       now: () => clock.time,
       trains: () => trainList,
       preview: trains.preview,
-      dispatchable, dispatch, orders, fleets,
+      dispatchable, dispatch, orders, fleets, dwell,
+      toggleDwell(code) {
+        if (dwell.has(code)) dwell.delete(code);
+        else dwell.add(code);
+        writeLink();
+        location.reload();
+      },
+      cabConditions() {
+        const hour = (clock.time / 3600 % 24 + 24) % 24;
+        const [rain, fog] = look.shown.split('|');
+        return { night: hour < sun.sunrise || hour >= sun.sunset,
+          weather: fog === 'true' ? 'fog' : rain === 'true' ? 'rain' : 'clear' };
+      },
       setFleet(code, fleet) {
         if (fleet) fleets[code] = fleet;
         else delete fleets[code];
@@ -2377,7 +2395,10 @@ async function main() {
       events: {
         list: EVENTS,
         active: () => eventOn,
-        set: (id) => setEvent(id),
+        set(id, percent, stagger) {
+          setEvent(id, percent, stagger);
+          jumpTo(clock.time, true);
+        },
         goTo(secondsIntoDay) {
           const day = Math.floor(clock.time / DAY);
           jumpTo(day * DAY + secondsIntoDay, true);
@@ -3617,7 +3638,12 @@ async function main() {
     if (openedCodes.size) p.set('open', [...openedCodes].join(','));
     if (drawnRun.length) p.set('draw', encodeDrawn(drawn));
     if (closedNowAll.length) p.set('closed', encodeClosures(closedNowAll));
-    if (eventOn) p.set('event', eventOn.event.id);
+    if (dwell.size) p.set('dwell', [...dwell].join(','));
+    if (eventOn) {
+      p.set('event', eventOn.event.id);
+      if (eventOn.event.percent !== 100) p.set('attendance', eventOn.event.percent);
+      if (eventOn.event.stagger) p.set('stagger', '1');
+    }
     if (sea.mode !== 'season') p.set('sea', sea.mode);
     if (pastYear) p.set('year', String(pastYear));
     if (schematicOn || schematicWait) p.set('view', 'schematic');

@@ -3863,3 +3863,24 @@ polyline.site-platform { fill: none; stroke-width: 3px; }
   .rv-cab .rv-info, .rv-cab .rv-switches button { font-size: 12px; }
   .rv-cab .rv-controls { margin: 6px 0; }
 }
+
+.rv-cab .rv-scene { cursor: grab; touch-action: pan-y; margin: 5px 0; }
+.rv-cab .rv-scene:active { cursor: grabbing; }
+.rv-scenario { background: #1b3045; padding: 6px 10px; border-radius: 9px; }
+.rv-scenario summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.rv-scenario small { display: block; margin-top: 5px; color: #b7c9dc; }
+.rv-options, .rv-routing:not([hidden]) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); align-items: center; gap: 5px; margin: 6px 0; }
+.rv-options button, .rv-routing button, .rv-weather { font-size: 13px; padding: 5px; min-height: 40px; }
+.rv-weather { background: #253f56; color: #fff; border-radius: 8px; width: 100%; }
+.rv-routing:not([hidden]) { grid-template-columns: 1fr 1.5fr 1fr; }
+.rv-aspect { font-size: 13px; text-align: center; }
+.rv-dwell[aria-pressed=true] { background: #087764; color: #fff; }
+.rv-event-options, .rv-event-live { display: grid; gap: 8px; margin: 10px 0; font-size: 13px; }
+.rv-event-live { background: var(--hover); padding: 12px; border-radius: var(--r-sm); }
+.rv-event-live button { text-align: left; }
+.rv-attendance { font-size: 16px; padding: 5px; }
+@media(max-width: 540px) {
+  .rv-options { grid-template-columns: 1fr 1fr; }
+  .rv-cab .rv-meters { margin: 5px 0; }
+  .rv-weather { font-size: 16px; }
+}

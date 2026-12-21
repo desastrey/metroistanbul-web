@@ -149,7 +149,7 @@ export function createIncidents(services, { random = true } = {}) {
       // Not two at once on one line.
       if (out.some((o) => o.line === line && t0 < o.t1 + 3600 && o.t0 < t0 + duration + 3600)) continue;
       const svcs = services.filter((s) => s.line === line);
-      const running = activeTrips(svcs, t0).filter((tr) => !tr.shifts && placeOf(tr.service, tr.elapsed)?.moving);
+      const running = activeTrips(svcs, t0).filter((tr) => !tr.shifts?.some((s) => !s.boarding) && placeOf(tr.service, tr.elapsed)?.moving);
       if (!running.length) continue;
       const tr = running[Math.floor(r() * running.length)];
       out.push(make({ svc: tr.service, k: tr.k, start: tr.start, e0: tr.elapsed, t0, duration, kind: kind.id, isRandom: true }));
@@ -163,7 +163,7 @@ export function createIncidents(services, { random = true } = {}) {
   function apply() {
     for (const s of services) {
       s.delays = null;
-      s.maxDelay = 0;
+      s.maxDelay = s.boarding?.size ? 45 : 0;
     }
     for (const inc of all()) {
       for (const sh of effects(inc)) {
@@ -177,7 +177,7 @@ export function createIncidents(services, { random = true } = {}) {
     }
     for (const s of services) {
       if (!s.delays) continue;
-      for (const list of s.delays.values()) s.maxDelay = Math.max(s.maxDelay, list.reduce((sum, x) => sum + x.delay, 0));
+      for (const list of s.delays.values()) s.maxDelay = Math.max(s.maxDelay, (s.boarding ? 45 : 0) + list.reduce((sum, x) => sum + x.delay, 0));
     }
   }
 

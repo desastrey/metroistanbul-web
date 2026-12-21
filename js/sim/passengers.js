@@ -15,11 +15,15 @@ import { BASE_SPAWN_RATE, BUS, CROWD, MAX_WAIT, RIDERSHIP, STATION_DEMAND, TRAIN
 import { busKey, busPace, busRoom, busWait } from './buses.js';
 import { createHeap } from './heap.js';
 import { demandFactor } from './demand.js';
-import { cancelledAt, forEachTrip, realTime, shiftsOf, waitAt } from './scheduler.js';
+import { cancelledAt, forEachTrip, realTime, shiftsOf, tripsFrom, waitAt } from './scheduler.js';
 import { createLoadRecorder } from './loads.js';
 import { createCrossingRecorder } from './crossings.js';
 import { createRidership } from './ridership.js';
 import { createTripModel } from './trips.js';
+
+export function boardingExtension(waiting, alighting, capacity) {
+  return Math.min(20, Math.max(0, Math.ceil(30 * ((waiting + alighting) / capacity - 0.15))));
+}
 
 // options: { places, demand, ridership (trips.js; ridership: data/ridership.json, ridership.js),
 //   timed (closures for part of the day, timedClosures.js) }. People whose station is shut when they
@@ -547,7 +551,39 @@ export function createPassengerSim(network, services, router, options = {}) {
     }
   }
 
+  // Sample the queue shortly after arrival. Freeze the resulting extension
+  // once per stop so every consumer uses the same departure. Keep a margin
+  // to the following train and never apply this during an incident.
+  function extend(svc, k, start, i, now) {
+    const stop = svc.profile.stops[i];
+    const id = stop.station.id;
+    const waiting = queues.get(id).get(svc.dirKey)?.length ?? 0;
+    const leaving = trips.get(svc.id + '-' + k)?.byStop.get(id)?.length ?? 0;
+    const extra = boardingExtension(waiting, leaving, capacityOf(svc));
+    if (!extra || svc.delays?.has(k)) return;
+    const list = svc.boarding.get(k) ?? [];
+    const used = list.reduce((total, s) => total + s.delay, 0);
+    const next = tripsFrom(svc, start + 0.01, 1)[0];
+    const room = next ? next.start - start - (svc.dispatch?.gap ?? 60) : 45;
+    const delay = Math.floor(Math.min(extra, Math.min(45, room) - used));
+    if (delay <= 0) return;
+    list.push({ from: stop.depart - 3, delay, known: now, boarding: true, index: i });
+    svc.boarding.set(k, list);
+    svc.maxDelay = Math.max(svc.maxDelay ?? 0, 45);
+  }
+  const variable = services.filter((s) => s.boarding);
+  let pruneAt = -Infinity;
   function advance(t0, t1) {
+    if (variable.length && t1 > t0 + 5) {
+      for (let t = t0; t < t1; t += 5) advance(t, Math.min(t + 5, t1));
+      return;
+    }
+    if (variable.length && t0 >= pruneAt) {
+      pruneAt = t0 + 3600;
+      for (const svc of variable) for (const [k, list] of svc.boarding) {
+        if (list.at(-1).known < t0 - 86400) svc.boarding.delete(k);
+      }
+    }
     if (!(t1 > t0)) return;
     // Starts precede departures on a tie. A walk or bus leg can end within this same step.
     const events = [];
@@ -567,6 +603,10 @@ export function createPassengerSim(network, services, router, options = {}) {
           else hi = mid;
         }
         for (let i = lo; i < stops.length; i++) {
+          if (svc.boarding && i < stops.length - 1 && stops[i].depart - stops[i].arrive > 10) {
+            const check = start + realTime(shifts, stops[i].arrive) + 2;
+            if (check > t0 && check <= t1) events.push({ time: check, svc, k, i, start, check: true });
+          }
           const time = start + realTime(shifts, stops[i].depart);
           if (time > t1) break;
           events.push({ time, svc, k, i });
@@ -577,6 +617,7 @@ export function createPassengerSim(network, services, router, options = {}) {
     for (const e of events) {
       releaseWalkers(e.time);
       if (e.trip) start(e.trip, e.time);
+      else if (e.check) extend(e.svc, e.k, e.start, e.i, e.time);
       else onDeparture(e.svc, e.k, e.i, e.time);
     }
     releaseWalkers(t1);
@@ -585,6 +626,8 @@ export function createPassengerSim(network, services, router, options = {}) {
 
   // Start over (after jumping to another time of day): empty network, zero totals.
   function reset() {
+    for (const svc of variable) svc.boarding.clear();
+    pruneAt = -Infinity;
     tracked = null;
     for (const byService of queues.values()) byService.clear();
     for (const id of stationIds) waitingCount.set(id, 0);

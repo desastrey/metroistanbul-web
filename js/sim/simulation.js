@@ -45,6 +45,7 @@ export function createSimulation(network, closures = []) {
           // breakdown ahead; the shift), late (seconds behind the timetable).
           broken: Boolean(held?.broken),
           held: held ?? null,
+          boardingDelay: shifts?.find((sh) => sh.boarding && sh.index === s.stopIndex)?.delay ?? 0,
           late,
           // When it moves on again, in seconds from now.
           resumesIn: held ? real(held.from) : null,

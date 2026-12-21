@@ -102,6 +102,12 @@ function leftBy(x, e, len) {
   return (1 - Math.exp(-(x - e) / LEAVE_TAU)) / (1 - Math.exp(-len / LEAVE_TAU));
 }
 
+// Spread departures in four equal waves, conserving the audience even
+// when the last groups leave after midnight.
+export function audience(event, percent = 100, stagger = false) {
+  return { ...event, people: Math.round(event.people * percent / 100), percent, stagger };
+}
+
 // The trips an event adds between t0 and t1 (passengers.js setExtraTrips).
 // homeOf(dayStart): a station id people live at (drawn at random), stations: Set of ids in the network.
 // Returns { trips(t0, t1) -> [{ origin, dest, born }], times: { arriveFrom, start, end, leaveUntil } (s into the day),
@@ -115,6 +121,9 @@ export function eventTrips(event, { homeOf, has, scale = 1 }) {
   const m = Math.max(a + 60, s - ARRIVE_PEAK);
   const e = hm(event.end);
   const len = event.leave * 60;
+  const left = (x) => event.stagger
+    ? [0, 900, 1800, 2700].reduce((sum, delay) => sum + leftBy(x, e + delay, len), 0) / 4
+    : leftBy(x, e, len);
   const riders = event.people * event.railShare;
   const n = riders / scale; // simulated passengers each way
   const pickStation = () => {
@@ -128,7 +137,11 @@ export function eventTrips(event, { homeOf, has, scale = 1 }) {
   return {
     riders,
     stations,
-    times: { arriveFrom: a, start: s, end: e, leaveUntil: e + len },
+    times: { arriveFrom: a, start: s, end: e, leaveUntil: e + len + (event.stagger ? 2700 : 0) },
+    leavingIn(t, seconds = 900) {
+      const x = ((t % 86400) + 86400) % 86400;
+      return Math.round(riders * (left(x + seconds) - left(x) + left(x + 86400 + seconds) - left(x + 86400)));
+    },
     trips(t0, t1) {
       const out = [];
       if (!(t1 > t0)) return out;
@@ -139,8 +152,8 @@ export function eventTrips(event, { homeOf, has, scale = 1 }) {
         // Leaving can run past midnight: look at the day before too.
         const phases = [
           [arrivedBy(x1, a, m, s) - arrivedBy(x0, a, m, s), 'in', d0],
-          [leftBy(x1, e, len) - leftBy(x0, e, len), 'out', d0],
-          [leftBy(x1 + 86400, e, len) - leftBy(x0 + 86400, e, len), 'out', d0 - 86400],
+          [left(x1) - left(x0), 'out', d0],
+          [left(x1 + 86400) - left(x0 + 86400), 'out', d0 - 86400],
         ];
         for (const [share, dir, dayStart] of phases) {
           for (let k = draw(share * n); k > 0; k--) {

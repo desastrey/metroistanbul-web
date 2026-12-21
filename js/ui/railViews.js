@@ -1,3 +1,5 @@
+import { architecture, atmosphere, drawDesk } from '../render/cabScene.js';
+import { boardingExtension } from '../sim/passengers.js';
 import { createCab } from '../model/cab.js';
 import { nextArrivals } from '../sim/scheduler.js';
 import { formatClock } from '../sim/clock.js';
@@ -76,10 +78,7 @@ function cutaway(c, station, svc, time, count, arrival, sinceDeparture) {
   rect(c, '#29384d', 0, 46, 800, 274);
   rect(c, '#e4e6df', 0, 58, 800, 80);
   rect(c, '#ccd7da', 0, 151, 800, 135);
-  for (let x = 12; x < 800; x += 96) {
-    rect(c, '#aebfc6', x, 151, 12, 135);
-    rect(c, '#fafbe8', x + 21, 151, 58, 4);
-  }
+  architecture(c, station, color);
   rect(c, color, 0, 167, 800, 8);
   rect(c, '#11263c', 0, 7, 420, 38);
   label(c, svc.line.code + '   ' + station.name, 16, 34, 23);
@@ -141,7 +140,7 @@ export function insideStation(station, ways, ctx) {
   const gates = el('div', 'rv-note');
   const drive = button('rv-drive', t('Driver mode'), () => {
     v.dialog.close();
-    driveTrain(current, current.stopIndex.get(station.id));
+    driveTrain(current, current.stopIndex.get(station.id), ctx);
   });
   let current;
   v.canvas.before(select);
@@ -185,9 +184,13 @@ function windscreen(c, cab, color, destination, equipment) {
     offsets.push(offsets.at(-1) + 6 * Math.sin(heading + 3 * bend));
     heading += 6 * bend;
   }
+  const { junction, conditions } = cab;
+  const outside = equipment.outside;
+  const branchX = cab.offset(run.position);
+  const tangent = (cab.offset(run.position + 1) - cab.offset(run.position - 1)) / 2;
   const centre = (z) => {
     const i = Math.floor(z / 6);
-    return 400 + (offsets[i] + (offsets[i + 1] - offsets[i]) * (z / 6 - i)) * zScale(z);
+    return 400 + equipment.eye * (86 - zScale(z)) - (branchX + tangent*z) * zScale(z) + (offsets[i] + (offsets[i + 1] - offsets[i]) * (z / 6 - i)) * zScale(z);
   };
   const point = (x, y, z) => [centre(z) + x * zScale(z), 145 + (1.85 - y) * zScale(z)];
   function face(fill, ...points) {
@@ -197,13 +200,38 @@ function windscreen(c, cab, color, destination, equipment) {
     c.closePath();
     c.fill();
   }
-  rect(c, '#0a111b', 0, 0, 800, 320);
+  rect(c, '#0a111b', 0, 0, 800, 420);
+  if (outside) {
+    const sky = c.createLinearGradient(0, 40, 0, 160);
+    sky.addColorStop(0, conditions.night ? '#060d21' : '#76bde0');
+    sky.addColorStop(1, conditions.night ? '#594563' : '#f2dbc1');
+    rect(c, sky, 0, 40, 800, 110);
+    rect(c, conditions.night ? '#17222d' : '#606f61', 0, 150, 800, 185);
+    for (let i=0; i<40; i++) {
+      const x = i*24 - (run.position*0.03)%24;
+      const h = 13 + (i*31)%53;
+      rect(c, conditions.night ? '#152037' : '#718fa5', x, 151-h, 22, h);
+      for (let row=0; row<h/10; row++) for(let col=0; col<3; col++) {
+        if ((i+col+row)%3) rect(c, conditions.night ? '#f2c777' : '#b6ccd8', x+2+col*7, 155-h+row*9, 4, 3);
+      }
+    }
+  }
   for (let z = 118 - run.position % 6; z > 1; z -= 6) {
     const far = z + 6;
-    const platform = z > left - 100 && z < left + 12;
+    const platform = z > left - Math.min(100, run.distance * 0.15) && z < left + 12;
+    const split = junction.enabled && z > cab.signalDistance() && z < cab.signalDistance() + junction.span + 24;
+    face('#28323a', [-2,0,z], [split?6:2,0,z], [split?6:2,0,far], [-2,0,far]);
     const s = zScale(z);
     for (const side of [-1, 1]) {
-      const x = side * 3.3;
+      const x = side * 3.3 + (split && side>0 ? 4.4 : 0);
+      if (outside && !platform) {
+        if (Math.floor((run.position + z) / 6) % 4 === 0) {
+          const [pole, top] = point(x, 4.6, z);
+          rect(c,'#596573',pole,top,0.09*s,4.6*s);
+          rect(c,conditions.night ? '#fff4ad' : '#efefed',pole-0.15*s,top,0.4*s,0.14*s);
+        }
+        continue;
+      }
       const wall = platform ? side * 5 : x;
       face(platform ? '#bccdd1' : '#263342', [wall, 0, z], [wall, 5, z], [wall, 5, far], [wall, 0, far]);
       face(platform ? color : '#405267', [wall, 2, z], [wall, 2.3, z], [wall, 2.3, far], [wall, 2, far]);
@@ -213,14 +241,31 @@ function windscreen(c, cab, color, destination, equipment) {
         face('#ffd661', [side * 1.6, 1, z], [side * 1.75, 1, z], [side * 1.75, 1, far], [side * 1.6, 1, far]);
       }
     }
-    rect(c, '#526072', centre(z) - 3.3 * s, 145 - 2.15 * s, 6.6 * s, 0.08 * s);
+    if (!outside) rect(c, '#526072', centre(z) - 3.3 * s, 145 - 2.15 * s, 6.6 * s, 0.08 * s);
     for (let d = far; d > z; d--) {
       const k = zScale(d);
       rect(c, '#3c4855', centre(d) - 1.22 * k, 145 + 1.85 * k, 2.44 * k, 0.08 * k);
     }
+    if (split || (junction.enabled && cab.offset(run.position + far,true))) {
+      const a = cab.offset(run.position+z,true), b = cab.offset(run.position+far,true);
+      for (const x of [-0.72,0.72]) face(junction.branch ? '#ffcc72' : '#83919b',
+        [x+b,0,far],[x+b+0.09,0,far],[x+a+0.09,0,z],[x+a,0,z]);
+    }
     for (const x of [-0.72, 0.72]) {
       face('#abc0cd', [x, 0, far], [x + 0.08, 0, far], [x + 0.08, 0, z], [x, 0, z]);
     }
+  }
+  const signalZ = cab.signalDistance();
+  if (junction.enabled && signalZ > 1 && signalZ < 150) {
+    const [sx, sy] = point(-1.8, 2.55, signalZ);
+    const scale = Math.min(180,zScale(signalZ));
+    rect(c,'#818d99',sx-0.05*scale,sy,0.1*scale,2.55*scale);
+    rect(c,'#0a0d10',sx-0.26*scale,sy-0.3*scale,0.52*scale,1.06*scale);
+    c.save();
+    c.fillStyle = junction.clear ? (junction.branch ? '#ffbf35' : '#65ff99') : '#ff4437';
+    c.shadowColor = c.fillStyle; c.shadowBlur = 12;
+    c.beginPath(); c.arc(sx,sy+(junction.clear?0.48:0)*scale,Math.max(3,0.17*scale),0,Math.PI*2); c.fill();
+    c.restore();
   }
   if (left < 160 && left > -5) {
     const z = left + 11;
@@ -244,6 +289,7 @@ function windscreen(c, cab, color, destination, equipment) {
     beam.addColorStop(1, '#fff3b500');
     rect(c, beam, 0, 90, 800, 190);
   }
+  atmosphere(c, cab, equipment);
   if (equipment.wiper) {
     const angle = Math.sin(equipment.phase) * 1.04;
     c.save();
@@ -253,44 +299,29 @@ function windscreen(c, cab, color, destination, equipment) {
     rect(c, '#3e5361', -2, -218, 3, 152);
     c.restore();
   }
-  // Windscreen pillars, dashboard and traction lever.
-  for (const side of [0, 1]) {
-    c.save();
-    if (side) { c.translate(800, 0); c.scale(-1, 1); }
-    c.beginPath();
-    c.moveTo(0, 44); c.lineTo(48, 44); c.lineTo(21, 276); c.lineTo(0, 276);
-    c.fillStyle = '#354254'; c.fill();
-    c.restore();
-  }
-  rect(c, '#101d2b', 0, 274, 800, 46);
-  rect(c, '#23394b', 0, 271, 800, 6);
-  for (const [x, fraction, tint] of [[112, run.speed / run.limit, '#70e5c5'], [688, (4 - run.notch) / 8, '#ffa865']]) {
-    c.beginPath(); c.arc(x, 288, 62, 0, Math.PI * 2);
-    c.fillStyle = '#102131'; c.fill();
-    c.strokeStyle = '#526579'; c.lineWidth = 4; c.stroke();
-    for (let j = 0; j <= 10; j++) {
-      c.save(); c.translate(x, 288); c.rotate(-1.85 + j * 0.37);
-      rect(c, tint, -1.4, -53, 3, j % 5 ? 6 : 11);
-      c.restore();
-    }
-    c.save(); c.translate(x, 288); c.rotate(-1.85 + 3.7 * fraction);
-    rect(c, tint, -2, -41, 4, 44); c.restore();
-  }
-  label(c, Math.round(run.speed * 3.6) + ' km/h', 80, 311, 16);
-  label(c, notchLabel(run.notch), 677, 311, 17);
-  const lever = 1 - run.notch / 4;
-  rect(c, '#050f17', 535, 287, 70, 18);
-  rect(c, '#b4c3cd', 534 + lever * 29, 282, 15, 28);
-  rect(c, '#44546a', 200, 294, 305, 7);
-  rect(c, '#6ae5c0', 200, 294, Math.min(305, 305 * run.position / run.distance), 7);
+  drawDesk(c, cab, equipment);
 }
 
 const notchLabel = (n) => n > 0 ? 'P' + n : n < 0 ? 'B' + -n : 'N';
 
-export function driveTrain(svc, index) {
+export function driveTrain(svc, index, ctx) {
   const v = view(t('Driver mode') + ' · ' + svc.line.code, t('Practice run · independent of the network clock'));
   v.dialog.classList.add('rv-cab');
-  const equipment = { lights: true, wiper: false, phase: 0 };
+  v.canvas.height = 840;
+  v.ctx.scale(2, 2);
+  const equipment = { lights: true, wiper: false, phase: 0, eye: 0, outside: svc.line.type !== 'metro' };
+  let drag = null;
+  v.canvas.onpointerdown = (e) => {
+    drag = { x: e.clientX, eye: equipment.eye };
+    v.canvas.setPointerCapture(e.pointerId);
+  };
+  v.canvas.onpointermove = (e) => {
+    if (!drag) return;
+    equipment.eye = Math.max(-0.26, Math.min(0.26, drag.eye + (drag.x-e.clientX)/v.canvas.clientWidth));
+    paint();
+  };
+  v.canvas.onlostpointercapture = () => { drag = null; };
+  v.canvas.ondblclick = () => { equipment.eye = 0; paint(); };
   const switches = el('div', 'rv-switches');
   for (const [key, title] of [['lights', t('Headlights')], ['wiper', t('Wiper')]]) {
     const control = button('rv-' + key, title, () => {
@@ -302,7 +333,30 @@ export function driveTrain(svc, index) {
     switches.append(control);
   }
   const cab = createCab(svc, index);
-  const { run } = cab;
+  const { run, junction, conditions } = cab;
+  Object.assign(conditions, ctx.cabConditions());
+  const scenario = el('details', 'rv-scenario');
+  const settings = el('div', 'rv-options');
+  const sky = el('select', 'rv-weather');
+  sky.setAttribute('aria-label', t('Driving weather'));
+  for (const [id, name] of [['clear', t('Clear skies')], ['rain', t('Rain')], ['fog', t('Fog')], ['snow', t('Snow')]])
+    sky.add(new Option(name, id, false, conditions.weather === id));
+  sky.onchange = () => {
+    conditions.weather = sky.value;
+    if (sky.value !== 'clear') equipment.outside = true;
+    paint();
+  };
+  const night = button('rv-night', t('Night'), () => { conditions.night = !conditions.night; paint(); });
+  const outside = button('rv-outside', t('Open air'), () => { equipment.outside = !equipment.outside; paint(); });
+  const exercise = button('rv-exercise', t('Junction exercise'), () => { cab.signal('enable'); paint(); });
+  const points = button('rv-points', '', () => { cab.signal('switch'); paint(); });
+  const release = button('rv-release', '', () => { cab.signal('release'); paint(); });
+  const aspect = el('div', 'rv-aspect');
+  const routing = el('div', 'rv-routing');
+  routing.append(aspect, points, release);
+  settings.append(sky, night, outside, exercise);
+  scenario.append(el('summary', '', t('Weather, night and switches')), settings,
+    el('small', '', t('Drag the cab to look around. Enable the junction before departure.')));
   const stops = svc.profile.stops;
   const meters = el('div', 'rv-meters');
   const readings = [t('Speed'), t('To marker'), t('Braking distance'), t('Target time')].map((name) => {
@@ -335,7 +389,14 @@ export function driveTrain(svc, index) {
     if (action === 'retry') {
       paused = false;
       cab.command(action);
-    } else if (!paused) cab.command(action);
+    } else if (!paused) {
+      if (action === 'doors' && run.phase === 'run') {
+        const station = stops[run.index + 1].station;
+        const queue = ctx.passengers.waitingByService(station.id).find((q) => q.svcId === svc.dirKey)?.count ?? 0;
+        run.boardingSeconds = 4 + boardingExtension(queue, 0, ctx.passengers.capacityOf(svc));
+      }
+      cab.command(action);
+    }
     paint();
   };
   lever.oninput = () => { cab.notch(+lever.value); paint(); };
@@ -356,7 +417,8 @@ export function driveTrain(svc, index) {
   });
   const retry = button('', t('Retry segment'), () => set('retry'));
   footer.append(score, speed, pause, retry);
-  v.dialog.append(driveInfo, meters, alignment, message, leverBox, controls, switches, footer, report);
+  v.canvas.before(scenario);
+  v.dialog.append(driveInfo, routing, meters, alignment, message, leverBox, controls, switches, footer, report);
   const onVisibility = () => {
     if (document.hidden) { paused = true; paint(); }
   };
@@ -375,6 +437,18 @@ export function driveTrain(svc, index) {
     const left = cab.remaining();
     const brake = cab.braking();
     const running = run.phase === 'run';
+    night.setAttribute('aria-pressed', String(conditions.night));
+    outside.setAttribute('aria-pressed', String(equipment.outside));
+    exercise.setAttribute('aria-pressed', String(junction.enabled));
+    exercise.disabled = !!run.position || junction.clear;
+    routing.hidden = !junction.enabled;
+    const passed = cab.signalDistance() <= 0;
+    points.disabled = passed || junction.clear || !running;
+    release.disabled = passed || !running;
+    points.textContent = junction.branch ? t('Diverging · 35 km/h') : t('Straight track');
+    release.textContent = junction.clear ? t('Set red') : t('Clear signal');
+    const red = junction.enabled && !junction.clear && !passed;
+    aspect.textContent = passed ? t('Signal passed') : (red ? '🔴 ' : junction.branch ? '🟡 ' : '🟢 ') + Math.ceil(cab.signalDistance()) + ' m';
     const stopped = !run.speed && Math.abs(left) <= 5;
     const boarding = run.phase === 'boarding';
     windscreen(v.ctx, cab, svc.line.color, here + '   →   ' + next, equipment);
@@ -396,9 +470,9 @@ export function driveTrain(svc, index) {
     assist.disabled = paused || !running;
     emergency.disabled = paused || !running || !run.speed || run.emergency;
     emergency.setAttribute('aria-pressed', String(run.emergency));
-    alignment.hidden = !running || left > 60;
     // The green band is ±5 metres. The pointer shows the predicted stop.
-    const error = left - brake;
+    const error = (red ? cab.signalDistance() - 3 : left) - brake;
+    alignment.hidden = !running || (red ? cab.signalDistance() : left) > 60;
     pointer.style.left = Math.min(99, Math.max(1, 50 - error * 2)) + '%';
     let hint = t('Stop within 5 m of the marker, then open the doors.');
     if (!run.speed && !stopped) hint = t('Select power to depart. Stop within 5 m of the marker.');
@@ -417,10 +491,14 @@ export function driveTrain(svc, index) {
     if (run.emergency) hint = t('Emergency braking');
     if (stopped) hint = t('Open doors to board passengers') + ' · ' + left.toFixed(1) + ' m';
     if (boarding) hint = run.dwell ? t('Boarding · {n} s', { n: Math.ceil(run.dwell) }) : t('Close doors to continue');
+    if (red && running && !run.emergency) {
+      hint = run.speed && error <= 5 && !run.intervention ? t('Brake now') : t('Stop before red or clear the signal');
+    }
+    if (run.phase === 'red') hint = t('Red signal passed · retry this segment');
     if (run.phase === 'missed') hint = t('Past the marker · retry this segment');
     if (run.phase === 'finished') hint = t('Terminus reached');
     message.textContent = paused ? t('Paused') : hint;
-    message.classList.toggle('warning', run.phase === 'missed' || (running && (overspeed || run.emergency || (run.speed > 0 && left - brake <= 5 && run.setting !== 'brake' && !run.assist))));
+    message.classList.toggle('warning', red || run.phase === 'red' || run.phase === 'missed' || (running && (overspeed || run.emergency || (run.speed > 0 && left - brake <= 5 && run.setting !== 'brake' && !run.assist))));
     for (const [action, btn] of Object.entries(buttons)) {
       btn.disabled = paused || run.emergency || (action === 'doors' ? !(running && stopped || boarding && !run.dwell) : !running);
       btn.setAttribute('aria-pressed', String(action === 'doors' ? boarding : running && run.setting === action && (action === 'coast' || Math.abs(run.notch) === 4)));
@@ -436,9 +514,10 @@ export function driveTrain(svc, index) {
     }
   }
   v.start((dt) => {
-    if (dt && (paused || ['missed', 'finished'].includes(run.phase))) return;
+    if (dt && (paused || ['red', 'missed', 'finished'].includes(run.phase))) return;
     // Keep the brake window controllable even during accelerated practice.
-    const approach = run.speed > 0 && cab.remaining() - cab.braking() < 5 * run.speed;
+    const target = junction.enabled && !junction.clear ? cab.signalDistance() - 3 : cab.remaining();
+    const approach = run.speed > 0 && target - cab.braking() < 5 * run.speed;
     const actualRate = approach ? 1 : rate;
     speed.textContent = actualRate === rate ? rate + '×' : '3× → 1×';
     if (!paused) {

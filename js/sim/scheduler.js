@@ -212,7 +212,9 @@ export function tripsFrom(svc, t, count = 1) {
 
 // Shifts of trip k that were known by time asOf (an incident is known once it happened).
 export function shiftsOf(svc, k, asOf = Infinity) {
-  const list = svc.delays?.get(k);
+  const incidents = svc.delays?.get(k);
+  const dwell = svc.boarding?.get(k);
+  const list = incidents && dwell ? [...incidents, ...dwell].sort((a, b) => a.from - b.from) : incidents ?? dwell;
   if (!list) return null;
   if (asOf === Infinity) return list;
   const known = list.filter((s) => s.known <= asOf);
@@ -557,7 +559,7 @@ export function activeTrips(services, t) {
       if (r >= realTime(shifts, duration)) return;
       const at = nominalAt(shifts, r);
       if (at.held?.depot) return; // still in the depot, waiting to start
-      trips.push({ id: `${svc.id}-${k}`, service: svc, k, start, elapsed: at.held ? Math.max(0, at.e - 1e-3) : at.e, held: at.held, late: at.late, shifts });
+      trips.push({ id: `${svc.id}-${k}`, service: svc, k, start, elapsed: at.held ? Math.max(0, at.e - 1e-3) : at.e, held: at.held?.boarding ? null : at.held, late: at.late, shifts });
     });
   }
   return trips;

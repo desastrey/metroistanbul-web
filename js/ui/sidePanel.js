@@ -819,7 +819,12 @@ export function createSidePanel(root, ctx, handlers) {
       .sort((a, b) => b.ratio - a.ratio)
       .slice(0, 8);
 
+    const activeEvent = ctx.events?.active();
     const top = [
+      activeEvent ? h('div', { className: 'rv-event-live' },
+        h('strong', {}, t('Leaving in the next 15 min · {n}', { n: formatCount(activeEvent.gen.leavingIn(now0)) })),
+        activeEvent.gen.stations.map(([id]) => h('button', { type: 'button', className: 'link', dataset: { station: id } },
+          stations.get(id).name + ' · ' + t('{n} waiting', { n: formatCount(passengers.waitingCount.get(id) ?? 0) })))) : null,
       ctx.dispatch.size ? h('div', { className: 'dispatch-active' }, t('Adaptive service'), ' ',
         [...ctx.dispatch].map((line) => h('button', { type: 'button', className: 'bar-label', dataset: { line } }, badge(line)))) : null,
       disruptions(ctx.incidents?.affectingAt(now0) ?? [], now0),
@@ -1334,6 +1339,9 @@ export function createSidePanel(root, ctx, handlers) {
       ['metro', 'marmaray'].includes(line.type) ? h('button', { className: 'btn rv-underground', onclick: () => underground(line, ctx) }, t('Underground view')) : null,
       ctx.dispatchable.has(code) ? depot(line) : null,
       ctx.dispatchable.has(code) ? h('div', { className: 'dispatch-controls' },
+        h('button', { type: 'button', className: 'btn rv-dwell', ariaPressed: String(ctx.dwell.has(code)), onclick: () => ctx.toggleDwell(code) },
+          ctx.dwell.has(code) ? t('Dynamic dwell · on') : t('Dynamic dwell · off')),
+        h('div', { className: 'p-note muted' }, t('Crowds can add up to 20 s per stop. Changes restart the simulation.')),
         h('button', { type: 'button', className: 'btn dispatch-toggle', ariaPressed: String(ctx.dispatch.has(code)), onclick: () => ctx.toggleDispatch(code) },
           ctx.dispatch.has(code) ? t('Adaptive service · on') : t('Adaptive service · off')),
         h('div', { className: 'p-note muted' }, t('Uses hourly entries to add trains. Changing this restarts the simulation.'))) : null,
@@ -2087,12 +2095,19 @@ export function createSidePanel(root, ctx, handlers) {
     if (!on) return h('details', { className: 'event-day' }, rowSummary('event', t('Event day')), h('p', { className: 'p-note muted' }, t('A match, a concert or a rally: tens of thousands come by train before it starts and leave all at once at the end.')), picker);
     const { event, gen } = on;
     const tm = gen.times;
+    const attendance = h('select', { className: 'rv-attendance', ariaLabel: t('Attendance') },
+      [25, 50, 75, 100].map((n) => h('option', { value: String(n), selected: n === event.percent }, pct(n))));
+    const stagger = h('input', { type: 'checkbox', checked: event.stagger });
     return h(
       'section',
       { className: 'event-day on' },
       h('h3', {}, t('Event day')),
       h('div', { className: 'event-card' },
         h('strong', {}, `★ ${t(event.name)}`),
+        h('div', { className: 'rv-event-options' },
+          h('label', {}, t('Attendance'), ' ', attendance),
+          h('label', {}, stagger, ' ', t('Four exits, 15 min apart')),
+          h('button', { className: 'btn rv-apply-event', onclick: () => ev.set(event.id, +attendance.value, stagger.checked) }, t('Apply crowd settings'))),
         h('div', { className: 'muted' }, t('{place} · doors {a} · starts {s} · ends {e}', { place: event.place, a: clock(tm.arriveFrom), s: clock(tm.start), e: clock(tm.end) })),
         h('div', {}, t('{n} people, about {r} of them by rail (each way)', { n: formatCount(event.people), r: formatCount(Math.round(gen.riders / 1000) * 1000) })),
       ),
@@ -2675,6 +2690,7 @@ export function createSidePanel(root, ctx, handlers) {
 
     return [
       alert,
+      tr.boardingDelay && tr.state === 'dwelling' ? h('strong', { className: 'dispatch-active' }, t('Extra boarding time · {n} s', { n: tr.boardingDelay })) : null,
       tr.extra ? h('strong', { className: 'dispatch-active' }, t('Extra service · simulation')) : null,
       h('section', { className: 'p-first' },
         h('h3', {}, t('Occupancy')),
@@ -2729,7 +2745,7 @@ export function createSidePanel(root, ctx, handlers) {
       }),
       fleetCard(svc.line),
       tr && svc.profile.stops[tr.stopIndex].meters > 0 ? h('button', { type: 'button', className: 'btn rv-drive',
-        onclick: () => driveTrain(svc, tr.stopIndex) }, t('Driver mode') + ' · ' + tr.at.name) : null,
+        onclick: () => driveTrain(svc, tr.stopIndex, ctx) }, t('Driver mode') + ' · ' + tr.at.name) : null,
       h(
         'div',
         { className: 'p-actions' },
