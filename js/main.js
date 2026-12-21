@@ -843,7 +843,7 @@ async function main() {
   const calmPenalty = (svc, i) => CALM_WEIGHT * Math.min(1, Math.max(0, ((crowdOf(svc, i) ?? 0) - 0.35) / 0.55));
   // Drawn with the vehicles (render/extras.js): passenger flow along busy stretches, ships in
   // the Bosphorus and gulls over the ferries, people walking to change; View menu options.
-  const extras = { flow: true, ships: true, walkers: true };
+  const extras = { flow: false, ships: true, walkers: true };
   // Real ms gone by with the clock running: moves the flow dashes and the gulls, which stand
   // still while it's paused (the vehicles follow the clock itself).
   let motionMs = 0;
@@ -2242,8 +2242,8 @@ async function main() {
       preview: trains.preview,
       dispatchable, dispatch, orders,
       changeOrder(order, remove = false) {
-        if (remove) orders.splice(orders.indexOf(order), 1);
-        else orders.push(order);
+        // The live panel can still redraw with the old timetable before reload.
+        orders = remove ? orders.filter((o) => o !== order) : [...orders, order];
         writeLink();
         location.reload();
       },
@@ -3234,7 +3234,7 @@ async function main() {
       { id: 'sky', label: 'Real rain', hint: 'Rain over the city when the forecast has it, today and the next two days', on: true },
       { id: 'rain', label: 'Rain', hint: 'Rain falling over the city', on: false },
       { id: 'fog', label: 'Fog', hint: 'A mist that fades the far districts, strongest in the 3D view', on: false },
-      { id: 'flow', label: 'Passenger flow', hint: 'Close up, dots running along the busy stretches each way, closer together and quicker the more people ride there', on: true },
+      { id: 'flow', label: 'Passenger flow', hint: 'Close up, dots running along the busy stretches each way, closer together and quicker the more people ride there', on: extras.flow },
       { id: 'walkers', label: 'People changing on foot', hint: 'Close up, a dot for each passenger walking from one station to another', on: true },
       { id: 'ships', label: 'Ships and gulls', hint: 'Close up, tankers and cargo ships passing through the Bosphorus, and gulls over the ferries', on: true },
       { id: 'buses', label: 'Bus routes', hint: 'The 80 busiest İETT lines (İBB open data), and the buses passengers take between stations, moving by İETT’s timetable', on: false },
