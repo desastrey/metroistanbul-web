@@ -85,7 +85,7 @@ export function createBoard(ctx) {
         </div>`;
       })
       .join('');
-    const full = `<div class="board-row board-cols"><span>${t('Line')}</span><span>${t('Towards')}</span><span>${t('Departs')}</span><span>${t('Load')}</span></div>${
+    const full = `<div class="board-row board-cols"><span>${t('Line')}</span><span>${t('Toward')}</span><span>${t('Departs')}</span><span>${t('Load')}</span></div>${
       html || `<div class="board-empty">${t('No departures in the next hours.')}</div>`
     }`;
     if (full !== lastHtml) {

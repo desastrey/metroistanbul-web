@@ -41,7 +41,7 @@ export const HOLIDAYS = [
   { from: '2027-03-08', name: 'Eve of Ramazan Bayramı', eve: true, crowd: 'eve' },
   { from: '2027-03-09', days: 3, name: 'Ramazan Bayramı', run: 'saturday', crowd: 'bayram', free: true },
   { from: '2027-04-23', name: 'National Sovereignty and Children’s Day', run: 'sunday', crowd: 'national', free: true },
-  { from: '2027-05-01', name: 'Labour Day', run: 'sunday', crowd: 'sunday', free: true },
+  { from: '2027-05-01', name: 'Labor Day', run: 'sunday', crowd: 'sunday', free: true },
   { from: '2027-05-15', name: 'Eve of Kurban Bayramı', eve: true, crowd: 'eve' },
   { from: '2027-05-16', days: 4, name: 'Kurban Bayramı', run: ['sunday', 'saturday', 'saturday', 'saturday'], crowd: 'bayram', free: true }, // (its last day is 19 May too)
   { from: '2027-07-15', name: 'Democracy and National Unity Day', run: 'sunday', crowd: 'national', free: true },

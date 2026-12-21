@@ -426,7 +426,7 @@ export function createBusView({ h, header, stat, stationLink, stationBadges, bus
     h(
       'p',
       { className: 'p-note muted' },
-      t('Times from İETT’s timetable (GTFS), stretched by İBB’s traffic for the hour a bus sets off (April 2024). Its stops from the first rail station on its way to the last, the stations within 300 m of a stop with their lines: in the simulation people take it between those stations where it is clearly quicker than the train, as many as its buses have room for on top of their own riders.'),
+      t('Times from İETT’s schedule (GTFS), stretched by İBB’s traffic for the hour a bus sets off (April 2024). Its stops from the first rail station on its way to the last, the stations within 300 m of a stop with their lines: in the simulation people take it between those stations where it is clearly quicker than the train, as many as its buses have room for on top of their own riders.'),
     );
 
   return { head, actions, live, charts, notes };

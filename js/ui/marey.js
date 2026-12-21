@@ -306,7 +306,7 @@ export function createMarey({ line, services, stations }) {
   top.append(h3, select);
   const note = document.createElement('p');
   note.className = 'p-note muted';
-  note.textContent = t('Each line is one vehicle going down the stations as time goes on: steep while it runs, level while it stands; red where one has broken down, amber where one is held behind it. Right of the clock, the timetable still to come.');
+  note.textContent = t('Each line is one vehicle going down the stations as time goes on: steep while it runs, level while it stands; red where one has broken down, amber where one is held behind it. Right of the clock, the schedule still to come.');
   section.append(top, svg, read, note);
 
   return { el: section, update };

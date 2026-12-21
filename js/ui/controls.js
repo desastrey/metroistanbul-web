@@ -40,7 +40,7 @@ export function createControls(root, { clock, speeds, onJump, onDay, onMonth, mo
   const daySelect = document.createElement('select');
   daySelect.className = 'sim-weekday';
   daySelect.setAttribute('aria-label', t('Day of the week'));
-  const DAY_TITLE = t('Day of the week: weekends have their own timetable, and the metro runs all night on Friday and Saturday nights');
+  const DAY_TITLE = t('Day of the week: weekends have their own schedule, and the metro runs all night on Friday and Saturday nights');
   daySelect.title = DAY_TITLE;
   WEEKDAYS.forEach((_, i) => {
     const o = document.createElement('option');

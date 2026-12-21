@@ -12,15 +12,16 @@ import { lang, t, tn } from './i18n.js';
 const LISTED = 6; // holidays shown before "All of them"
 
 export function createHolidayPanel({ h, rowSummary, holidays }) {
-  const when = (date, opts = { day: 'numeric', month: 'long' }) => new Date(`${date}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB', opts);
-  // "9–11 March", "29 October"
+  const when = (date, opts = { day: 'numeric', month: 'long' }) => new Date(`${date}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US', opts);
+  // March 9–11 in English, 9–11 Mart in Turkish.
   const dates = (x) => {
     const days = x.days ?? 1;
     if (days === 1) return when(x.from);
     const last = addDays(x.from, days - 1);
-    return x.from.slice(5, 7) === last.slice(5, 7) ? `${Number(x.from.slice(8))}–${when(last)}` : `${when(x.from)} – ${when(last)}`;
+    if (x.from.slice(5, 7) !== last.slice(5, 7)) return `${when(x.from)} – ${when(last)}`;
+    return lang === 'en' ? `${when(x.from)}–${Number(last.slice(8))}` : `${Number(x.from.slice(8))}–${when(last)}`;
   };
-  const RUNS = { saturday: 'Trains, trams and ferries run to the Saturday timetable.', sunday: 'Trains, trams and ferries run to the Sunday timetable.' };
+  const RUNS = { saturday: 'Trains, trams and ferries run to the Saturday schedule.', sunday: 'Trains, trams and ferries run to the Sunday schedule.' };
   const CROWDS = {
     bayram: 'As many passengers as on the religious holiday of April 2024: no morning rush, the fullest hours in the afternoon and evening.',
     national: 'As many passengers as on the national holiday of April 2024 (the 23rd).',
@@ -29,8 +30,8 @@ export function createHolidayPanel({ h, rowSummary, holidays }) {
   };
 
   function freeText(x) {
-    if (x.free === true) return t('Public transport is free with a personalised İstanbulkart.');
-    return x.free ? t('Travel has usually been free with a personalised İstanbulkart; it isn’t announced for this day yet, so fares are counted in full.') : null;
+    if (x.free === true) return t('Public transport is free with a personalized İstanbulkart.');
+    return x.free ? t('Travel has usually been free with a personalized İstanbulkart; it isn’t announced for this day yet, so fares are counted in full.') : null;
   }
   function nightText(x) {
     if (!x.night) return null;
@@ -50,7 +51,7 @@ export function createHolidayPanel({ h, rowSummary, holidays }) {
       h('div', { className: 'muted' }, title),
       h('ul', { className: 'holiday-facts' }, facts.map((s) => h('li', {}, s))));
   }
-  const ESTIMATE = 'Timetables, nights and free travel are as on the same holidays before. Metro İstanbul and İBB announce each one’s a few days ahead: check theirs.';
+  const ESTIMATE = 'Schedules, nights and free travel are as on the same holidays before. Metro İstanbul and İBB announce each one’s a few days ahead: check theirs.';
 
   // The holidays to come: a click sets the clock to one (New Year's Eve: to its night).
   function list() {
@@ -78,7 +79,7 @@ export function createHolidayPanel({ h, rowSummary, holidays }) {
       const note = () => h('p', { className: 'p-note muted' }, t(ESTIMATE));
       if (!x) {
         return h('details', { className: 'event-day' }, rowSummary('holiday', t('Public holidays')),
-          h('p', { className: 'p-note muted' }, t('Another timetable, other passengers and often free travel. Pick one to see the network on that day.')), list(), note());
+          h('p', { className: 'p-note muted' }, t('Another schedule, other passengers and often free travel. Pick one to see the network on that day.')), list(), note());
       }
       const which = [on ? null : t('Tomorrow'), when(x.date, { weekday: 'long', day: 'numeric', month: 'long' }), x.of > 1 ? t('day {n} of {of}', { n: x.nth, of: x.of }) : null].filter(Boolean).join(' · ');
       return h('section', { className: 'event-day on' },

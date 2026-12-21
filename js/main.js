@@ -222,7 +222,7 @@ createThemeToggle(document.getElementById('theme-toggle'));
 (function languageToggle() {
   const button = document.getElementById('lang-toggle');
   const other = lang === 'tr' ? 'en' : 'tr';
-  button.querySelector('.label').textContent = other === 'en' ? 'English' : 'Türkçe';
+  button.querySelector('.label').textContent = other === 'en' ? 'English (US)' : 'Türkçe';
   button.title = tr('Change language');
   button.addEventListener('click', () => setLang(other));
 })();
@@ -444,7 +444,7 @@ async function main() {
   const serviceChanges = (works?.applied ?? []).map((w) => {
     const c = w.change;
     const nameOf = new Map(scenario.data.lines.flatMap((l) => l.stations.map((st) => [st.id, st.name])));
-    const date = new Date(`${c.since}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const date = new Date(`${c.since}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' });
     if (w.passed) {
       const names = w.passed.map((st) => st.name);
       const list = [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(tr(' and '));
@@ -1367,7 +1367,7 @@ async function main() {
     const m = hasDates() ? Number(dateOf(d).slice(5, 7)) : month;
     if (m !== month) setMonth(m);
     const h = holidayOf(d);
-    if (h) showToast(`${tr(h.name)} · ${new Date(`${h.date}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long' })}`);
+    if (h) showToast(`${tr(h.name)} · ${new Date(`${h.date}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'long' })}`);
     if ((h || holidayWas) && panel?.view().kind === 'overview') panel.show({ kind: 'overview' }); // (what the day is)
     holidayWas = h;
   }
@@ -1481,7 +1481,7 @@ async function main() {
     }
     const now = sea.at(clock.time);
     if (seaWas !== undefined && now?.id !== seaWas?.id) {
-      if (now) showToast(`⚠ ${tr(now.kind.name)} · ${tr(now.peak === undefined ? 'ferries cancelled until {time}' : 'ferries likely cancelled until {time}', { time: formatClock(now.t1).slice(0, 5) })}`);
+      if (now) showToast(`⚠ ${tr(now.kind.name)} · ${tr(now.peak === undefined ? 'ferries canceled until {time}' : 'ferries likely canceled until {time}', { time: formatClock(now.t1).slice(0, 5) })}`);
       else showToast(`${tr(seaWas.kind.name)} · ${tr('the ferries run again')}`);
       incidentsChanged({ redraw: false });
     }
@@ -3181,7 +3181,7 @@ async function main() {
   // stays in the page: it isn't put in the link or sent anywhere.
   function istanbulNow() {
     const parts = Object.fromEntries(
-      new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+      new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
         .formatToParts(new Date())
         .map((p) => [p.type, p.value]),
     );
@@ -3345,7 +3345,7 @@ async function main() {
   createViewMenu(
     { toggle: document.getElementById('view-toggle'), panel: document.getElementById('view-panel') },
     [
-      { id: 'occupancy', label: 'Colour vehicles by occupancy', hint: 'Grey when empty, yellow → red as they fill up', on: false },
+      { id: 'occupancy', label: 'Color vehicles by occupancy', hint: 'Gray when empty, yellow → red as they fill up', on: false },
       { id: 'heat', label: 'Crowd heat map', hint: 'A glow around stations with people waiting', on: false },
       { id: 'daylight', label: 'Day and night', hint: 'Sunrise and sunset light; at night the map darkens and vehicles light up', on: true },
       { id: 'places', label: 'Place names', hint: 'Districts and the sea', on: true },
@@ -3358,7 +3358,7 @@ async function main() {
       { id: 'flow', label: 'Passenger flow', hint: 'Close up, dots running along the busy stretches each way, closer together and quicker the more people ride there', on: extras.flow },
       { id: 'walkers', label: 'People changing on foot', hint: 'Close up, a dot for each passenger walking from one station to another', on: true },
       { id: 'ships', label: 'Ships and gulls', hint: 'Close up, tankers and cargo ships passing through the Bosphorus, and gulls over the ferries', on: true },
-      { id: 'buses', label: 'Bus routes', hint: 'The 80 busiest İETT lines (İBB open data), and the buses passengers take between stations, moving by İETT’s timetable', on: false },
+      { id: 'buses', label: 'Bus routes', hint: 'The 80 busiest İETT lines (İBB open data), and the buses passengers take between stations, moving by İETT’s schedule', on: false },
       { id: 'incidents', label: 'Breakdowns', hint: 'A few vehicles break down each day; the ones behind them wait and the delays spread', on: true },
     ],
     (id, on) => {

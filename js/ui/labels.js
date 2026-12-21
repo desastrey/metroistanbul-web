@@ -37,7 +37,7 @@ export function formatEta(seconds) {
 
 export const formatCount = (n) => n.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US');
 // Turkish lira: "46,20 TL" (Turkish), "46.20 TL" (English).
-export const formatTL = (x) => `${x.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`;
+export const formatTL = (x) => `${x.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`;
 
 // Readable text colour on a coloured badge: dark on light colours (M9 yellow,
 // Metrobüs), white on dark ones. Uses WCAG relative luminance.

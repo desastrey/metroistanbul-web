@@ -386,12 +386,12 @@ function loadPlaces() {
 }
 // Which come first among places that match as well (then the shorter name).
 const KIND_RANK = { mall: 0, university: 1, hospital: 2, museum: 3, sight: 4, venue: 5, park: 6, square: 7, pier: 8, area: 9, street: 10 };
-const KIND_LABEL = { mall: 'Shopping centre', university: 'University', hospital: 'Hospital', museum: 'Museum', sight: 'Sight', venue: 'Venue', park: 'Park', square: 'Square', pier: 'Pier' };
+const KIND_LABEL = { mall: 'Shopping center', university: 'University', hospital: 'Hospital', museum: 'Museum', sight: 'Sight', venue: 'Venue', park: 'Park', square: 'Square', pier: 'Pier' };
 // What a place is, in a word (translated): its kind; nothing where its name says so already
 // ("Bağdat Caddesi", "Moda Mahallesi", "Kanyon AVM").
 const SAYS_KIND = /mahalle|cadde|sokak|sokağı|bulvar|meydan|yolu\b/i;
 function kindLabel(p) {
-  if (p.kind === 'street' || p.kind === 'area') return SAYS_KIND.test(p.name) ? null : tr(p.kind === 'street' ? 'Road' : 'Neighbourhood');
+  if (p.kind === 'street' || p.kind === 'area') return SAYS_KIND.test(p.name) ? null : tr(p.kind === 'street' ? 'Road' : 'Neighborhood');
   const label = tr(KIND_LABEL[p.kind] ?? 'Place');
   return p.key.includes(fold(label)) ? null : label; // ("Kanyon AVM", "Moda Parkı", "… Hastanesi")
 }

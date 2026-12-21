@@ -112,7 +112,7 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
   const goOn = (plan, leg) => tr(leg.kind === 'car' ? 'Drive to {name}' : leg.kind === 'bike' ? 'Cycle to {name}' : 'Walk to {name}', { name: nameOf(plan, leg.to) });
   const lineOf = (leg) => (leg.kind === 'bus' ? leg.code : lineLabel(leg.line.code));
   const colorOf = (leg) => (leg.kind === 'bus' ? '#3a7bd5' : leg.line.color);
-  const towards = (leg) => (leg.kind !== 'ride' ? tr('İETT bus') : leg.svc.loop ? tr('Loop') : tr('towards {to}', { to: leg.svc.terminus.name }));
+  const towards = (leg) => (leg.kind !== 'ride' ? tr('İETT bus') : leg.svc.loop ? tr('Loop') : tr('toward {to}', { to: leg.svc.terminus.name }));
   // (a ride's badge names its vehicle: a click on it opens that vehicle, main.js)
   const badge = (leg) => `<span class="gc-line"${leg.kind === 'ride' ? ` data-guide-trip="${esc(leg.trip)}"` : ''} style="background:${esc(colorOf(leg))};color:${esc(textOn(colorOf(leg)))}">${esc(lineOf(leg))}</span>`;
 
@@ -520,7 +520,7 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
       alert +
       (g.note && performance.now() - g.noteAt < NOTE_MS ? `<div class="gc-note">${esc(g.note)}</div>` : '') +
       (isLive() ? '' : `<div class="gc-sim">${esc(tr('Times follow the simulation clock.'))} <button type="button" class="link-button" data-act="live">${esc(tr('Use the real time'))}</button></div>`) +
-      (g.watching === null ? '' : `<div class="gc-gps">📍 ${esc(!isLive() ? tr('Your location is compared with the journey at the real time only') : fresh() ? (g.fix.accuracy <= ACCURACY ? tr('Following your real location') : tr('Your location is too rough here: going by the timetable')) : tr('No location now (a tunnel?): going by the timetable'))}</div>`) +
+      (g.watching === null ? '' : `<div class="gc-gps">📍 ${esc(!isLive() ? tr('Your location is compared with the journey at the real time only') : fresh() ? (g.fix.accuracy <= ACCURACY ? tr('Following your real location') : tr('Your location is too rough here: going by the schedule')) : tr('No location now (a tunnel?): going by the schedule'))}</div>`) +
       (ins.done || !navigator.geolocation ? '' : `<button type="button" class="link-button gc-watch" data-act="gps" aria-pressed="${g.watching !== null}">${esc(g.watching === null ? tr('Follow my real location') : tr('Stop following my location'))}</button>`) +
       (ins.done ? '' : `<div class="gc-actions"><button type="button" data-act="missed">${esc(tr('I missed it'))}</button><button type="button" data-act="here">📍 ${esc(tr('Plan from where I am'))}</button></div>`);
     if (force || card.innerHTML !== html) card.innerHTML = html;

@@ -59,7 +59,7 @@ function serviceHoursText(svc) {
       const n = ['0', '1'].reduce((a, d) => a + (svc.line.timetable[d]?.[kind]?.length ?? 0), 0);
       return `${t(`${name} {from} – {to}`, { from: hhmm(hm[0]), to: hhmm(hm[1]) })} (${tn(n, '{n} boat', '{n} boats')})`;
     });
-    return t('By the Şehir Hatları timetable: {days}.', { days: parts.join(', ') });
+    return t('By the Şehir Hatları schedule: {days}.', { days: parts.join(', ') });
   }
   const [open, close] = svc.hours;
   let hours = close - open >= DAY ? t('Runs day and night') : t('Runs {from} – {to}', { from: hhmm(open), to: hhmm(close) });
@@ -95,8 +95,8 @@ function officialHoursText(svc) {
     const span = t(`${name} {from} – {to}`, { from: hhmm(Math.min(...times) * 60), to: hhmm(Math.max(...times) * 60) });
     return `${span}, ${t('{n} trips', { n: formatCount(times.length) })}`;
   });
-  const date = new Date(`${line.timetableFrom}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  const said = t(ways.length > 1 ? 'By Metro İstanbul’s timetable ({date}), both ways together: {days}.' : 'By Metro İstanbul’s timetable ({date}): {days}.', { date, days: days.join('; ') });
+  const date = new Date(`${line.timetableFrom}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' });
+  const said = t(ways.length > 1 ? 'By Metro İstanbul’s schedule ({date}), both ways together: {days}.' : 'By Metro İstanbul’s schedule ({date}): {days}.', { date, days: days.join('; ') });
   return said + (night ? t(' All night after Friday and Saturday, every {n} min.', { n: Math.round(night / 60) }) : '');
 }
 
@@ -287,7 +287,7 @@ export function createSidePanel(root, ctx, handlers) {
     return h('section', { className: 'disruptions sea-notice' },
       h('h3', {}, t('Weather at sea')),
       list.map((x) => h('p', {}, codes.filter((c) => x.lines.includes(c)).flatMap((c) => [badge(c), ' ']),
-        t(x.likely ? '{weather} {a}–{b}, {peak}: boats are likely to be cancelled.' : '{weather} {a}–{b}, {peak}: boats may be cancelled.', { weather: t(x.kind.name), a: hhmm(x.t0), b: until24(x.t1), peak: peakText(x) }))),
+        t(x.likely ? '{weather} {a}–{b}, {peak}: boats are likely to be canceled.' : '{weather} {a}–{b}, {peak}: boats may be canceled.', { weather: t(x.kind.name), a: hhmm(x.t0), b: until24(x.t1), peak: peakText(x) }))),
       h('p', { className: 'p-note muted' }, t('Forecast: Open-Meteo. Şehir Hatları decides; check its announcements.')));
   }
   // The same for a journey's boats, while it is on them.
@@ -372,7 +372,7 @@ export function createSidePanel(root, ctx, handlers) {
   };
   // A service change of ours that the service used to list and doesn't any more.
   const isOver = (w) => w.reported && liveNow() !== null && !liveNow().lines.some((x) => x.line === lineLabel(w.line));
-  const locale = lang === 'tr' ? 'tr-TR' : 'en-GB';
+  const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
   const inIstanbul = (ms, opts) => new Date(ms).toLocaleString(locale, { timeZone: 'Europe/Istanbul', ...opts });
   const liveTime = (ms) => inIstanbul(ms, { hour: '2-digit', minute: '2-digit' });
   // "today 10:28" ("today" without the time), "7 December"
@@ -394,7 +394,7 @@ export function createSidePanel(root, ctx, handlers) {
     return lines.filter((l) => lineLabel(l.code) === x.line).sort((p, q) => q.stationIds.length - p.stationIds.length)[0] ?? null;
   };
   const clockTime = (ms) => {
-    const [hr, m] = new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }).split(':').map(Number);
+    const [hr, m] = new Date(ms).toLocaleTimeString('en-US', { hourCycle: 'h23', timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }).split(':').map(Number);
     return `${String(hr).padStart(2, '0')}:${String(m - (m % 5)).padStart(2, '0')}`;
   };
   function tryFault(x) {
@@ -513,7 +513,7 @@ export function createSidePanel(root, ctx, handlers) {
   const equipment = () => ctx.live?.equipment() ?? null;
   const facilities = () => ctx.facilities?.() ?? null;
   const EQUIPMENT = {
-    lift: (n) => tn(n, '{n} lift', '{n} lifts'),
+    lift: (n) => tn(n, '{n} elevator', '{n} elevators'),
     escalator: (n) => tn(n, '{n} escalator', '{n} escalators'),
     walkway: (n) => tn(n, '{n} moving walkway', '{n} moving walkways'),
   };
@@ -540,7 +540,7 @@ export function createSidePanel(root, ctx, handlers) {
 
   // The station's lifts, escalators, toilets, prayer and baby rooms, line by line, and under them
   // what is out of order now. Nothing for a station the service has nothing about.
-  const ROOMS = { w: () => t('toilets'), m: () => t('prayer room'), b: () => t('baby room') };
+  const ROOMS = { w: () => t('restrooms'), m: () => t('prayer room'), b: () => t('baby room') };
   function facilitiesSection(station) {
     const list = facilities()?.of(station.id) ?? [];
     const faults = faultGroups(facilities()?.faults(equipment(), station.id) ?? []);
@@ -556,7 +556,7 @@ export function createSidePanel(root, ctx, handlers) {
           faults.filter((g) => g.line === name).map((g) => h('div', { className: 'fault' }, faultText(g), faultSince(g) ? h('span', { className: 'live-when' }, ` · ${faultSince(g)}`) : null))));
       })),
       equipment()
-        ? h('p', { className: 'p-note muted' }, t('From Metro İstanbul; what is out of order, at {time}. It names a lift only by a code, so which one isn’t known.', { time: liveTime(equipment().at) }))
+        ? h('p', { className: 'p-note muted' }, t('From Metro İstanbul; what is out of order, at {time}. It names an elevator only by a code, so which one isn’t known.', { time: liveTime(equipment().at) }))
         : h('p', { className: 'p-note muted' }, t('From Metro İstanbul.')));
   }
 
@@ -578,10 +578,10 @@ export function createSidePanel(root, ctx, handlers) {
             h('div', { className: 'fault-row' }, liveBadge(g.line), h('span', {}, faultText(g), faultSince(g) ? h('span', { className: 'live-when' }, ` · ${faultSince(g)}`) : null)))))));
     };
     const rows = [
-      row('lift', (n) => tn(n, '{n} lift out of service', '{n} lifts out of service'), ['lift']),
+      row('lift', (n) => tn(n, '{n} elevator out of service', '{n} elevators out of service'), ['lift']),
       row('escalator', (n) => tn(n, '{n} escalator or walkway out of service', '{n} escalators and walkways out of service'), ['escalator', 'walkway']),
     ].filter(Boolean);
-    return rows.length ? [h('div', { className: 'live-sub' }, t('Lifts and escalators')), ...rows] : [];
+    return rows.length ? [h('div', { className: 'live-sub' }, t('Elevators and escalators')), ...rows] : [];
   }
   const stationLink = (st) => h('button', { type: 'button', className: 'link', dataset: { station: st.id } }, st.name);
 
@@ -854,7 +854,7 @@ export function createSidePanel(root, ctx, handlers) {
       s.gaveUp
         ? h('p', { className: 'p-note muted' }, t('{n} gave up waiting after the last train (counted in the total).', { n: formatCount(s.gaveUp) }))
         : null,
-      s.rerouted ? h('p', { className: 'p-note muted' }, t('{n} found their boat cancelled by the weather and went another way.', { n: formatCount(s.rerouted) })) : null,
+      s.rerouted ? h('p', { className: 'p-note muted' }, t('{n} found their boat canceled by the weather and went another way.', { n: formatCount(s.rerouted) })) : null,
       s.onBus ? h('p', { className: 'p-note muted' }, t('{n} on an İETT bus between two stations, where it’s quicker than the train.', { n: formatCount(s.onBus) })) : null,
       fullBusNote(),
       notesOpen && passengers.crowded?.() ? h('p', { className: 'p-note muted' }, t('{n} stretches of line have been more than half full lately: people choosing a route count a minute on them as up to 1.6 minutes.', { n: formatCount(passengers.crowded()) })) : null,
@@ -1120,7 +1120,7 @@ export function createSidePanel(root, ctx, handlers) {
     const controlOpen = controlRows?.isConnected && controlRows.parentNode.open;
     controlRows = h('div');
     const control = ctx.dispatchable.size ? h('details', { className: 'metro-control', open: controlOpen, ontoggle: updateControl },
-      h('summary', {}, ico('sliders'), t('Control centre'), ico('chevron')),
+      h('summary', {}, ico('sliders'), t('Control Center'), ico('chevron')),
       h('p', { className: 'muted' }, t('Running trains, delays of 1 min or more and occupancy. Select a line to add trips.')), controlRows) : null;
     setRoot(header({ title: t('Overview'), sub: t('Whole network') }), liveEl, control, closuresSection(), tools, ranksEl, chartsEl);
     fillLiveTile();
@@ -1169,7 +1169,7 @@ export function createSidePanel(root, ctx, handlers) {
         plan.legs.filter((l) => l.kind === 'ride' || l.kind === 'bus').flatMap((l) => [l.kind === 'bus' ? busBadge(l.code, false) : badge(l.line.code), ' '])),
       rest.length ? h('div', { className: 'muted commute-next' }, `${t('Or:')} ${rest.map((w) => `${hhmm(w.leave)} → ${hhmm(w.arrive)}`).join(' · ')}`) : null,
       wrong.length ? h('ul', { className: 'live-list commute-wrong' }, wrong.map((x) => h('li', { className: 'live-item' }, liveBadge(x.line), h('span', { lang: 'tr' }, x.text)))) : null,
-      lifts.length ? h('p', { className: 'p-note' }, t('A lift is out of order at {names}.', { names: lifts.map((x) => stations.get(x.id).name).join(', ') })) : null,
+      lifts.length ? h('p', { className: 'p-note' }, t('An elevator is out of order at {names}.', { names: lifts.map((x) => stations.get(x.id).name).join(', ') })) : null,
       seaRiskOf(plan),
       h('button', { type: 'button', className: 'btn', onclick: () => {
         if (!ctx.isRealTime()) ctx.goRealTime();
@@ -1237,7 +1237,7 @@ export function createSidePanel(root, ctx, handlers) {
     const code = line.code;
     const ways = services.filter((s) => s.line === line);
     return h('div', { className: 'manual-service' },
-      h('strong', {}, t('Control centre')),
+      h('strong', {}, t('Control Center')),
       h('div', { className: 'p-note muted' }, t('Next available departure in each direction. Changes restart the simulation and repeat weekly.')),
       ways.map((svc) => depotStatus(svc, time)),
       ways.map((svc) => {
@@ -1437,7 +1437,7 @@ export function createSidePanel(root, ctx, handlers) {
     // Direction 0 runs down the list (to the last station), 1 back up it (to the first).
     const ends = [stations.get(line.stationIds[n - 1]), stations.get(line.stationIds[0])];
     const dirName = (d) => (loop ? t('↻ loop') : `${d === 0 ? '↓' : '↑'} ${ends[d].name}`);
-    const dirTo = (d) => (loop ? t('↻ loop') : `${d === 0 ? '↓' : '↑'} ${t('towards {name}', { name: ends[d].name })}`);
+    const dirTo = (d) => (loop ? t('↻ loop') : `${d === 0 ? '↓' : '↑'} ${t('toward {name}', { name: ends[d].name })}`);
     const cols = `lp-cols${loop ? ' loop' : ''}`;
     const segs = loop ? n : n - 1;
     const rows = loop ? n + 1 : n; // a loop comes back to its first station
@@ -2196,7 +2196,7 @@ export function createSidePanel(root, ctx, handlers) {
       out.push(
         h('div', { className: `event-card sea-card${past ? ' past' : ''}` },
           h('strong', {}, `${t(sp.kind.name)} · ${hhmm(sp.t0)}–${until24(sp.t1)}`),
-          h('div', { className: 'muted' }, sp.peak === undefined ? t(sp.kind.note) : t('Forecast: {peak}. Boats are likely to be cancelled, so none of these leaves here.', { peak: peakText(sp) })),
+          h('div', { className: 'muted' }, sp.peak === undefined ? t(sp.kind.note) : t('Forecast: {peak}. Boats are likely to be canceled, so none of these leaves here.', { peak: peakText(sp) })),
           seaLines(sp),
           h('div', { className: 'muted' }, on ? t('Now: no departures until {time}.', { time: hhmm(sp.t1) }) : past ? t('Over: the ferries run again.') : t('Later today.')),
         ),
@@ -2211,17 +2211,17 @@ export function createSidePanel(root, ctx, handlers) {
     for (const x of (risks ?? []).filter((r) => !r.likely)) {
       out.push(h('div', { className: `event-card sea-card${x.t1 <= now0 ? ' past' : ''}` },
         h('strong', {}, `${t(x.kind.name)} · ${hhmm(x.t0)}–${until24(x.t1)}`),
-        h('div', { className: 'muted' }, t('Forecast: {peak}. Boats may be cancelled; here they run.', { peak: peakText(x) })),
+        h('div', { className: 'muted' }, t('Forecast: {peak}. Boats may be canceled; here they run.', { peak: peakText(x) })),
         seaLines(x)));
     }
     const sailings = today.length ? sea.sailings() : 0;
-    if (sailings) out.push(h('p', { className: 'p-note' }, tn(sailings, '{n} sailing cancelled today', '{n} sailings cancelled today'), ' · ', h('span', { className: 'muted' }, t('the Bosphorus crossings below show where their riders go instead.'))));
-    if (mode === 'off') out.push(h('p', { className: 'p-note muted' }, t('A calm sea every day: every ferry runs to its timetable.')));
+    if (sailings) out.push(h('p', { className: 'p-note' }, tn(sailings, '{n} sailing canceled today', '{n} sailings canceled today'), ' · ', h('span', { className: 'muted' }, t('the Bosphorus crossings below show where their riders go instead.'))));
+    if (mode === 'off') out.push(h('p', { className: 'p-note muted' }, t('A calm sea every day: every ferry runs to its schedule.')));
     if (risks) {
       const asked = sea.forecastAt();
       if (!asked) return [...out, h('p', { className: 'p-note muted' }, t(sea.forecastState() === 'asking' ? 'Asking for the forecast…' : 'The forecast couldn’t be reached: the sea is taken as calm today.'))];
       if (!risks.length) out.push(h('p', { className: 'p-note' }, t('By the forecast nothing stops the boats today.')));
-      out.push(h('p', { className: 'p-note muted' }, `${t('When boats are cancelled is an estimate from the wind and the sight. Şehir Hatları decides; check its announcements.')} `,
+      out.push(h('p', { className: 'p-note muted' }, `${t('When boats are canceled is an estimate from the wind and the sight. Şehir Hatları decides; check its announcements.')} `,
         h('a', { className: 'p-link', href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener' }, 'Open-Meteo'), ` · ${liveDate(asked)}`));
     } else if (mode === 'season') {
       if (!today.length) out.push(h('p', { className: 'p-note' }, t('Today the sea is calm.')));
@@ -2570,7 +2570,7 @@ export function createSidePanel(root, ctx, handlers) {
         // On the map: the share within reach, or (what-if, past year) what the change adds.
         const mapActions = base
           ? [
-              h('div', { className: 'seg', role: 'group', ariaLabel: t('Colour the map by') }, segBtn('share', t('Access')), segBtn('gain', w.past ? t('What today’s network adds') : t('What {names} adds', { names: name }))),
+              h('div', { className: 'seg', role: 'group', ariaLabel: t('Color the map by') }, segBtn('share', t('Access')), segBtn('gain', w.past ? t('What today’s network adds') : t('What {names} adds', { names: name }))),
               shown ? h('div', { className: 'p-actions' }, h('button', { type: 'button', className: 'btn btn-small', onclick: () => showMode(null) }, t('Hide from the map'))) : null,
             ]
           : [h('div', { className: 'p-actions' }, h('button', { type: 'button', className: `btn${shown ? ' on' : ''}`, ariaPressed: String(Boolean(shown)), onclick: () => showMode(shown ? null : 'share') }, shown ? t('Hide from the map') : t('Show on the map')))];
@@ -2588,7 +2588,7 @@ export function createSidePanel(root, ctx, handlers) {
           stale ? h('div', { className: 'p-actions' }, h('button', { type: 'button', className: 'btn btn-small', onclick: () => render(c.run(update, true)) }, t('Again for {time}', { time: hhmm(ctx.now()) }))) : null,
           gains.length ? list(w.past ? t('Most added by today’s network') : t('Most added by {names}', { names: name }), gains, (id) => t('+{p} pts', { p: Math.round(gainOf(run.result, id) * 100) })) : null,
           list(t('Best connected stations'), best((id) => now.stations[id]), (id) => share(now.stations[id])),
-          h('p', { className: 'p-note muted' }, t('By the timetable of this day of the week, with no breakdowns or weather. Workplaces are an estimate (see a station’s travel times).')),
+          h('p', { className: 'p-note muted' }, t('By the schedule of this day of the week, with no breakdowns or weather. Workplaces are an estimate (see a station’s travel times).')),
         ];
         body.replaceChildren(...parts.filter(Boolean));
       }
@@ -2639,7 +2639,7 @@ export function createSidePanel(root, ctx, handlers) {
           : '',
         r.fullLines?.length ? h('p', { className: 'p-note' }, t('Lines that fill up: {list}. Those who don’t fit find another way.', { list: r.fullLines.map((c) => lineLabel(c)).join(', ') })) : '',
         r.fullBuses?.length ? h('p', { className: 'p-note' }, t('Full buses: {list}. Those who don’t fit find another way.', { list: r.fullBuses.join(', ') })) : '',
-        h('p', { className: 'p-note muted' }, t('Estimate: a sample of the trips people make on this day of the week (where and when real passengers board), each routed before and with the closures by running times, changes, walks and İETT buses between stations (timetabled time plus half the time between buses); buses, trains and ferries take only as many as they have room for that hour, and the rest go another way; traffic is left out. People of a closed station walk to the nearest open one.')),
+        h('p', { className: 'p-note muted' }, t('Estimate: a sample of the trips people make on this day of the week (where and when real passengers board), each routed before and with the closures by running times, changes, walks and İETT buses between stations (scheduled time plus half the time between buses); buses, trains and ferries take only as many as they have room for that hour, and the rest go another way; traffic is left out. People of a closed station walk to the nearest open one.')),
       );
     });
     return h(
@@ -2758,7 +2758,7 @@ export function createSidePanel(root, ctx, handlers) {
         badges: [badge(svc.line.code)],
         sub: svc.loop
           ? svc.line.name + t(' · one-way loop')
-          : t('{name} · towards {to}', { name: svc.pattern && svc.pattern !== svc.line.name ? svc.pattern : svc.line.name, to: svc.terminus.name }),
+          : t('{name} · toward {to}', { name: svc.pattern && svc.pattern !== svc.line.name ? svc.pattern : svc.line.name, to: svc.terminus.name }),
         back: true,
       }),
       fleetCard(svc.line),
@@ -2856,7 +2856,7 @@ export function createSidePanel(root, ctx, handlers) {
         ),
       ),
       more.length ? h('p', { className: 'p-meta bus-more' }, t('Also:'), ' ', h('span', { className: 'bus-badges' }, more.map((c) => busBadge(c)))) : null,
-      h('p', { className: 'p-note muted' }, t('Buses that pass within 300 m of the station on their way to another one (İETT’s timetable, in traffic).')),
+      h('p', { className: 'p-note muted' }, t('Buses that pass within 300 m of the station on their way to another one (İETT’s schedule, in traffic).')),
     );
   }
 
@@ -2893,7 +2893,7 @@ export function createSidePanel(root, ctx, handlers) {
         const v = ctx.rider.vehicle(last.trip);
         const fill = v ? Math.round(ctx.rider.fill(v) * 100) : null;
         return [
-          h('div', { className: 'rider-state' }, badge(last.line), ' ', last.toward ? t('towards {to}', { to: stationName(last.toward) }) : t('Loop')),
+          h('div', { className: 'rider-state' }, badge(last.line), ' ', last.toward ? t('toward {to}', { to: stationName(last.toward) }) : t('Loop')),
           h('div', { className: 'muted' },
             t('Gets off at {station}', { station: stationName(last.to) }),
             v?.next ? ` · ${t('next: {name} in {n} min', { name: v.next.name, n: mins(Math.max(0, v.nextIn)) })}` : '',
@@ -2924,7 +2924,7 @@ export function createSidePanel(root, ctx, handlers) {
         return prev?.kind === 'start' && prev.at === e.at ? null : at(t('Waits at {station}', { station: stationName(e.at) }), ' ', badge(e.line));
       case 'board': {
         const waited = prev?.kind === 'wait' ? mins(e.t - prev.t) : null;
-        return at(badge(e.line), ' ', e.toward ? t('towards {to}', { to: stationName(e.toward) }) : t('Loop'), waited !== null ? h('span', { className: 'muted' }, ` · ${t('after {n} min waiting', { n: waited })}`) : null);
+        return at(badge(e.line), ' ', e.toward ? t('toward {to}', { to: stationName(e.toward) }) : t('Loop'), waited !== null ? h('span', { className: 'muted' }, ` · ${t('after {n} min waiting', { n: waited })}`) : null);
       }
       case 'alight':
         return at(t('Gets off at {station}', { station: stationName(e.at) }), prev?.kind === 'board' ? h('span', { className: 'muted' }, ` · ${t('{n} min on board', { n: mins(e.t - prev.t) })}`) : null);
@@ -2935,7 +2935,7 @@ export function createSidePanel(root, ctx, handlers) {
       case 'busFull':
         return at(t('Bus {code} full: another way', { code: e.code }));
       case 'rerouted':
-        return at(t('Boats cancelled at {station}: another way', { station: stationName(e.at) }));
+        return at(t('Boats canceled at {station}: another way', { station: stationName(e.at) }));
       case 'arrived':
         return at(h('strong', {}, t('Arrives at {station}', { station: stationName(e.at) })));
       case 'gaveUp':
@@ -3317,7 +3317,7 @@ export function createSidePanel(root, ctx, handlers) {
       localStorage.setItem(MONTH_KEY, JSON.stringify({ days: month.days, both: month.both }));
     } catch {}
   };
-  const tl0 = (x) => `${Math.round(x).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB')} TL`;
+  const tl0 = (x) => `${Math.round(x).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')} TL`;
   function monthBox(plan) {
     if (!plan.fare || !plan.fare.legs.length) return null;
     // (back: the same way the other way round, which can cost something else: fares.js; a line free
@@ -3378,7 +3378,7 @@ export function createSidePanel(root, ctx, handlers) {
 
   const tl = (x) => (x === 0 ? t('free of charge') : formatTL(x));
   // "31 December"
-  const dayAndMonth = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long' });
+  const dayAndMonth = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'long' });
   // What one boarding costs, beside the leg it pays for.
   function fareChip(paid) {
     if (!paid) return null;
@@ -3518,7 +3518,7 @@ export function createSidePanel(root, ctx, handlers) {
       const crowd = crowdKnown(plan) ? rideCrowd(leg) : null;
       steps.push(
         h('li', { className: 'step ride', style: { color: leg.line.color } },
-          h('div', { className: 'step-title' }, badge(leg.line.code), h('span', {}, leg.svc.loop ? t(' Loop') : t(' towards {to}', { to: end.name })), fareChip(paidAt.get(index))),
+          h('div', { className: 'step-title' }, badge(leg.line.code), h('span', {}, leg.svc.loop ? t(' Loop') : t(' toward {to}', { to: end.name })), fareChip(paidAt.get(index))),
           h('div', { className: 'step-row' },
             h('span', {}, ...tp('Board at {station}', { station: stationLink(stations.get(leg.from)) })),
             h('span', { className: 'num' }, hhmm(leg.board)),
@@ -3561,7 +3561,7 @@ export function createSidePanel(root, ctx, handlers) {
       stepFreeAbout(plan),
       otherWays(plan),
       plan.legs.some((l) => l.kind === 'bus')
-        ? h('p', { className: 'p-note muted' }, t('İETT bus times are from İETT’s timetable (GTFS): the next bus, and its running time stretched by İBB’s traffic for the hour it sets off (April 2024, as for the car). A bus counts as {n} minutes slower when choosing, so it is shown only where it clearly saves time.', { n: Math.round(BUS.penalty / 60) }))
+        ? h('p', { className: 'p-note muted' }, t('İETT bus times are from İETT’s schedule (GTFS): the next bus, and its running time stretched by İBB’s traffic for the hour it sets off (April 2024, as for the car). A bus counts as {n} minutes slower when choosing, so it is shown only where it clearly saves time.', { n: Math.round(BUS.penalty / 60) }))
         : null,
     ];
   }
@@ -3698,16 +3698,16 @@ export function createSidePanel(root, ctx, handlers) {
       if (!route.around || ctx.isGuiding?.()) return null;
       const dt = Math.round((plan.duration - route.around.duration) / 60);
       return h('div', { className: 'lift-round' },
-        h('span', { className: 'muted' }, dt >= 1 ? t('Goes round the stations with a lift out of order: {n} min longer', { n: dt }) : t('Goes round the stations with a lift out of order')),
+        h('span', { className: 'muted' }, dt >= 1 ? t('Avoids stations with an elevator out of order: {n} min longer', { n: dt }) : t('Avoids stations with an elevator out of order')),
         ' ', swap(false, t('Don’t go round them')));
     }
     if (!list.length) return null;
     return h('section', { className: 'disruptions live-notice lift-notice' },
-      h('h3', {}, t('A lift is out of order on this way')),
+      h('h3', {}, t('An elevator is out of order on this way')),
       h('ul', { className: 'live-list' }, list.map((x) =>
         h('li', { className: 'live-item' }, liveBadge(x.lines[0]), h('div', {}, stationLink(stations.get(x.id)), h('span', { className: 'live-when' },
-          x.lifts >= x.out ? tn(x.lifts, '{out} of its {n} lift', '{out} of its {n} lifts', { out: x.out }) : EQUIPMENT.lift(x.out)))))),
-      h('p', { className: 'p-note muted' }, t('Metro İstanbul doesn’t say which lift it is: the way to your platform may still be open. Ask the station staff before you set off.')),
+          x.lifts >= x.out ? tn(x.lifts, '{out} of its {n} elevator', '{out} of its {n} elevators', { out: x.out }) : EQUIPMENT.lift(x.out)))))),
+      h('p', { className: 'p-note muted' }, t('Metro İstanbul doesn’t say which elevator it is: the way to your platform may still be open. Ask the station staff before you set off.')),
       ctx.isGuiding?.() ? null
         : route.noWayRound ? h('p', { className: 'p-note' }, t('There is no step-free way round these stations.'))
         : swap(true, t('Go round these stations')));
@@ -3715,7 +3715,7 @@ export function createSidePanel(root, ctx, handlers) {
   // What a step-free journey leaves out and can't know.
   const stepFreeAbout = (plan) =>
     plan.stepFree
-      ? h('p', { className: 'p-note muted' }, t('Step-free: walks along streets and paths without steps or escalators (OpenStreetMap; steps with a wheelchair ramp mapped on them count as step-free), and only lines boarded without steps. Left out: T2 and T3 (heritage trams with steps), the private motorboats (boarded over the side) and the cable cars (not known). OpenStreetMap has lifts at or beside every metro and Marmaray station; İETT’s buses and Şehir Hatları’s ferries are counted. Lifts out of order are known only at Metro İstanbul’s stations; slopes, kerbs and the gap to the train aren’t known.'))
+      ? h('p', { className: 'p-note muted' }, t('Step-free: walks along streets and paths without steps or escalators (OpenStreetMap; steps with a wheelchair ramp mapped on them count as step-free), and only lines boarded without steps. Left out: T2 and T3 (heritage trams with steps), the private motorboats (boarded over the side) and the cable cars (not known). OpenStreetMap has elevators at or beside every metro and Marmaray station; İETT’s buses and Şehir Hatları’s ferries are counted. Elevators out of order are known only at Metro İstanbul’s stations; slopes, curbs and the gap to the train aren’t known.'))
       : null;
 
   // ---- Flights: to an airport by a departure time, from one after landing ----
@@ -3772,8 +3772,8 @@ export function createSidePanel(root, ctx, handlers) {
     const m = mins(s);
     return m < 60 ? t('{n} min', { n: m }) : t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
   };
-  const kg = (x) => `${x.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: x < 10 ? 1 : 0 })} kg`;
-  const roughTL = (x) => `${Math.round(x).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB')} TL`;
+  const kg = (x) => `${x.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: x < 10 ? 1 : 0 })} kg`;
+  const roughTL = (x) => `${Math.round(x).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')} TL`;
   // The car's way on the map while the route is shown and it is asked for.
   function showCarWay() {
     ctx.showCarWay?.(view.kind === 'route' && route.carWay && route.plan ? route.carPath : null);
@@ -3796,13 +3796,13 @@ export function createSidePanel(root, ctx, handlers) {
   function parkingRow(b) {
     const park = parkingAt(b, route.parkHours);
     if (!park) return null;
-    if (park.airport) return h('div', { className: 'step-meta' }, t('Parking: the airport’s own car parks, left out'));
+    if (park.airport) return h('div', { className: 'step-meta' }, t('Parking: the airport’s own parking lots, left out'));
     if (park.outside) return h('div', { className: 'step-meta' }, t('Parking: no İSPARK in {district}, left out', { district: park.outside }));
     const select = h('select', { className: 'lp-period way-hours', onchange: () => setParkHours(Number(select.value)) },
       PARK_HOURS.map((n) => h('option', { value: String(n), defaultSelected: n === route.parkHours }, tn(n, '{n} hour', '{n} hours'))));
     select.setAttribute('aria-label', t('Hours parked'));
     return h('div', { className: 'step-meta way-park' },
-      ...tp('Parking: {fee} for {hours} at an İSPARK car park ({district}, zone {zone})', { hours: select, fee: tl(park.fee), district: park.district, zone: park.zone }));
+      ...tp('Parking: {fee} for {hours} at an İSPARK parking lot ({district}, zone {zone})', { hours: select, fee: tl(park.fee), district: park.district, zone: park.zone }));
   }
   // ---- Park and ride (sim/parkRide.js): by car to a car park near a station, then by train ----
   const PARK_SLOWER = 30 * 60; // (slower than the trains all the way by more than this: not worth naming)
@@ -3837,7 +3837,7 @@ export function createSidePanel(root, ctx, handlers) {
     const spaces = spacesNow(park);
     return h('li', { className: 'step car' },
       h('div', { className: 'step-title' }, t('Drive to {name}', { name: park.name })),
-      h('div', { className: 'step-meta' }, t('{km} km in traffic, about {n} min with parking', { km: (leg.metres / 1000).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: leg.metres < 10000 ? 1 : 0 }), n: mins(leg.end - leg.start) })),
+      h('div', { className: 'step-meta' }, t('{km} km in traffic, about {n} min with parking', { km: (leg.metres / 1000).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: leg.metres < 10000 ? 1 : 0 }), n: mins(leg.end - leg.start) })),
       h('div', { className: 'step-meta' }, `İSPARK · ${parkFacts(park)}`),
       spaces ? h('div', { className: 'step-meta' }, spaces) : null);
   }
@@ -3845,7 +3845,7 @@ export function createSidePanel(root, ctx, handlers) {
   function parkNote(plan) {
     if (!route.park || ctx.isGuiding?.()) return null;
     const off = h('button', { type: 'button', className: 'btn btn-small', onclick: () => setPark(false) }, t('By public transport all the way'));
-    if (route.noPark) return h('div', { className: 'park-note' }, h('span', { className: 'muted' }, t('No car park on the way fits this journey.')), ' ', off);
+    if (route.noPark) return h('div', { className: 'park-note' }, h('span', { className: 'muted' }, t('No parking lot on the way fits this journey.')), ' ', off);
     if (!carLeg(plan)) return null;
     const d = route.byTrain ? Math.round((route.byTrain.duration - plan.duration) / 60) : null;
     const text = d === null ? t('No way by public transport alone') : d >= 2 ? t('{n} min quicker than by public transport alone', { n: d }) : d <= -2 ? t('{n} min longer than by public transport alone', { n: -d }) : t('About as long as by public transport alone');
@@ -3873,19 +3873,19 @@ export function createSidePanel(root, ctx, handlers) {
       h('div', { className: 'park-cost-head' }, ...tp('There and back, parked for {hours}', { hours: select })),
       h('ul', { className: 'month-rows' },
         row(t('Park and ride'), [
-          t('~{fuel} petrol', { fuel: roughTL(2 * leg.fuel) }),
+          t('~{fuel} gas', { fuel: roughTL(2 * leg.fuel) }),
           leg.toll ? t('{toll} tolls', { toll: tl(2 * leg.toll) }) : null,
           t('{fee} parking', { fee: tl(fee) }),
           t('{fare} fares', { fare: tl(fares) }),
         ], mine, whole !== null && mine <= whole),
         whole !== null
           ? row(t('By car all the way'), [
-              t('~{fuel} petrol', { fuel: roughTL(2 * car.fuel) }),
+              t('~{fuel} gas', { fuel: roughTL(2 * car.fuel) }),
               car.toll ? t('{toll} tolls', { toll: tl(2 * car.toll) }) : null,
               there?.fee ? t('{fee} parking', { fee: tl(there.fee) }) : t('parking there not known'),
             ], whole, whole < mine)
           : null),
-      half ? h('p', { className: 'p-note muted' }, t('İSPARK’s park and ride car parks were announced at half price until {date} for a car registered in the İstanbulkart app whose driver goes on by public transport. Which of them take part isn’t listed, so the full price is counted.', { date: dayAndMonth(PD_HALF_UNTIL) })) : null,
+      half ? h('p', { className: 'p-note muted' }, t('İSPARK’s park and ride parking lots were announced at half price until {date} for a car registered in the İstanbulkart app whose driver goes on by public transport. Which of them take part isn’t listed, so the full price is counted.', { date: dayAndMonth(PD_HALF_UNTIL) })) : null,
     );
   }
   // In the list of other ways, unless it is the journey on show.
@@ -3916,7 +3916,7 @@ export function createSidePanel(root, ctx, handlers) {
           h('span', { className: 'live-when' }, `${t('{n} m', { n: Math.max(10, Math.round(m / 10) * 10) })} · ${parkFacts(park)}`),
           h('span', { className: 'live-when' }, t('{hour} for an hour, {day} for a day', { hour: tl(park.fees[0]), day: tl(park.fees.at(-1)) })),
           spacesNow(park))))),
-      h('p', { className: 'p-note muted' }, t('İSPARK’s car parks, at its 2026 prices.')));
+      h('p', { className: 'p-note muted' }, t('İSPARK’s parking lots, at its 2026 prices.')));
   }
   function otherWays(plan) {
     const a = endPos(route.from);
@@ -3933,7 +3933,7 @@ export function createSidePanel(root, ctx, handlers) {
     if (car?.none === 'islands') rows.push(h('li', { className: 'way' }, h('span', { className: 'way-name' }, t('By car')), h('span', { className: 'muted' }, t('no cars on the Princes’ Islands'))));
     else if (car) {
       route.carPath = car.path;
-      const costs = [t('~{fuel} petrol', { fuel: roughTL(car.fuel) })];
+      const costs = [t('~{fuel} gas', { fuel: roughTL(car.fuel) })];
       for (const x of car.tolls) costs.push(t('{fare} {name}', { fare: tl(x.fare), name: x.sgs ? t('free-flow toll points') : x.name }));
       rows.push(
         h('li', { className: 'way' },
@@ -3980,7 +3980,7 @@ export function createSidePanel(root, ctx, handlers) {
         car?.path
           ? t('The car and the taxi go along the main roads (OpenStreetMap) at İBB’s traffic speeds for that hour (April 2024), the quickest way with a lira of tolls counting as two seconds; {p} min to park.', { p: PARK_MINUTES })
           : t('The car and the taxi take the straight line × 1.35 (over a bridge or the Eurasia Tunnel across the Bosphorus) at İBB’s traffic speeds for that hour (April 2024); {p} min to park.', { p: PARK_MINUTES }),
-        t('Petrol at {price} a litre (December 2026); tolls by KGM’s 2026 tariffs (the Bosphorus bridges {bridge} each way, the Eurasia Tunnel {tunnel}); İSPARK’s 2026 prices for its car parks.', { price: tl(FUEL_PRICE), bridge: tl(TOLLS.bridge), tunnel: tl(TOLLS.tunnel) }),
+        t('Gas at {price} per liter (December 2026); tolls by KGM’s 2026 tariffs (the Bosphorus bridges {bridge} each way, the Eurasia Tunnel {tunnel}); İSPARK’s 2026 prices for its parking lots.', { price: tl(FUEL_PRICE), bridge: tl(TOLLS.bridge), tunnel: tl(TOLLS.tunnel) }),
         t('Taxis by İBB’s tariff from 20 July 2026: {start} to start, {km} a km (or {hour} an hour in slow traffic), at least {min}; tolls on top.', { start: tl(TAXI.start), km: tl(TAXI.km), hour: tl(TAXI.hour), min: tl(TAXI.min) }),
         t('Bicycles at 14 km/h along the streets, never over a bridge; İsbike, İBB’s bike share, has not run since the end of 2023, so it is your own bike or a private company’s.'),
       ].join(' ')),
@@ -4308,7 +4308,7 @@ export function createSidePanel(root, ctx, handlers) {
             handlers.onReachMode?.(mode);
           },
         }, label);
-      modes = h('div', { className: 'seg', role: 'group', ariaLabel: t('Colour the map by') }, btn('time', t('Travel time')), btn('saved', ctx.whatIf.past ? t('Faster today') : t('Time saved')));
+      modes = h('div', { className: 'seg', role: 'group', ariaLabel: t('Color the map by') }, btn('time', t('Travel time')), btn('saved', ctx.whatIf.past ? t('Faster today') : t('Time saved')));
     }
     // Map shape: as it is, or bent so distance from here is travel time.
     let shapeSeg = null;
@@ -4348,7 +4348,7 @@ export function createSidePanel(root, ctx, handlers) {
     cache: new Map(),
   };
   // The place kinds to choose from (a park and the seaside together).
-  const KIND_CHOICES = [['mall', ['mall'], 'Shopping centres'], ['square', ['square'], 'Squares'], ['park', ['park', 'seaside'], 'Parks and seaside'], ['landmark', ['landmark'], 'Landmarks'], ['area', ['area'], 'Neighbourhoods']];
+  const KIND_CHOICES = [['mall', ['mall'], 'Shopping centers'], ['square', ['square'], 'Squares'], ['park', ['park', 'seaside'], 'Parks and seaside'], ['landmark', ['landmark'], 'Landmarks'], ['area', ['area'], 'Neighborhoods']];
   // The moment to meet (simulation time; the next one, if today's has gone), or null: now.
   function meetTime() {
     const { mode, at } = meet.when;
@@ -4423,7 +4423,7 @@ export function createSidePanel(root, ctx, handlers) {
     });
   }
   const MEET_KINDS = { all: 'Everywhere', stations: 'Stations', places: 'Places' };
-  const SPOT_KINDS = { square: 'Square', landmark: 'Landmark', mall: 'Shopping centre', park: 'Park', seaside: 'Seaside', area: 'Neighbourhood' };
+  const SPOT_KINDS = { square: 'Square', landmark: 'Landmark', mall: 'Shopping center', park: 'Park', seaside: 'Seaside', area: 'Neighborhood' };
   const meetList = () => meet.result?.[meet.kind] ?? [];
   const meetName = (c) => (c.place ? c.place.label : stations.get(c.id).name);
   // Where to plan to: a station id, or a place's point.
@@ -4547,7 +4547,7 @@ export function createSidePanel(root, ctx, handlers) {
         home,
       ),
       ids.some(isPoint) ? h('p', { className: 'p-note muted' }, t('From a place on the map the time includes the walk to the first station.')) : null,
-      h('p', { className: 'p-note muted' }, t('Fairest first: where the person with the longest journey gets there soonest (then the shortest total); a square, shopping centre or park with the walk from the station. Pick one to see everyone’s way there.')),
+      h('p', { className: 'p-note muted' }, t('Fairest first: where the person with the longest journey gets there soonest (then the shortest total); a square, shopping center or park with the walk from the station. Pick one to see everyone’s way there.')),
       h(
         'ol',
         { className: 'meet-list' },
@@ -4729,7 +4729,7 @@ export function createSidePanel(root, ctx, handlers) {
     liveEl = h('div', { className: 'p-live' });
     setRoot(
       header({ title: t('Near me'), sub: v.accuracy > 150 ? t('Your position is known to about {n} m', { n: Math.round(v.accuracy / 50) * 50 }) : t('Closest stations'), back: true }),
-      h('p', { className: 'near-note' }, t('Times are by timetable at the time in Istanbul now, not live: Metro İstanbul’s and Şehir Hatları’s own for their lines, an estimate for the others. A crossed-out train leaves before you could walk there.')),
+      h('p', { className: 'near-note' }, t('Times are by schedule at the time in Istanbul now, not live: Metro İstanbul’s and Şehir Hatları’s own for their lines, an estimate for the others. A crossed-out train leaves before you could walk there.')),
       liveEl,
     );
     patch(liveEl, renderNearLive(v));

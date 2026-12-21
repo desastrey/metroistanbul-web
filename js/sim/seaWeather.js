@@ -52,7 +52,7 @@ export const SEA_WEATHER = [
     piers: ['kadikoy-iskele', 'haydarpasa-iskele', 'moda-iskele', 'bostanci-iskele', 'maltepe-iskele', 'kartal-iskele', 'kinaliada-iskele', 'burgazada-iskele', 'heybeliada-iskele', 'buyukada-iskele'],
     cablecars: true,
     look: 'rain',
-    note: 'A south-west gale over the Sea of Marmara: the boats from Kadıköy, Moda, Bostancı, Maltepe and Kartal and to the islands are cancelled, and the cable cars stop.',
+    note: 'A south-west gale over the Sea of Marmara: the boats from Kadıköy, Moda, Bostancı, Maltepe and Kartal and to the islands are canceled, and the cable cars stop.',
   },
   {
     id: 'poyraz',
@@ -62,7 +62,7 @@ export const SEA_WEATHER = [
     piers: ['yenikoy-iskele', 'beykoz-iskele', 'buyukdere-iskele', 'sariyer-iskele', 'rumeli-kavagi-iskele', 'anadolu-kavagi-iskele', 'poyraz-iskele'],
     cablecars: true,
     look: 'rain',
-    note: 'A north-east gale from the Black Sea: the boats to the upper Bosphorus (Yeniköy, Beykoz, Sarıyer, the Kavaks, Poyraz) are cancelled, and the cable cars stop.',
+    note: 'A north-east gale from the Black Sea: the boats to the upper Bosphorus (Yeniköy, Beykoz, Sarıyer, the Kavaks, Poyraz) are canceled, and the cable cars stop.',
   },
 ];
 
