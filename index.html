@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MetroIstanbul</title>
   <meta name="description" content="İstanbul raylı sistem simülasyonu: tarifeye göre çalışan trenler, rota planlayıcı, seyahat süreleri. Resmî uygulama değildir.">
+  <link rel="preload" as="font" type="font/woff2" href="fonts/inter-latin-wght-normal.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="fonts/inter-latin-ext-wght-normal.woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <!-- Start-up files asked for at once: without this, each level of imports was asked for only
      once the one before had come, and the data (js/data/loader.js) only once every module had
@@ -115,13 +117,23 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <meta name="theme-color" content="#16171a">
+  <meta name="theme-color" content="#0c192a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="MetroIstanbul">
 </head>
 <body>
+  <div id="launch" role="status" aria-live="polite">
+    <svg viewBox="0 0 96 64" width="96" height="64" fill="none" stroke-linecap="round" stroke-width="7" aria-hidden="true">
+      <path stroke="#53e9ce" d="M8 46H22C43 46 44 14 65 14H88"/>
+      <path stroke="#80a7ff" d="M8 16H22C43 16 44 48 65 48H88"/>
+      <circle cx="44" cy="31" r="7" fill="#102339" stroke="white" stroke-width="4"/>
+    </svg>
+    <strong>Metro<span>Istanbul</span></strong>
+    <progress max="3" value="0" aria-label="Loading map" data-i18n-attr="aria-label"></progress>
+    <span data-i18n>Loading map</span>
+  </div>
   <header class="topbar">
     <h1 class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
@@ -264,6 +276,9 @@
          buttons keep their ids (main.js); the menu opens and closes in main.js mapToolsMenu. -->
     <div class="zoom-controls">
       <div class="zc-group">
+        <button type="button" id="focus-map" aria-label="Full screen" title="Full screen" data-i18n-attr="aria-label,title" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6"/></svg>
+        </button>
         <button type="button" id="tools-toggle" class="tools-toggle" aria-expanded="false" aria-controls="tools-panel" title="Map tools" aria-label="Map tools" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg></button>
         <button type="button" id="near-me" title="Stations near me (L)" aria-label="Stations near me" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
       </div>
@@ -300,6 +315,7 @@
   <dialog id="help" class="help">
     <header><h2 class="key-only" data-i18n>Keyboard shortcuts</h2><h2 class="touch-only" data-i18n>Help</h2><button type="button" class="p-close" data-close aria-label="Close" data-i18n-attr="aria-label">×</button></header>
     <dl class="key-only">
+      <dt><kbd>F</kbd></dt><dd data-i18n>Full screen</dd>
       <dt><kbd data-i18n>Space</kbd></dt><dd data-i18n>Play / pause</dd>
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd data-i18n>Zoom in / out</dd>
       <dt><kbd>0</kbd></dt><dd data-i18n>Fit the whole network</dd>

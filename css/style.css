@@ -1,8 +1,8 @@
 :root {
-  --bg: #f6f5f1;
-  --surface: #ffffff;
-  --ink: #1d1d1b;
-  --ink-muted: #6b6b66;
+  --bg: #eef3f7;
+  --surface: #fff;
+  --ink: #13253b;
+  --ink-muted: #516479;
   --boat: #4d6478; /* ferries zoomed out (trainRenderer.js) */
   --vehicle: #f1efe9; /* vehicle bodies (trainRenderer.js) */
   --bike: #2e8b57; /* bicycle legs of a route */
@@ -15,9 +15,9 @@
   --track-edge: #fff;
   --line-light: 0%;
   --shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
-  --land: #f4f2ec;
-  --water: #cfe7f5;
-  --shore: #e6f4fb; /* shallow water along the shore (mapRenderer.js) */
+  --land: #f2f5f6;
+  --water: #bbdff5;
+  --shore: #def2fc; /* shallow water along the shore (mapRenderer.js) */
   /* Critical stretches (sim/critical.js): one orange-red ramp, light (least) → dark (most). */
   /* The access map (main.js accessMapCtl): share of the workplaces within reach, light → dark;
      what a what-if adds, grey (about the same) then light → dark purple. */
@@ -39,18 +39,18 @@
   --flow-1: #ec4647;
   /* Streets on the standard and clean maps (render/streets.worker.js): a street, its edge, and
      the plain stroke it is when too thin for both; motorways, major roads, the rest. */
-  --street-motorway: #fdecc0; --street-motorway-edge: #d9b874; --street-motorway-thin: #e3c88f;
-  --street-major: #ffffff; --street-major-edge: #cdc5b3; --street-major-thin: #d0c8b6;
-  --street-street: #ffffff; --street-street-edge: #d9d2c3; --street-street-thin: #d6cfbf;
+  --street-motorway: #fff5df; --street-motorway-edge: #e3dccb; --street-motorway-thin: #e4ddcd;
+  --street-major: #ffffff; --street-major-edge: #cdc5b3; --street-major-thin: #d7dfe5;
+  --street-street: #ffffff; --street-street-edge: #d9d2c3; --street-street-thin: #e0e7ea;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #16171a;
-    --surface: #222327;
-    --ink: #ecebe6;
-    --ink-muted: #a3a29c;
+    --bg: #0a1423;
+    --surface: #132238;
+    --ink: #edf6ff;
+    --ink-muted: #afc2db;
     --boat: #f4f3ee;
     --vehicle: #bdbbb4; /* vehicle bodies (trainRenderer.js) */
     --bike: #6fcf97;
@@ -63,9 +63,9 @@
     --track-edge: #131822;
     --line-light: 18%;
     --shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
-    --land: #25282d;
-    --water: #0f1d29;
-    --shore: #1b3447;
+    --land: #202e42;
+    --water: #091a2f;
+    --shore: #173854;
     --glow-base: 0.3; /* the lines glow a little on the dark map by day too, */
     --glow-k: 1; /* and fully at night (on the light map: 0.4, a glow there reads as a smudge) */
     /* On the dark map the ramp runs the other way: the most critical brightest. */
@@ -83,18 +83,18 @@
     --cx-4: #e24d8b;
     --flow-0: #9887ef;
     --flow-1: #eb6263;
-    --street-motorway: #4c4a44; --street-motorway-edge: #1b1c20; --street-motorway-thin: #46443f;
-    --street-major: #41444b; --street-major-edge: #1c1e22; --street-major-thin: #3c3f45;
-    --street-street: #36393f; --street-street-edge: #1f2125; --street-street-thin: #33363c;
+    --street-motorway: #435066; --street-motorway-edge: #2a374b; --street-motorway-thin: #354459;
+    --street-major: #41444b; --street-major-edge: #1c1e22; --street-major-thin: #324056;
+    --street-street: #36393f; --street-street-edge: #1f2125; --street-street-thin: #29384d;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #16171a;
-  --surface: #222327;
-  --ink: #ecebe6;
-  --ink-muted: #a3a29c;
+  --bg: #0a1423;
+  --surface: #132238;
+  --ink: #edf6ff;
+  --ink-muted: #afc2db;
   --boat: #f4f3ee;
   --vehicle: #bdbbb4; /* vehicle bodies (trainRenderer.js) */
   --bike: #6fcf97;
@@ -109,9 +109,9 @@
   --shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
   /* The sea darker than the land (it was lighter, and the coast hard to see: the dark map
      read as one murky field), the land a little lighter than the panels. */
-  --land: #25282d;
-  --water: #0f1d29;
-  --shore: #1b3447;
+  --land: #202e42;
+  --water: #091a2f;
+  --shore: #173854;
   --glow-base: 0.3;
   --glow-k: 1;
   --crit-0: #923a1c;
@@ -128,9 +128,9 @@
   --cx-4: #e24d8b;
   --flow-0: #9887ef;
   --flow-1: #eb6263;
-  --street-motorway: #4c4a44; --street-motorway-edge: #1b1c20; --street-motorway-thin: #46443f;
-  --street-major: #41444b; --street-major-edge: #1c1e22; --street-major-thin: #3c3f45;
-  --street-street: #36393f; --street-street-edge: #1f2125; --street-street-thin: #33363c;
+  --street-motorway: #435066; --street-motorway-edge: #2a374b; --street-motorway-thin: #354459;
+  --street-major: #41444b; --street-major-edge: #1c1e22; --street-major-thin: #324056;
+  --street-street: #36393f; --street-street-edge: #1f2125; --street-street-thin: #29384d;
   color-scheme: dark;
 }
 
@@ -1192,9 +1192,9 @@ button.arr-when:hover .arr-eta { color: var(--accent-text); }
    ===================================================================== */
 
 :root {
-  --glass: rgba(255, 255, 255, 0.82);
-  --glass-solid: rgba(255, 255, 255, 0.95);
-  --glass-border: rgba(0, 0, 0, 0.08);
+  --glass: #ffffffd9;
+  --glass-solid: #fbfdfffa;
+  --glass-border: #6585a42e;
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.10);
   --shadow-lg: 0 2px 6px rgba(15, 23, 42, 0.08), 0 18px 48px rgba(15, 23, 42, 0.16);
   --logo-a: #e2251d;
@@ -1210,7 +1210,7 @@ button.arr-when:hover .arr-eta { color: var(--accent-text); }
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
   --on-accent: #fff;
-  --accent-text: #1d5bd6; /* the accent as text and icons, readable on the surface */
+  --accent-text: #075ebb; /* the accent as text and icons, readable on the surface */
   --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
   /* Tints of the ink, so they follow the theme: quiet fills, hover, separators. */
   --fill: color-mix(in srgb, var(--ink) 5.5%, transparent);
@@ -1234,12 +1234,12 @@ button.arr-when:hover .arr-eta { color: var(--accent-text); }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --glass: rgba(30, 31, 36, 0.78);
-    --glass-solid: rgba(30, 31, 36, 0.95);
-    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass: #101e33dc;
+    --glass-solid: #122238fa;
+    --glass-border: #c2e5ff30;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
     --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.45), 0 18px 48px rgba(0, 0, 0, 0.5);
-    --accent-text: #7eaefc;
+    --accent-text: #62e8d1;
     --thumb: #46474e;
     --sky-night: #182037;
     --sky-twilight: #5f4434;
@@ -1250,12 +1250,12 @@ button.arr-when:hover .arr-eta { color: var(--accent-text); }
 }
 
 :root[data-theme="dark"] {
-  --glass: rgba(30, 31, 36, 0.78);
-  --glass-solid: rgba(30, 31, 36, 0.95);
-  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass: #101e33dc;
+  --glass-solid: #122238fa;
+  --glass-border: #c2e5ff30;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.45), 0 18px 48px rgba(0, 0, 0, 0.5);
-  --accent-text: #7eaefc;
+  --accent-text: #62e8d1;
   --thumb: #46474e;
   --sky-night: #182037;
   --sky-twilight: #5f4434;
@@ -3883,4 +3883,122 @@ polyline.site-platform { fill: none; stroke-width: 3px; }
   .rv-options { grid-template-columns: 1fr 1fr; }
   .rv-cab .rv-meters { margin: 5px 0; }
   .rv-weather { font-size: 16px; }
+}
+/* inter-latin-ext-wght-normal */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../fonts/inter-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* inter-latin-wght-normal */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../fonts/inter-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+/* Floating map controls and the network dashboard */
+body { font-weight: 550; font-family: 'Inter Variable', system-ui, sans-serif; }
+html:root {
+  --shadow: 0 2px 5px #0718330c, 0 8px 24px #07183318;
+  --shadow-lg: 0 12px 44px #07183324, 0 2px 6px #07183312;
+}
+.search-icon { z-index: 1; }
+:root .map:not(.map-clean):not(.map-tiles) .hillshade { opacity: .035; }
+:root .map:not(.map-clean):not(.map-tiles) .landcover { opacity: .08; }
+.brand .logo { color: #102339; --logo-a: #53e9ce; --logo-b: #80a7ff; }
+.brand .brand-text { letter-spacing: -.045em; }
+.brand .brand-text span { color: var(--accent-text); }
+.brand, .topbar > .search input, .topbar:not(.compact) .topbar-actions,
+.topbar.compact .menu-toggle, .sim-controls, .zc-group, .phone-bar, .panel-toggle,
+.side-panel, .more-panel, .tools-panel, .legend-panel {
+  background-color: var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+  box-shadow: var(--shadow);
+}
+.side-panel { box-shadow: var(--shadow-lg); border-radius: 22px; }
+.topbar:not(.compact) .topbar-actions, .brand, .topbar > .search input, .zc-group { border-radius: 16px; }
+.topbar:not(.compact) #route-toggle { background: var(--accent); color: white; border-radius: 12px; }
+.tb-button svg, .phone-bar svg, .zoom-controls button svg { stroke-width: 1.8; }
+.sim-speeds .thumb { background: var(--accent); }
+.sim-speeds button[aria-pressed="true"] { color: white; }
+.sim-time, .stat-value, .control-row { font-variant-numeric: tabular-nums; }
+.station-card {
+  background: linear-gradient(115deg, color-mix(in srgb, var(--station-color) 12%, transparent), transparent);
+  padding: 12px;
+  border-radius: 16px;
+  border-left: 4px solid var(--station-color);
+}
+.station-card .p-name { font-size: 21px; letter-spacing: -.035em; }
+.station-card .p-badges .badge { font-size: 14px; min-width: 36px; padding: 5px 9px; border-radius: 9px; }
+.station-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.station-modes .btn { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 8px; min-height: 44px; }
+:is(.station-modes,.metro-control,.p-close,.stat) .ico { display: inline-flex; flex: none; }
+.stats-grid .stat { min-width: 0; border: 1px solid var(--glass-border); border-radius: 14px; background: linear-gradient(135deg, var(--fill), transparent), var(--glass); }
+.stat > .ico { float: right; color: var(--accent-text); }
+.stat-value { letter-spacing: -.04em; }
+.stat:nth-child(2n) .stat-spark { --accent: #0cb19c; }
+.stat-spark .sp-area { opacity: .16; }
+.metro-control { border-radius: 16px; }
+.metro-control summary { display: flex; align-items: center; gap: 8px; }
+.metro-control summary::-webkit-details-marker { display: none; }
+.metro-control summary .ico:first-child { color: var(--accent-text); }
+.metro-control summary .ico:last-child { margin-left: auto; transform: none; }
+.metro-control[open] summary .ico:last-child { transform: rotate(180deg); }
+.stats-grid.control-stats { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; margin: 10px 0; }
+.control-stats .stat { padding: 9px 4px; text-align: center; }
+.control-stats .stat-value { font-size: 18px; }
+.control-stats .stat-label { font-size: 11px; overflow-wrap: anywhere; }
+.control-row { padding: 8px 4px; border-radius: 10px; row-gap: 5px; }
+.control-meter { grid-column: 2 / -1; height: 4px; background: linear-gradient(to right, var(--line) var(--occupied), var(--hover) var(--occupied)); border-radius: 4px; }
+@media (max-width: 700px) {
+  .side-panel[data-sheet] { border-radius: 24px 24px 0 0; }
+  .sheet-grip::after { width: 46px; height: 5px; background: var(--ink-muted); opacity: .5; }
+  .sheet-grip:focus-visible { outline-offset: -3px; }
+  .phone-bar { border-radius: 22px; }
+  .phone-bar button { border-radius: 16px; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tool, .station-modes .btn, .phone-bar button, .control-row, .metro-control .ico { transition: transform .18s ease, background-color .18s ease; }
+  .tool:hover, .station-modes .btn:hover, .phone-bar button:hover { transform: translateY(-2px); }
+  .station-modes .btn:active, .tool:active { transform: scale(.97); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html:root { --glass: var(--surface); }
+}
+
+/* Keep the map layers, attribution and a way out, including on phones. */
+html.focus-map .topbar,
+html.focus-map .map-wrap > :not(.stage,.columns-canvas,.weather-canvas,.fog,.attribution,.zoom-controls,.error),
+html.focus-map .zoom-controls > :not(:first-child),
+html.focus-map .zoom-controls button:not(#focus-map) { display: none !important; }
+html.focus-map .map-wrap .zoom-controls {
+  display: flex; top: auto; left: auto; right: calc(16px + var(--safe-r));
+  bottom: calc(30px + var(--safe-b)); transform: none; visibility: visible; opacity: 1;
+}
+html.focus-map #focus-map { background: var(--glass); color: var(--accent-text); border: 0; }
+
+#launch {
+  position: fixed; inset: 0; z-index: 10000; pointer-events: none;
+  display: grid; justify-items: center; align-content: center; gap: 16px;
+  background: radial-gradient(ellipse at center, #142e49, #091425 75%); color: white;
+  transition: opacity .24s ease;
+}
+#launch.ready { opacity: 0; }
+#launch strong { font-size: 26px; letter-spacing: -.05em; }
+#launch strong span { color: #53e9ce; }
+#launch progress { appearance: none; width: 160px; height: 4px; border: 0; border-radius: 4px; overflow: hidden; background: #30455e; }
+#launch progress::-webkit-progress-bar { background: transparent; }
+#launch progress::-webkit-progress-value { background: #53e9ce; transition: width .18s; }
+#launch progress::-moz-progress-bar { background: #53e9ce; }
+@media (prefers-reduced-motion: no-preference) {
+  #launch path { stroke-dasharray: 100; animation: trace-route 1.25s ease-in-out infinite alternate; }
+  @keyframes trace-route { from { stroke-dashoffset: 96; } to { stroke-dashoffset: 0; } }
 }

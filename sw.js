@@ -21,7 +21,7 @@
 // modulepreload list).
 
 const RELEASE = true;
-const VERSION = 'metroistanbul-v91-eeb5779b41';
+const VERSION = 'metroistanbul-v92-3dcbcd67d7';
 // Cache Storage is shared by all sites on this origin, including other project folders.
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
@@ -29,6 +29,9 @@ const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;
 const APP_FILES = [
   './',
   'css/style.css',
+  'fonts/inter-latin-wght-normal.woff2',
+  'fonts/inter-latin-ext-wght-normal.woff2',
+  'fonts/Inter-LICENSE.txt',
   'data/coastline.json',
   'data/construction.json',
   'data/demand.json',

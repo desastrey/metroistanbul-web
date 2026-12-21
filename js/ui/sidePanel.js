@@ -178,7 +178,7 @@ export function createSidePanel(root, ctx, handlers) {
 
   // (replaceChildren would turn a null child into the text "null".)
   // (first, the grip a phone's bottom sheet is dragged by: sheet.js; hidden on wide screens)
-  const grip = h('div', { className: 'sheet-grip', ariaHidden: 'true' });
+  const grip = h('div', { className: 'sheet-grip', role: 'button', tabIndex: 0, ariaLabel: t('Resize panel') });
   const setRoot = (...nodes) => root.replaceChildren(grip, ...nodes.filter(Boolean));
 
   let view = { kind: 'overview' };
@@ -589,7 +589,7 @@ export function createSidePanel(root, ctx, handlers) {
   function header({ title, badges, sub, back, star = null }) {
     return h(
       'header',
-      { className: 'p-head' },
+      star ? { className: 'p-head station-card', style: { '--station-color': lineByCode.get(star.lines[0])?.color ?? 'var(--accent)' } } : { className: 'p-head' },
       h(
         'div',
         { className: 'p-head-main' },
@@ -599,7 +599,7 @@ export function createSidePanel(root, ctx, handlers) {
         sub ? h('div', { className: 'p-sub' }, sub) : null,
       ),
       star ? starButton(star) : null,
-      h('button', { type: 'button', className: 'p-close', ariaLabel: t('Close panel'), title: t('Close'), onclick: () => handlers.onClose?.() }, '×'),
+      h('button', { type: 'button', className: 'p-close', ariaLabel: t('Close panel'), title: t('Close'), onclick: () => handlers.onClose?.() }, ico('close')),
     );
   }
 
@@ -610,7 +610,7 @@ export function createSidePanel(root, ctx, handlers) {
     const label = on ? t('Take off my stations') : t('Add to my stations');
     return h('button', { type: 'button', className: 'p-close p-star', ariaPressed: String(on), ariaLabel: label, title: label, onclick: () => ctx.saved.toggle(station.id) }, ico('star'));
   }
-  const stat = (label, value, extra) => h('div', { className: 'stat' }, h('div', { className: 'stat-value' }, value), h('div', { className: 'stat-label' }, label), extra);
+  const stat = (label, value, extra, icon) => h('div', { className: 'stat' }, icon ? ico(icon) : null, h('div', { className: 'stat-value' }, value), h('div', { className: 'stat-label' }, label), extra);
 
   // The overview's figures over the last two hours (ctx.history(), a sample a simulated minute):
   // a small line under each, every SPARK_STEP minutes. kind: 'level' (waiting, on board,
@@ -842,12 +842,12 @@ export function createSidePanel(root, ctx, handlers) {
       h(
         'div',
         { className: 'stats-grid' },
-        stat(t('Passengers total'), count('spawned', s.spawned), spark('spawned', 'rate')),
-        stat(t('Arrived'), count('arrived', s.arrived), spark('arrived', 'rate')),
-        stat(t('On board'), count('onBoard', s.onBoard), spark('onBoard')),
-        stat(t('Waiting'), count('waiting', s.waiting), spark('waiting')),
-        stat(t('Avg trip time'), s.arrived ? t('{n} min', { n: Math.round(s.travelTimeSum / s.arrived / 60) }) : '–', spark('travel', 'trip')),
-        stat(t('Trains running'), count('trains', trains.length), spark('trains')),
+        stat(t('Passengers total'), count('spawned', s.spawned), spark('spawned', 'rate'), 'passengers'),
+        stat(t('Arrived'), count('arrived', s.arrived), spark('arrived', 'rate'), 'check'),
+        stat(t('On board'), count('onBoard', s.onBoard), spark('onBoard'), 'rail'),
+        stat(t('Waiting'), count('waiting', s.waiting), spark('waiting'), 'clock'),
+        stat(t('Avg trip time'), s.arrived ? t('{n} min', { n: Math.round(s.travelTimeSum / s.arrived / 60) }) : '–', spark('travel', 'trip'), 'recent'),
+        stat(t('Trains running'), count('trains', trains.length), spark('trains'), 'board'),
       ),
       s.gaveUp
         ? h('p', { className: 'p-note muted' }, t('{n} gave up waiting after the last train (counted in the total).', { n: formatCount(s.gaveUp) }))
@@ -925,15 +925,27 @@ export function createSidePanel(root, ctx, handlers) {
   function updateControl() {
     if (!controlRows?.parentNode?.open) return;
     const trains = ctx.trains();
-    patch(controlRows, [...ctx.dispatchable].map((code) => {
+    const totals = { active: 0, late: 0, load: 0, capacity: 0 };
+    const rows = [...ctx.dispatchable].map((code) => {
       const active = trains.filter((tr) => tr.line.code === code);
       const load = active.reduce((n, tr) => n + passengers.loadOf(tr.id), 0);
       const capacity = active.reduce((n, tr) => n + passengers.capacityOf(tr.service), 0);
       const late = active.filter((tr) => tr.late >= 60).length;
-      return h('button', { className: 'control-row', type: 'button', dataset: { line: code } },
+      totals.active += active.length;
+      totals.late += late;
+      totals.load += load;
+      totals.capacity += capacity;
+      const occupancy = capacity ? load * 100 / capacity : 0;
+      return h('button', { className: 'control-row', type: 'button', dataset: { line: code },
+        style: { '--line': lineByCode.get(code).color, '--occupied': Math.min(100, occupancy) + '%' } },
         badge(code), h('span', {}, t('{n} trains', { n: active.length })),
-        h('span', {}, t('{n} late', { n: late })), h('b', {}, capacity ? pct(load * 100 / capacity) : '–'));
-    }));
+        h('span', {}, t('{n} late', { n: late })), h('b', {}, capacity ? pct(occupancy) : '–'),
+        h('span', { className: 'control-meter', ariaHidden: 'true' }));
+    });
+    patch(controlRows, [h('div', { className: 'stats-grid control-stats' },
+      stat(t('Active trains'), totals.active),
+      stat(t('Late trains'), totals.late),
+      stat(t('Average occupancy'), totals.capacity ? pct(totals.load * 100 / totals.capacity) : '–')), ...rows]);
   }
 
   function patchOverview() {
@@ -1104,7 +1116,7 @@ export function createSidePanel(root, ctx, handlers) {
     ]);
     controlRows = h('div');
     const control = ctx.dispatchable.size ? h('details', { className: 'metro-control', ontoggle: updateControl },
-      h('summary', {}, t('Control centre')),
+      h('summary', {}, ico('sliders'), t('Control centre'), ico('chevron')),
       h('p', { className: 'muted' }, t('Running trains, delays of 1 min or more and occupancy. Select a line to add trips.')), controlRows) : null;
     setRoot(header({ title: t('Overview'), sub: t('Whole network') }), liveEl, control, closuresSection(), tools, ranksEl, chartsEl);
     fillLiveTile();
@@ -2029,8 +2041,9 @@ export function createSidePanel(root, ctx, handlers) {
         h('button', { type: 'button', className: 'tool', onclick: () => handlers.onMeet?.({ ids: [station.id, null] }) }, ico('meet'), t('Meet up')),
         h('button', { type: 'button', className: 'tool', onclick: () => handlers.onBoard?.(station) }, ico('board'), t('Departure board')),
       ),
-      ways.length ? h('button', { type: 'button', className: 'btn rv-ride', onclick: () => passengerMode(station, ctx) }, t('Passenger mode')) : null,
-      ways.length ? h('button', { type: 'button', className: 'btn rv-inside', onclick: () => insideStation(station, ways, ctx) }, t('Inside station')) : null,
+      ways.length ? h('div', { className: 'station-modes' },
+        h('button', { type: 'button', className: 'btn rv-ride', onclick: () => passengerMode(station, ctx) }, ico('passengers'), t('Passenger mode')),
+        h('button', { type: 'button', className: 'btn rv-inside', onclick: () => insideStation(station, ways, ctx) }, ico('station'), t('Inside station'))) : null,
       siteSection(station),
       liveEl,
       h('section', {}, h('h3', {}, t('Lines')), station.lines.map((code) => lineSection(station, code))),

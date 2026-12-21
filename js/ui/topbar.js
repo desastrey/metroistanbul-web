@@ -30,9 +30,9 @@ function save(key, value) {
 // ---------------- Theme ----------------
 
 const THEMES = [
-  { id: 'auto', icon: '◐', label: 'Auto' },
-  { id: 'light', icon: '☀', label: 'Light' },
-  { id: 'dark', icon: '☾', label: 'Dark' },
+  { id: 'auto', label: 'Auto' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
 ];
 
 export function createThemeToggle(button) {
@@ -44,7 +44,7 @@ export function createThemeToggle(button) {
     if (current === 'auto') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = current;
     button.replaceChildren(
-      Object.assign(document.createElement('span'), { className: 'icon', textContent: t.icon }),
+      Object.assign(document.createElement('span'), { className: 'icon', innerHTML: ICONS[t.id] }),
       Object.assign(document.createElement('span'), { className: 'label', textContent: tr(t.label) }),
     );
     button.title = tr('Theme: {name} (click to change)', { name: tr(t.label) });

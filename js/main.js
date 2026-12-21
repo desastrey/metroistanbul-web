@@ -134,7 +134,9 @@ function hideTooltip() {
   tooltip.classList.remove('show');
 }
 
+const launch = document.getElementById('launch');
 function showError(err) {
+  launch.remove();
   const isFile = location.protocol === 'file:';
   errorBox.replaceChildren();
   const title = document.createElement('strong');
@@ -316,6 +318,51 @@ createThemeToggle(document.getElementById('theme-toggle'));
   mark();
 })();
 
+// Keep an exit button even where browser fullscreen is unavailable (mobile
+// Safari, embedded previews). Native Escape and switching tabs also restore UI.
+(function mapFocus() {
+  const button = document.getElementById('focus-map');
+  const root = document.documentElement;
+  let native = false;
+  const active = () => root.classList.contains('focus-map');
+  const show = (on) => {
+    root.classList.toggle('focus-map', on);
+    button.setAttribute('aria-pressed', String(on));
+    button.title = on ? tr('Exit full screen') : tr('Full screen');
+    button.setAttribute('aria-label', button.title);
+    if (on) button.focus({ preventScroll: true });
+  };
+  const toggle = async () => {
+    if (active()) {
+      show(false);
+      if (native && document.fullscreenElement === root) await document.exitFullscreen().catch(() => {});
+      return;
+    }
+    show(true);
+    if (!document.fullscreenEnabled || document.fullscreenElement) return;
+    try {
+      await root.requestFullscreen();
+      native = true;
+      if (!active() && document.fullscreenElement === root) await document.exitFullscreen();
+    } catch { native = false; }
+  };
+  button.addEventListener('click', toggle);
+  document.addEventListener('fullscreenchange', () => {
+    if (native && !document.fullscreenElement) {
+      native = false;
+      show(false);
+    }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.target.closest?.('input,textarea,select,[contenteditable=true]') || document.querySelector('dialog[open]')) return;
+    if (e.key.toLowerCase() === 'f' || (active() && e.key === 'Escape')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      toggle();
+    }
+  }, true);
+})();
+
 // The big files for offline use, fetched once the page has settled (sw.js LATER); not for
 // someone saving data.
 function keepForOffline() {
@@ -344,6 +391,7 @@ async function main() {
     showError(err);
     return;
   }
+  launch.querySelector('progress').value = 1;
   performance.mark('mi:data'); // (startup timings: data loaded, map drawn, running)
 
   // Metro İstanbul's own timetable on its lines (data/timetables.js).
@@ -499,6 +547,7 @@ async function main() {
       if (!viewport.didMove()) selectStation(station, { end: pressedEnd });
     },
   });
+  launch.querySelector('progress').value = 2;
   performance.mark('mi:map');
 
   // Map tiles under the network, loaded for the view each time the map settles (below,
@@ -1473,7 +1522,7 @@ async function main() {
   // panel on wide screens, above the bottom sheet on phones.
   function visibleFraction() {
     const w = wrap.clientWidth;
-    if (!panel?.isOpen()) return [0.5, 0.5];
+    if (!panel?.isOpen() || document.documentElement.classList.contains('focus-map')) return [0.5, 0.5];
     return w > NARROW ? [(w - PANEL_WIDTH) / 2 / w, 0.5] : [0.5, Math.max(0.1, (1 - sheet.fraction()) / 2 + 0.05)];
   }
 
@@ -1481,6 +1530,7 @@ async function main() {
   // top left; on wide screens the side panel and the zoom buttons beside it (or at the edge
   // with the panel closed); on phones the bottom sheet. panelOpen: as it is or will be.
   function coveredEdges(panelOpen = panel ? panel.isOpen() : wrap.clientWidth > NARROW) {
+    if (document.documentElement.classList.contains("focus-map")) return { top: 0, right: 0, bottom: 0 };
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
     // The top bar floats over the map too (its pills), and the time controls sit below it.
@@ -4029,6 +4079,9 @@ async function main() {
   draw(); // show trains and the clock before the first animation frame
   panel.refresh();
   requestAnimationFrame(frame);
+  launch.querySelector('progress').value = 3;
+  launch.classList.add('ready');
+  setTimeout(() => launch.remove(), 260);
   performance.mark('mi:ready');
 
   // The streets to walk along (sim/walkgraph.js), fetched once the map is up: then walks to,
@@ -4093,4 +4146,4 @@ async function main() {
   Promise.all([streets, people, roads]).then(() => setTimeout(keepForOffline, 4000));
 }
 
-main();
+main().catch(showError);

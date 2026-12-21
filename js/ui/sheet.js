@@ -20,6 +20,16 @@ export function createSheet(panel, { onClose, onChange }) {
     panel.style.maxHeight = '';
     onChange?.(snap);
   };
+  panel.addEventListener('keydown', (e) => {
+    if (!narrow.matches || !e.target.closest('.sheet-grip')) return;
+    const index = ORDER.indexOf(snap);
+    if (e.key === 'ArrowUp') set(ORDER[Math.min(index + 1, ORDER.length - 1)]);
+    else if (e.key === 'ArrowDown') set(ORDER[Math.max(index - 1, 0)]);
+    else if (e.key === 'Enter' || e.key === ' ') set(snap === 'half' ? 'full' : 'half');
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
   // The tallest it can be (css .side-panel[data-sheet="full"]: up to the top bar), in pixels.
   const fullPx = () => {
     const wrapH = panel.offsetParent?.clientHeight || window.innerHeight;
