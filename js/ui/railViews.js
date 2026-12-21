@@ -2,7 +2,6 @@ import { createCab } from '../model/cab.js';
 import { nextArrivals } from '../sim/scheduler.js';
 import { formatClock } from '../sim/clock.js';
 import { t, tn } from './i18n.js';
-import { railSound } from './railSound.js';
 import { changeSeconds } from '../data/loader.js';
 import { fareOf } from '../sim/fares.js';
 import { formatTL, formatEta } from './labels.js';
@@ -44,7 +43,7 @@ function view(title, subtitle) {
     }
     frame(last);
   }
-  return { dialog, ctx, canvas, start, sound: railSound(dialog) };
+  return { dialog, ctx, canvas, start };
 }
 
 function rect(c, color, x, y, w, h) {
@@ -151,7 +150,7 @@ export function insideStation(station, ways, ctx) {
     passengerMode(station, ctx, select.value);
   });
   v.dialog.append(board, gates, ride, drive);
-  let last, departure, direction, announced;
+  let last, departure, direction;
   v.start(() => {
     const now = ctx.now();
     if (last === now && current?.dirKey === select.value) return;
@@ -160,11 +159,6 @@ export function insideStation(station, ways, ctx) {
     const first = group.flatMap((svc) => nextArrivals(svc, svc.stopIndex.get(station.id), now, 1).map((a) => ({ ...a, svc })))
       .sort((a, b) => a.departIn - b.departIn)[0];
     current = first?.svc ?? group[0];
-    if (first && first.arriveIn <= 12 && first.tripId !== announced) {
-      announced = first.tripId;
-      v.sound.chime();
-      v.sound.say(t('Train to {name}', { name: current.terminus.name }));
-    }
     const count = ctx.passengers.waitingByService(station.id).find((q) => q.svcId === select.value)?.count ?? 0;
     if (direction !== select.value) departure = undefined;
     direction = select.value;
@@ -183,7 +177,19 @@ function windscreen(c, cab, color, destination, equipment) {
   const { run } = cab;
   const left = cab.remaining();
   const zScale = (z) => 420 / z;
-  const point = (x, y, z) => [400 + x * zScale(z), 145 + (1.85 - y) * zScale(z)];
+  // Integrate signed curvature along the next 120 m from the cab tangent.
+  const offsets = [0];
+  let heading = 0;
+  for (let z = 0; z < 168; z += 6) {
+    const bend = Math.max(-0.009, Math.min(0.009, cab.track(z + 3).bend));
+    offsets.push(offsets.at(-1) + 6 * Math.sin(heading + 3 * bend));
+    heading += 6 * bend;
+  }
+  const centre = (z) => {
+    const i = Math.floor(z / 6);
+    return 400 + (offsets[i] + (offsets[i + 1] - offsets[i]) * (z / 6 - i)) * zScale(z);
+  };
+  const point = (x, y, z) => [centre(z) + x * zScale(z), 145 + (1.85 - y) * zScale(z)];
   function face(fill, ...points) {
     c.fillStyle = fill;
     c.beginPath();
@@ -207,13 +213,15 @@ function windscreen(c, cab, color, destination, equipment) {
         face('#ffd661', [side * 1.6, 1, z], [side * 1.75, 1, z], [side * 1.75, 1, far], [side * 1.6, 1, far]);
       }
     }
-    rect(c, '#526072', 400 - 3.3 * s, 145 - 2.15 * s, 6.6 * s, 0.08 * s);
+    rect(c, '#526072', centre(z) - 3.3 * s, 145 - 2.15 * s, 6.6 * s, 0.08 * s);
     for (let d = far; d > z; d--) {
       const k = zScale(d);
-      rect(c, '#3c4855', 400 - 1.22 * k, 145 + 1.85 * k, 2.44 * k, 0.08 * k);
+      rect(c, '#3c4855', centre(d) - 1.22 * k, 145 + 1.85 * k, 2.44 * k, 0.08 * k);
+    }
+    for (const x of [-0.72, 0.72]) {
+      face('#abc0cd', [x, 0, far], [x + 0.08, 0, far], [x + 0.08, 0, z], [x, 0, z]);
     }
   }
-  for (const x of [-0.72, 0.72]) face('#abc0cd', [x, 0, 120], [x + 0.08, 0, 120], [x + 0.08, 0, 3], [x, 0, 3]);
   if (left < 160 && left > -5) {
     const z = left + 11;
     const [x, y] = point(1.95, 2.3, z);
@@ -223,7 +231,13 @@ function windscreen(c, cab, color, destination, equipment) {
   }
   rect(c, '#101d2b', 0, 0, 800, 44);
   rect(c, color, 0, 42, 800, 4);
-  label(c, destination, 22, 31, 26);
+  c.save();
+  c.beginPath(); c.rect(0, 0, 646, 42); c.clip();
+  label(c, destination, 22, 31, 25);
+  c.restore();
+  const track = cab.track();
+  rect(c, run.speed > track.cap + 0.3 ? '#be4029' : '#226555', 648, 3, 144, 36);
+  label(c, Math.round(track.cap * 3.6) + ' km/h', 663, 30, 23);
   if (equipment.lights) {
     const beam = c.createRadialGradient(400, 217, 1, 400, 217, 262);
     beam.addColorStop(0, '#fff3b543');
@@ -250,7 +264,7 @@ function windscreen(c, cab, color, destination, equipment) {
   }
   rect(c, '#101d2b', 0, 274, 800, 46);
   rect(c, '#23394b', 0, 271, 800, 6);
-  for (const [x, fraction, tint] of [[112, run.speed / run.limit, '#70e5c5'], [688, run.setting === 'brake' ? 1 : run.setting === 'power' ? 0.5 : 0, '#ffa865']]) {
+  for (const [x, fraction, tint] of [[112, run.speed / run.limit, '#70e5c5'], [688, (4 - run.notch) / 8, '#ffa865']]) {
     c.beginPath(); c.arc(x, 288, 62, 0, Math.PI * 2);
     c.fillStyle = '#102131'; c.fill();
     c.strokeStyle = '#526579'; c.lineWidth = 4; c.stroke();
@@ -263,16 +277,19 @@ function windscreen(c, cab, color, destination, equipment) {
     rect(c, tint, -2, -41, 4, 44); c.restore();
   }
   label(c, Math.round(run.speed * 3.6) + ' km/h', 80, 311, 16);
-  label(c, run.setting === 'power' ? 'P' : run.setting === 'brake' ? 'B' : 'N', 682, 311, 17);
-  const lever = run.setting === 'power' ? 0 : run.setting === 'brake' ? 2 : 1;
+  label(c, notchLabel(run.notch), 677, 311, 17);
+  const lever = 1 - run.notch / 4;
   rect(c, '#050f17', 535, 287, 70, 18);
   rect(c, '#b4c3cd', 534 + lever * 29, 282, 15, 28);
   rect(c, '#44546a', 200, 294, 305, 7);
   rect(c, '#6ae5c0', 200, 294, Math.min(305, 305 * run.position / run.distance), 7);
 }
 
+const notchLabel = (n) => n > 0 ? 'P' + n : n < 0 ? 'B' + -n : 'N';
+
 export function driveTrain(svc, index) {
   const v = view(t('Driver mode') + ' · ' + svc.line.code, t('Practice run · independent of the network clock'));
+  v.dialog.classList.add('rv-cab');
   const equipment = { lights: true, wiper: false, phase: 0 };
   const switches = el('div', 'rv-switches');
   for (const [key, title] of [['lights', t('Headlights')], ['wiper', t('Wiper')]]) {
@@ -284,9 +301,6 @@ export function driveTrain(svc, index) {
     control.setAttribute('aria-pressed', String(equipment[key]));
     switches.append(control);
   }
-  const horn = button('rv-horn', t('Horn'), v.sound.horn);
-  horn.disabled = true;
-  switches.append(horn);
   const cab = createCab(svc, index);
   const { run } = cab;
   const stops = svc.profile.stops;
@@ -300,23 +314,36 @@ export function driveTrain(svc, index) {
   });
   const message = el('div', 'rv-message');
   const controls = el('div', 'rv-controls');
-  const keys = { ArrowUp: 'power', ArrowDown: 'brake', ArrowRight: 'coast', d: 'doors', D: 'doors' };
+  const driveInfo = el('div', 'rv-info');
+  const lever = el('input', 'rv-lever');
+  lever.type = 'range';
+  lever.min = '-4';
+  lever.max = '4';
+  lever.step = '1';
+  lever.setAttribute('aria-label', t('Brake and power notches'));
+  const leverValue = el('b', 'rv-notch');
+  const leverBox = el('div', 'rv-lever-box');
+  leverBox.append(el('span', '', 'B4'), lever, el('span', '', 'P4'), leverValue);
+  const alignment = el('div', 'rv-alignment');
+  const pointer = el('i', '');
+  alignment.append(pointer);
+  const report = el('div', 'rv-report');
+  const keys = { ArrowUp: 'up', ArrowDown: 'down', e: 'emergency', E: 'emergency', ArrowRight: 'coast', d: 'doors', D: 'doors' };
   let paused = false;
   let rate = 1;
   const set = (action) => {
-    const before = run.phase;
     if (action === 'retry') {
       paused = false;
       cab.command(action);
     } else if (!paused) cab.command(action);
-    if (action === 'doors' && before !== run.phase) {
-      v.sound.chime(before === 'boarding');
-      v.sound.say(run.phase === 'boarding' ? stops[run.index + 1].station.name : t('Doors closing'));
-    }
     paint();
   };
+  lever.oninput = () => { cab.notch(+lever.value); paint(); };
+  const assist = button('rv-assist', t('Brake assist'), () => set('assist'));
+  const emergency = button('rv-emergency', t('Emergency · E'), () => set('emergency'));
+  switches.append(assist, emergency);
   const buttons = {};
-  for (const [action, title] of [['power', t('Power ↑')], ['coast', t('Coast →')], ['brake', t('Brake ↓')], ['doors', t('Doors · D')]]) {
+  for (const [action, title] of [['power', t('Full power')], ['coast', t('Coast →')], ['brake', t('Full brake')], ['doors', t('Doors · D')]]) {
     buttons[action] = button('rv-' + action, title, () => set(action));
     controls.append(buttons[action]);
   }
@@ -329,8 +356,14 @@ export function driveTrain(svc, index) {
   });
   const retry = button('', t('Retry segment'), () => set('retry'));
   footer.append(score, speed, pause, retry);
-  v.dialog.append(meters, message, controls, switches, footer);
+  v.dialog.append(driveInfo, meters, alignment, message, leverBox, controls, switches, footer, report);
+  const onVisibility = () => {
+    if (document.hidden) { paused = true; paint(); }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  v.dialog.addEventListener('close', () => document.removeEventListener('visibilitychange', onVisibility), { once: true });
   v.dialog.addEventListener('keydown', (event) => {
+    if (event.target === lever && event.key === 'ArrowLeft') return;
     if (event.altKey || event.ctrlKey || event.metaKey || !Object.hasOwn(keys, event.key)) return;
     event.preventDefault();
     if (!event.repeat) set(keys[event.key]);
@@ -345,33 +378,62 @@ export function driveTrain(svc, index) {
     const stopped = !run.speed && Math.abs(left) <= 5;
     const boarding = run.phase === 'boarding';
     windscreen(v.ctx, cab, svc.line.color, here + '   →   ' + next, equipment);
-    v.sound.speed(paused ? 0 : run.speed);
     readings[0].textContent = (run.speed * 3.6).toFixed(1) + ' km/h';
     readings[1].textContent = left.toFixed(1) + ' m';
     readings[2].textContent = brake.toFixed(1) + ' m';
     readings[3].textContent = Math.floor(run.elapsed) + ' / ' + Math.round(run.target) + ' s';
+    const track = cab.track();
+    const km = (n) => Math.round(n * 3.6);
+    const overspeed = run.speed > track.cap + 0.3;
+    const info = t('Limit {cap} · guide {guide} km/h', { cap: km(track.cap), guide: km(track.guide) });
+    driveInfo.textContent = info + '   ·   ' + t('Overspeed {n} s', { n: run.overspeed.toFixed(1) });
+    driveInfo.classList.toggle('warning', overspeed);
+    lever.disabled = !running || paused || run.emergency;
+    lever.value = String(run.notch);
+    leverValue.textContent = notchLabel(run.notch);
+    lever.setAttribute('aria-valuetext', leverValue.textContent);
+    assist.setAttribute('aria-pressed', String(run.assist));
+    assist.disabled = paused || !running;
+    emergency.disabled = paused || !running || !run.speed || run.emergency;
+    emergency.setAttribute('aria-pressed', String(run.emergency));
+    alignment.hidden = !running || left > 60;
+    // The green band is ±5 metres. The pointer shows the predicted stop.
+    const error = left - brake;
+    pointer.style.left = Math.min(99, Math.max(1, 50 - error * 2)) + '%';
     let hint = t('Stop within 5 m of the marker, then open the doors.');
     if (!run.speed && !stopped) hint = t('Select power to depart. Stop within 5 m of the marker.');
     // At constant speed the brake point advances by one metre per metre
     // travelled. Under power the stopping distance grows as well.
-    const closing = run.speed * (run.setting === 'power' && run.speed < run.limit ? 2 : 1);
+    const closing = run.speed * (run.setting === 'power' && run.speed < run.limit ? 1 + run.notch / 4 : 1);
     if (closing && run.setting !== 'brake' && left - brake <= closing * 5) {
       hint = t('Prepare to brake · {n} m to braking point', { n: Math.ceil(left - brake) });
     }
     if (run.speed && left - brake <= 5) hint = run.setting === 'brake' ? t('Braking') : t('Brake now');
-    if (stopped) hint = t('Open doors to board passengers');
+    if (run.speed && left <= 60 && (run.setting === 'brake' || error > 5)) hint = t('Predicted stop · {n} m from marker', { n: error.toFixed(1) });
+    if (run.speed > track.guide + 0.5 && !run.assist && run.setting !== 'brake') hint = t('Brake now');
+    if (run.setting === 'brake' && run.notch > -4 && error < -5) hint = t('Increase braking');
+    if (run.intervention && run.speed) hint = t('Brake assist active');
+    if (overspeed) hint = t('Above the limit · slow down');
+    if (run.emergency) hint = t('Emergency braking');
+    if (stopped) hint = t('Open doors to board passengers') + ' · ' + left.toFixed(1) + ' m';
     if (boarding) hint = run.dwell ? t('Boarding · {n} s', { n: Math.ceil(run.dwell) }) : t('Close doors to continue');
     if (run.phase === 'missed') hint = t('Past the marker · retry this segment');
     if (run.phase === 'finished') hint = t('Terminus reached');
     message.textContent = paused ? t('Paused') : hint;
-    message.classList.toggle('warning', run.phase === 'missed' || (running && run.speed > 0 && left - brake <= 5 && run.setting !== 'brake'));
+    message.classList.toggle('warning', run.phase === 'missed' || (running && (overspeed || run.emergency || (run.speed > 0 && left - brake <= 5 && run.setting !== 'brake' && !run.assist))));
     for (const [action, btn] of Object.entries(buttons)) {
-      btn.disabled = paused || (action === 'doors' ? !(running && stopped || boarding && !run.dwell) : !running);
-      btn.setAttribute('aria-pressed', String(action === 'doors' ? boarding : running && run.setting === action));
+      btn.disabled = paused || run.emergency || (action === 'doors' ? !(running && stopped || boarding && !run.dwell) : !running);
+      btn.setAttribute('aria-pressed', String(action === 'doors' ? boarding : running && run.setting === action && (action === 'coast' || Math.abs(run.notch) === 4)));
     }
     score.textContent = t('{n} points', { n: run.points });
     pause.textContent = paused ? t('Resume') : t('Pause');
     retry.disabled = run.phase === 'finished';
+    if (run.history.length > report.childElementCount) {
+      const leg = run.history.at(-1);
+      const delta = Math.round(leg.delay);
+      report.prepend(el('div', '', leg.station + ' · ' + leg.points + '/100 · ' + leg.error.toFixed(1) + ' m · ' +
+        (delta > 0 ? '+' : '') + delta + ' s' + (leg.assisted ? ' · ' + t('Brake assist') : '')));
+    }
   }
   v.start((dt) => {
     if (dt && (paused || ['missed', 'finished'].includes(run.phase))) return;
@@ -381,9 +443,7 @@ export function driveTrain(svc, index) {
     speed.textContent = actualRate === rate ? rate + '×' : '3× → 1×';
     if (!paused) {
       equipment.phase += dt * 3;
-      const before = run.position;
       cab.step(dt * actualRate);
-      if (!before && run.position) v.sound.say(t('Next station, {name}', { name: stops[run.index + 1].station.name }));
     }
     paint();
   });
@@ -438,9 +498,7 @@ export function passengerMode(origin, ctx, preferred) {
   const board = el('div', 'rv-board');
   const action = button('rv-action', '', act);
   const speeds = el('div', 'rv-switches');
-  let playback = 1;
   function rate(n) {
-    playback = n;
     clock(n);
     for (const b of speeds.children) b.setAttribute('aria-pressed', String(+b.value === n));
   }
@@ -453,7 +511,7 @@ export function passengerMode(origin, ctx, preferred) {
   v.dialog.addEventListener('close', () => clock(), { once: true });
   v.canvas.before(choose, dest);
   v.dialog.append(board, ticket, action, speeds);
-  let station = origin, options, svc, index, target, trip, ready, phase, lastStop, boarded, walkStart;
+  let station = origin, options, svc, index, target, trip, ready, phase, boarded, walkStart;
   function destinations() {
     const option = options[+choose.value];
     svc = option.svc;
@@ -488,9 +546,6 @@ export function passengerMode(origin, ctx, preferred) {
     const stops = svc.profile.stops.slice(index, i + 1);
     station = stops.at(-1).station;
     legs.push({ kind: 'ride', line: svc.line, from: stops[0].station.id, to: station.id, stops, board: boarded });
-    v.sound.speed(0);
-    v.sound.chime();
-    v.sound.say(station.name);
     rate(1);
     platform();
   }
@@ -505,7 +560,6 @@ export function passengerMode(origin, ctx, preferred) {
       choose.disabled = dest.disabled = true;
       phase = 'wait';
       action.textContent = t('Cancel boarding');
-      v.sound.chime();
     } else if (phase === 'wait') {
       station = legs.length ? ctx.network.stations.get(legs.at(-1).to) : origin;
       platform();
@@ -532,11 +586,6 @@ export function passengerMode(origin, ctx, preferred) {
       }
       const ratio = ctx.passengers.loadOf(tr.id) / ctx.passengers.capacityOf(svc);
       carriage(v.ctx, tr, now, ratio);
-      v.sound.speed(playback ? tr.speed ?? 0 : 0);
-      if (tr.next && tr.stopIndex !== lastStop) {
-        lastStop = tr.stopIndex;
-        v.sound.say(t('Next station, {name}', { name: tr.next.name }));
-      }
       status = tr.at.name + ' · ' + tn(target - tr.stopIndex, '{n} stop left', '{n} stops left') + ' · ' + Math.round(ratio * 100) + '%';
       action.textContent = tr.doors && tr.stopIndex > index ? t('Get off here') : t('Get off at next stop');
     } else if (options.length) {
@@ -566,8 +615,6 @@ export function passengerMode(origin, ctx, preferred) {
             phase = 'ride';
             trip = tr.id;
             boarded = now;
-            lastStop = null;
-            v.sound.chime();
           }
         }
       }
@@ -604,7 +651,6 @@ export function underground(line, ctx) {
     const index = select.selectedIndex;
     if (last !== index) {
       last = index;
-      v.sound.say(select.options[index].text);
       prev.disabled = !index;
       next.disabled = index === ids.length - 1;
     }

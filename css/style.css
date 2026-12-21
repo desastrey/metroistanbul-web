@@ -3835,7 +3835,6 @@ polyline.site-platform { fill: none; stroke-width: 3px; }
 .rv-ride, .rv-underground, .rail-view .rv-action { width: 100%; margin-top: 8px; }
 .rail-view .rv-action, .rail-view .rv-ride { background: #087764; }
 .rv-head strong { flex: 1; }
-.rv-head .rv-audio { font-size: 12px; white-space: nowrap; }
 .rv-profile, .rv-switches, .rv-depot label { display: flex; align-items: center; gap: 6px; }
 .rv-profile select { min-width: 0; }
 .rv-switches { margin: 8px 0; }
@@ -3845,3 +3844,22 @@ polyline.site-platform { fill: none; stroke-width: 3px; }
 .rv-depot label { justify-content: space-between; margin: 8px 0; }
 .rv-depot select { padding: 6px; min-width: 66px; font-size: 16px; border-radius: 6px; }
 .rv-pool { margin: 10px 0; padding-left: 10px; border-left: 3px solid #209683; }
+
+.rv-cab .rv-scene { max-height: 35dvh; object-fit: contain; }
+.rv-info { color: #afc7da; text-align: center; font-weight: 600; font-size: 13px; }
+.rv-info.warning { color: #ffad87; }
+.rv-lever-box { display: flex; gap: 10px; align-items: center; color: #bed0e1; font-weight: 650; font-size: 13px; margin-top: 6px; }
+.rv-lever { flex: 1; min-width: 0; height: 38px; cursor: pointer; margin: 0; accent-color: #7cd9c5; }
+.rv-lever:disabled { cursor: default; opacity: .5; }
+.rv-notch { min-width: 2.6em; text-align: center; background: #284459; color: #fff; padding: 5px; border-radius: 6px; }
+.rv-report div { padding: 8px 0; border-bottom: 1px solid #34465a; font-size: 13px; }
+.rv-cab .rv-emergency, .rv-cab .rv-emergency[aria-pressed=true] { background: #9d3529; border-color: #ff9476; }
+.rv-cab .rv-switches { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.rv-cab .rv-switches button { padding: 5px; }
+.rv-alignment { position: relative; margin: 10px 4px 14px; height: 10px; border-radius: 6px; background: linear-gradient(90deg,#556c82 40%,#21af87 40% 49.6%,white 49.6% 50.4%,#21af87 50.4% 60%,#b45543 60%); }
+.rv-alignment i { position: absolute; top: -4px; width: 4px; height: 18px; background: #ffd068; box-shadow: 0 0 0 2px #182231; border-radius: 3px; transform: translateX(-50%); }
+@media (max-width: 540px) {
+  .rv-cab .rv-switches { grid-template-columns: 1fr 1fr 1.55fr 1.35fr; }
+  .rv-cab .rv-info, .rv-cab .rv-switches button { font-size: 12px; }
+  .rv-cab .rv-controls { margin: 6px 0; }
+}
