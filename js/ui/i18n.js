@@ -191,7 +191,6 @@ export const TR = {
   'Simulated depth {n} m': 'Temsili derinlik {n} m',
   'Full screen': 'Tam ekran',
   'Exit full screen': 'Tam ekrandan çık',
-  'Loading map': 'Harita yükleniyor',
   'Resize panel': 'Panel boyutunu değiştir',
   'Active trains': 'Aktif trenler',
   'Late trains': 'Geciken trenler',

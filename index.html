@@ -25,6 +25,40 @@
   <link rel="preload" href="data/demand.json" as="fetch" crossorigin>
   <link rel="preload" href="data/landmarks.json" as="fetch" crossorigin>
   <link rel="modulepreload" href="js/main.js">
+  <link rel="modulepreload" href="js/app/accessView.js">
+  <link rel="modulepreload" href="js/app/busLine.js">
+  <link rel="modulepreload" href="js/app/closuresMap.js">
+  <link rel="modulepreload" href="js/app/critical.js">
+  <link rel="modulepreload" href="js/app/dayEvents.js">
+  <link rel="modulepreload" href="js/app/drawing.js">
+  <link rel="modulepreload" href="js/app/follow.js">
+  <link rel="modulepreload" href="js/app/link.js">
+  <link rel="modulepreload" href="js/app/meeting.js">
+  <link rel="modulepreload" href="js/app/menus.js">
+  <link rel="modulepreload" href="js/app/nearMe.js">
+  <link rel="modulepreload" href="js/app/page.js">
+  <link rel="modulepreload" href="js/app/points.js">
+  <link rel="modulepreload" href="js/app/reachMap.js">
+  <link rel="modulepreload" href="js/app/recording.js">
+  <link rel="modulepreload" href="js/app/rider.js">
+  <link rel="modulepreload" href="js/app/schematicMap.js">
+  <link rel="modulepreload" href="js/app/timeMap.js">
+  <link rel="modulepreload" href="js/app/timeline.js">
+  <link rel="modulepreload" href="js/app/tour.js">
+  <link rel="modulepreload" href="js/ui/panel/draw.js">
+  <link rel="modulepreload" href="js/ui/panel/line.js">
+  <link rel="modulepreload" href="js/ui/panel/meet.js">
+  <link rel="modulepreload" href="js/ui/panel/near.js">
+  <link rel="modulepreload" href="js/ui/panel/notices.js">
+  <link rel="modulepreload" href="js/ui/panel/overview.js">
+  <link rel="modulepreload" href="js/ui/panel/parts.js">
+  <link rel="modulepreload" href="js/ui/panel/reach.js">
+  <link rel="modulepreload" href="js/ui/panel/route.js">
+  <link rel="modulepreload" href="js/ui/panel/routeWays.js">
+  <link rel="modulepreload" href="js/ui/panel/station.js">
+  <link rel="modulepreload" href="js/ui/panel/tools.js">
+  <link rel="modulepreload" href="js/ui/panel/vehicles.js">
+  <link rel="modulepreload" href="js/share.js">
   <link rel="modulepreload" href="js/data/closures.js">
   <link rel="modulepreload" href="js/data/drawn.js">
   <link rel="modulepreload" href="js/data/faults.js">
@@ -126,16 +160,6 @@
   <meta name="apple-mobile-web-app-title" content="MetroIstanbul">
 </head>
 <body>
-  <div id="launch" role="status" aria-live="polite">
-    <svg viewBox="0 0 96 64" width="96" height="64" fill="none" stroke-linecap="round" stroke-width="7" aria-hidden="true">
-      <path stroke="#53e9ce" d="M8 46H22C43 46 44 14 65 14H88"/>
-      <path stroke="#80a7ff" d="M8 16H22C43 16 44 48 65 48H88"/>
-      <circle cx="44" cy="31" r="7" fill="#102339" stroke="white" stroke-width="4"/>
-    </svg>
-    <strong>Metro<span>Istanbul</span></strong>
-    <progress max="3" value="0" aria-label="Loading map" data-i18n-attr="aria-label"></progress>
-    <span data-i18n>Loading map</span>
-  </div>
   <header class="topbar">
     <h1 class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">

@@ -2,15 +2,12 @@ import { createCity, seasonFor } from './render/city.js';
 import { createStationSites } from './render/stationSites.js';
 import { attachTracks, buildNetwork, loadBuses, loadBusStops, loadCoastline, loadConstruction, loadDemand, loadLandmarks, loadLinesData, loadPlaces, loadRidership, loadMeetSpots, loadTracks, loadTraffic } from './data/loader.js';
 import { carTrip } from './sim/car.js';
-import { createParkRide } from './sim/parkRide.js';
-import { sideOf } from './sim/crossings.js';
 import { SLOT } from './sim/loads.js';
 import { openProjects } from './data/scenario.js';
-import { decodeDrawn, DRAWN_COLORS, drawnCode, drawnCost, drawnIndex, drawnLength, drawnProjects, encodeDrawn, MAX_DRAWN, nameLines } from './data/drawn.js';
-import { createDrawMode } from './ui/draw.js';
-import { applyClosures, applyServiceChanges, closureKey, decodeClosures, encodeClosures, moveRidership } from './data/closures.js';
-import { EVENTS, audience, eventTrips } from './sim/events.js';
-import { createSeaWeather, SEA_WEATHER } from './sim/seaWeather.js';
+import { drawnIndex, drawnProjects, encodeDrawn } from './data/drawn.js';
+import { applyClosures, applyServiceChanges, closureKey, encodeClosures, moveRidership } from './data/closures.js';
+import { EVENTS } from './sim/events.js';
+import { SEA_WEATHER } from './sim/seaWeather.js';
 import { createEstimator } from './sim/estimates.js';
 import { historyYears, lineSpeeds, networkInYear } from './data/history.js';
 import { createLive } from './data/live.js';
@@ -19,24 +16,18 @@ import { loadFacilities } from './data/facilities.js';
 import { createSaved } from './data/saved.js';
 import { createParkSpaces, loadParks } from './data/parks.js';
 import { loadTimetables, withTimetables } from './data/timetables.js';
-import { createHistoryLayer } from './render/historyLayer.js';
-import { createTimeline } from './ui/timeline.js';
-import { HILLSHADE, ON_PHONE, projectStations, renderMap, SAVED_BANDS, savedBand } from './render/mapRenderer.js';
+import { HILLSHADE, projectStations, renderMap } from './render/mapRenderer.js';
 import { createViewport } from './render/viewport.js';
-import { schematicInput, schematicLayout, schematicLayoutAsync } from './render/schematic.js';
-import { createTrainRenderer } from './render/trainRenderer.js';
 import { PEOPLE_COLORS, createJourneyPlayer } from './render/journeyPlayer.js';
 import { createGuide } from './ui/guide.js';
 import { createReminders } from './ui/reminders.js';
 import { busesAt } from './sim/busFleet.js';
-import { busLinks, busTitle } from './ui/busPanel.js';
 import { loadWalkGraph } from './sim/walkgraph.js';
 import { loadRoadGraph } from './sim/roadgraph.js';
-import { carLoads } from './model/train.js';
 import { configureDispatch } from './sim/dispatch.js';
 import { signalLayer, flowLayer, gullLayer, shipLayer, walkerLayer } from './render/extras.js';
 import { createSimulation } from './sim/simulation.js';
-import { buildServices, insideWindow, nightMetroAfter, refreshGeometry } from './sim/scheduler.js';
+import { buildServices, insideWindow, nightMetroAfter } from './sim/scheduler.js';
 import { dateOf, dayKey, dayOf, hasDates, holidayOf, mondayOf, setCalendar } from './sim/calendar.js';
 import { holidayOn, holidaysFrom } from './data/holidays.js';
 import { createClock } from './sim/clock.js';
@@ -44,334 +35,125 @@ import { BASE_SPAWN_RATE, SERVICE_HOURS, SPEEDS, WARMUP_SECONDS, WEEKDAYS } from
 import { useDemandCurve } from './sim/demand.js';
 import { createRouter } from './sim/routing.js';
 import { createPlanner } from './sim/planner.js';
-import { accessCurve, linkCells, readAccess } from './sim/access.js';
-import { ACCESS_CUT } from './sim/accessMap.js';
+import { readAccess } from './sim/access.js';
 import { distanceFare, todayInIstanbul } from './sim/fares.js';
-import { WALK_FAR, allTheWay, formatPoint, isPoint, metresBetween as pointMetres, onWater, parsePoint, sameSide, walkLinks, walkSeconds } from './sim/points.js';
+import { isPoint } from './sim/points.js';
 import { createPassengerSim } from './sim/passengers.js';
 import { createIncidents } from './sim/incidents.js';
 import { createControls } from './ui/controls.js';
 import { createSidePanel } from './ui/sidePanel.js';
-import { lineLabel, registerLineLabels, textOn, transferLabel, uniqueByLabel } from './ui/labels.js';
-import { setLang, lang, t as tr, translatePage, weekdayShort } from './ui/i18n.js';
-import { playIntro } from './ui/intro.js';
+import { lineLabel, registerLineLabels } from './ui/labels.js';
+import { lang, t as tr } from './ui/i18n.js';
 import { createBoard } from './ui/board.js';
-import { formatCount, formatEta, incidentLabel, incidentPlace } from './ui/labels.js';
+import { incidentLabel, incidentPlace } from './ui/labels.js';
 import { formatClock } from './sim/clock.js';
 import { midMonthDay, sunTimes } from './sim/sun.js';
-import { createWeather } from './render/weather.js';
 import { createColumns } from './render/columns.js';
-import { createLineLegend } from './ui/lineLegend.js';
-import { createConstructionMenu, createHelp, createLinesMenu, createMapStyleSwitch, createSearch, createThemeToggle, createViewMenu } from './ui/topbar.js';
-import { createPalette, PALETTE_KEYS } from './ui/palette.js';
+import { createLinesMenu } from './ui/topbar.js';
 import { createSheet } from './ui/sheet.js';
-import { smoothSegs } from './model/path.js';
 import { createBasemap } from './render/basemap.js';
 import { createStreets } from './render/streets.js';
-
-const svg = document.getElementById('map');
-const wrap = document.getElementById('map-wrap');
-const tooltip = document.getElementById('tooltip');
-const errorBox = document.getElementById('error');
-const panelEl = document.getElementById('side-panel');
-const panelToggle = document.getElementById('panel-toggle');
-
-const TRAIN_HIT_PX = 10; // click radius around a train, in screen pixels
-const PANEL_REFRESH_MS = 250;
-
-const PANEL_WIDTH = 340; // keep in sync with .side-panel width + margin in style.css
-const NARROW = 700; // below this the panel is a bottom sheet
-const LOW = 500; // a phone held sideways (css: max-height 500px)
-
-// note: optional extra line (e.g. travel time in the travel-time view).
-function showTooltip(station, dot, colorOf, note) {
-  const name = document.createElement('div');
-  name.className = 't-name';
-  name.textContent = station.name;
-
-  const badges = document.createElement('div');
-  badges.className = 't-lines';
-  for (const code of uniqueByLabel(station.lines)) {
-    const b = document.createElement('span');
-    b.className = 'badge';
-    b.style.background = colorOf.get(code);
-    b.style.color = textOn(colorOf.get(code));
-    b.textContent = lineLabel(code);
-    badges.append(b);
-  }
-
-  tooltip.replaceChildren(name, badges);
-
-  if (note) {
-    const n = document.createElement('div');
-    n.className = 't-note';
-    n.textContent = note;
-    tooltip.append(n);
-  }
-
-  if (station.transfers.size) {
-    const transfers = document.createElement('div');
-    transfers.className = 't-transfers';
-    transfers.textContent = tr('Transfers: ') + [...station.transfers].map(transferLabel).join(', ');
-    tooltip.append(transfers);
-  }
-
-  // Place above the dot, flip below if there is no room, clamp horizontally.
-  const box = wrap.getBoundingClientRect();
-  const d = dot.getBoundingClientRect();
-  const cx = d.left + d.width / 2 - box.left;
-  const tw = tooltip.offsetWidth;
-  const th = tooltip.offsetHeight;
-  const gap = 10;
-  let top = d.top - box.top - th - gap;
-  if (top < 8) top = d.bottom - box.top + gap;
-  const left = Math.min(Math.max(cx - tw / 2, 8), box.width - tw - 8);
-  tooltip.style.left = `${left}px`;
-  tooltip.style.top = `${top}px`;
-  tooltip.classList.add('show');
-}
-
-function hideTooltip() {
-  tooltip.classList.remove('show');
-}
-
-const launch = document.getElementById('launch');
-function showError(err) {
-  launch.remove();
-  const isFile = location.protocol === 'file:';
-  errorBox.replaceChildren();
-  const title = document.createElement('strong');
-  title.textContent = tr('Could not load the network data.');
-  const msg = document.createElement('p');
-  if (isFile) {
-    msg.append(tr('Browsers block loading JSON from file://. Start a local server in the project folder, for example '));
-    const code = document.createElement('code');
-    code.textContent = 'python3 -m http.server 8000';
-    msg.append(code, tr(', then open http://localhost:8000.'));
-  } else {
-    msg.textContent = String(err?.message ?? err);
-  }
-  errorBox.append(title, msg);
-  errorBox.hidden = false;
-}
-
-const DAY = 86400;
-// Where the schematic map has these names, [lng, lat]: clear of its lines and of the top bar.
-const DIAGRAM_NAMES = { Boğaziçi: [29.072, 41.15], Karadeniz: [29.36, 41.245] };
-
-// Parse the shareable link (#map=zoom/lat/lng&t=HHMM&day=fri&station=id|line=code).
-function readLink() {
-  const p = new URLSearchParams(location.hash.slice(1));
-  const out = {};
-  const m = /^([\d.]+)\/(-?[\d.]+)\/(-?[\d.]+)$/.exec(p.get('map') ?? '');
-  if (m) out.map = { zoom: Number(m[1]), lat: Number(m[2]), lng: Number(m[3]) };
-  const t = /^(\d{2})(\d{2})$/.exec(p.get('t') ?? '');
-  if (t && Number(t[1]) < 24 && Number(t[2]) < 60) out.t = Number(t[1]) * 3600 + Number(t[2]) * 60;
-  const day = WEEKDAYS.findIndex((d) => d.toLowerCase() === (p.get('day') ?? '').toLowerCase());
-  if (day >= 0) out.weekday = day;
-  // A date (sim/calendar.js): its day of the week and its month go before day and month.
-  const date = p.get('date') ?? '';
-  if (/^20\d\d-\d\d-\d\d$/.test(date) && !Number.isNaN(Date.parse(date))) out.date = date;
-  const month = Number(p.get('month'));
-  if (month >= 1 && month <= 12) out.month = month;
-  if (p.get('station')) out.station = p.get('station');
-  if (p.get('line')) out.line = p.get('line');
-  if (p.get('bus')) out.bus = p.get('bus');
-  if (p.get('from')) out.from = p.get('from');
-  if (p.get('to')) out.to = p.get('to');
-  if (p.get('via')) out.via = p.get('via').split(',').filter(Boolean);
-  out.stepFree = p.get('stepfree') === '1';
-  out.park = p.get('park') === '1'; // (park and ride: sim/parkRide.js)
-  if (p.get('reach')) out.reach = p.get('reach');
-  if (p.get('meet')) out.meet = p.get('meet').split(',').filter(Boolean);
-  out.schematic = p.get('view') === 'schematic';
-  // Map style (View menu): clean, terrain or satellite; standard when left out.
-  if (['standard', 'clean', 'terrain', 'satellite'].includes(p.get('style'))) out.style = p.get('style');
-  // What-if: lines under construction to run as if open (codes from construction.json).
-  out.fleets = {};
-  for (const spec of (p.get('fleet') ?? '').split(',')) {
-    if (!/^M(?:[2-9]|1[0-2])-[0-9]{1,2}-[0-9]{1,2}$/.test(spec)) continue;
-    const [code, total, maintenance] = spec.split('-');
-    if (+maintenance <= +total && +total <= 24) out.fleets[code] = { total: +total, maintenance: +maintenance };
-  }
-  out.orders = (p.get('orders') ?? '').split(',').filter((v) => /^M(?:[2-9]|1[0-2])-[01]-[0-6]-[0-9]{1,5}$/.test(v)).map((v) => {
-    const [code, dir, day, start] = v.split('-');
-    return { code, dir: +dir, day: +day, start: +start };
-  });
-  out.dispatch = (p.get('dispatch') ?? '').split(',').filter(Boolean);
-  out.open = (p.get('open') ?? '').split(',').filter(Boolean);
-  // Lines drawn on the map (data/drawn.js).
-  out.draw = decodeDrawn(p.get('draw'));
-  // Stations and stretches of line taken out of service (data/closures.js).
-  out.closed = decodeClosures(p.get('closed'));
-  // An event day (sim/events.js).
-  out.attendance = [25, 50, 75, 100].includes(+p.get('attendance')) ? +p.get('attendance') : 100;
-  out.stagger = p.get('stagger') === '1';
-  out.dwell = (p.get('dwell') ?? '').split(',');
-  if (p.get('event')) out.event = p.get('event');
-  // Weather at sea that stops the ferries (sim/seaWeather.js): off, or one kind every day;
-  // by the month's chances when left out.
-  if (p.get('sea')) out.sea = p.get('sea');
-  // Timeline: the network as it was in this year.
-  if (/^\d{4}$/.test(p.get('year') ?? '')) out.year = Number(p.get('year'));
-  return out;
-}
-
-// Language and theme first, so the page doesn't flash English or the wrong colors while data loads.
-translatePage();
-createThemeToggle(document.getElementById('theme-toggle'));
-(function languageToggle() {
-  const button = document.getElementById('lang-toggle');
-  const other = lang === 'tr' ? 'en' : 'tr';
-  button.querySelector('.label').textContent = other === 'en' ? 'English (US)' : 'Türkçe';
-  button.title = tr('Change language');
-  button.addEventListener('click', () => setLang(other));
-})();
-
-// Phones: the top bar's buttons sit in one menu (css: max-width 700px). Route, Meet and
-// the link close it; Lines and View open inside it.
-(function topbarMenu() {
-  const toggle = document.getElementById('menu-toggle');
-  const menu = document.getElementById('topbar-actions');
-  // Compact (one menu button) whenever the buttons don't fit in a row: try the full
-  // bar, and fold it if anything sticks out or the search box gets too narrow.
-  const bar = menu.closest('.topbar');
-  const fit = () => {
-    const wasOpen = menu.classList.contains('open');
-    bar.classList.remove('compact');
-    const search = bar.querySelector('.search');
-    const overflows =
-      window.innerWidth <= 700 ||
-      bar.scrollWidth > bar.clientWidth + 1 ||
-      menu.getBoundingClientRect().right > window.innerWidth ||
-      search.getBoundingClientRect().width < 220; // the search box squeezed to nothing
-    bar.classList.toggle('compact', overflows);
-    if (!overflows && wasOpen) setOpen(false);
-  };
-  new ResizeObserver(fit).observe(bar);
-  window.addEventListener('resize', fit);
-  document.fonts?.ready.then(fit);
-  const setOpen = (open) => {
-    menu.classList.toggle('open', open);
-    toggle.setAttribute('aria-expanded', String(open));
-  };
-  toggle.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setOpen(!menu.classList.contains('open'));
-  });
-  document.addEventListener('click', (e) => {
-    if (menu.classList.contains('open') && !menu.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
-  });
-  for (const id of ['route-toggle', 'meet-toggle', 'draw-toggle', 'history-toggle', 'share-link', 'help-toggle', 'palette-toggle']) document.getElementById(id).addEventListener('click', () => setOpen(false));
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') setOpen(false);
-  });
-
-  // The "⋯" menu on the bar (language, theme, the link, help; css .more-menu): the link and
-  // help close it, the theme stays open to be clicked again.
-  const more = document.getElementById('more-toggle');
-  const moreBox = more.closest('.more-menu');
-  const setMore = (open) => {
-    moreBox.classList.toggle('open', open);
-    more.setAttribute('aria-expanded', String(open));
-  };
-  more.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setMore(!moreBox.classList.contains('open'));
-  });
-  document.addEventListener('click', (e) => {
-    if (moreBox.classList.contains('open') && !moreBox.contains(e.target)) setMore(false);
-  });
-  for (const id of ['share-link', 'help-toggle', 'palette-toggle']) document.getElementById(id).addEventListener('click', () => setMore(false));
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') setMore(false);
-  });
-})();
-
-// The map's tools (schematic, 3D, tour, video, picture) in a menu beside the zoom buttons
-// (index.html .tools-panel): it closes when one is picked, on Esc or a click elsewhere. Its
-// button has a dot while one of them is on (the schematic map, 3D, a recording).
-(function mapToolsMenu() {
-  const toggle = document.getElementById('tools-toggle');
-  const panel = document.getElementById('tools-panel');
-  const setOpen = (open) => {
-    panel.hidden = !open;
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.closest('.zoom-controls').classList.toggle('tools-open', open); // above the panel button, the legend
-  };
-  toggle.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setOpen(panel.hidden);
-  });
-  panel.addEventListener('click', (e) => {
-    if (e.target.closest('button')) setOpen(false);
-  });
-  document.addEventListener('click', (e) => {
-    if (!panel.hidden && !panel.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
-  });
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !panel.hidden) setOpen(false);
-  });
-  const items = [...panel.querySelectorAll('[aria-pressed]')];
-  const mark = () => toggle.classList.toggle('has-on', items.some((b) => b.getAttribute('aria-pressed') === 'true'));
-  const watch = new MutationObserver(mark);
-  for (const b of items) watch.observe(b, { attributes: true, attributeFilter: ['aria-pressed'] });
-  mark();
-})();
-
-// Keep an exit button even where browser fullscreen is unavailable (mobile
-// Safari, embedded previews). Native Escape and switching tabs also restore UI.
-(function mapFocus() {
-  const button = document.getElementById('focus-map');
-  const root = document.documentElement;
-  let native = false;
-  const active = () => root.classList.contains('focus-map');
-  const show = (on) => {
-    root.classList.toggle('focus-map', on);
-    button.setAttribute('aria-pressed', String(on));
-    button.title = on ? tr('Exit full screen') : tr('Full screen');
-    button.setAttribute('aria-label', button.title);
-    if (on) button.focus({ preventScroll: true });
-  };
-  const toggle = async () => {
-    if (active()) {
-      show(false);
-      if (native && document.fullscreenElement === root) await document.exitFullscreen().catch(() => {});
-      return;
-    }
-    show(true);
-    if (!document.fullscreenEnabled || document.fullscreenElement) return;
-    try {
-      await root.requestFullscreen();
-      native = true;
-      if (!active() && document.fullscreenElement === root) await document.exitFullscreen();
-    } catch { native = false; }
-  };
-  button.addEventListener('click', toggle);
-  document.addEventListener('fullscreenchange', () => {
-    if (native && !document.fullscreenElement) {
-      native = false;
-      show(false);
-    }
-  });
-  window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.target.closest?.('input,textarea,select,[contenteditable=true]') || document.querySelector('dialog[open]')) return;
-    if (e.key.toLowerCase() === 'f' || (active() && e.key === 'Escape')) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      toggle();
-    }
-  }, true);
-})();
-
-// The big files for offline use, fetched once the page has settled (sw.js LATER); not for
-// someone saving data.
-function keepForOffline() {
-  if (!('serviceWorker' in navigator) || navigator.connection?.saveData) return;
-  navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ keep: ON_PHONE ? 'phone' : 'computer' }));
-}
+import { createRider } from './app/rider.js';
+import { createTimeMap } from './app/timeMap.js';
+import { createReachMap } from './app/reachMap.js';
+import { createPoints } from './app/points.js';
+import { createMenus } from './app/menus.js';
+import { createSchematicMap } from './app/schematicMap.js';
+import { createDayEvents } from './app/dayEvents.js';
+import { createMeeting } from './app/meeting.js';
+import { createBusLine } from './app/busLine.js';
+import { createDrawing } from './app/drawing.js';
+import { createCritical } from './app/critical.js';
+import { createAccessView } from './app/accessView.js';
+import { createFollow } from './app/follow.js';
+import { createRecording } from './app/recording.js';
+import { createTour } from './app/tour.js';
+import { createNearMe } from './app/nearMe.js';
+import { createClosuresMap } from './app/closuresMap.js';
+import { createLink } from './app/link.js';
+import { createTimelineView } from './app/timeline.js';
+import { DAY, hideTooltip, keepForOffline, LOW, NARROW, PANEL_REFRESH_MS, PANEL_WIDTH, panelEl, panelToggle, readLink, showError, showTooltip, svg, TRAIN_HIT_PX, wrap } from './app/page.js';
 
 async function main() {
+  // What the parts in js/app/ share: each takes this, and adds what the others use of it.
+  const hub = {
+    berthOf, clearFocus, closureName, draw, drawCity, frame, frameBox, frameLine, freeMiddle, goRealTime, incidentsChanged, isRealTime, jumpTo,
+    plannerFor, revealPoint, selectLine, setClosures, setFollow, setPanelOpen, setScenario, setTilt, showFocus, showToast, updateCrowding,
+    updateDaylight, updateWeatherLook, vehicles, visibleFraction, warmUp,
+    get linkState() { return linkState; },
+    get coastline() { return coastline; },
+    get construction() { return construction; },
+    get places() { return places; },
+    get buses() { return buses; },
+    get traffic() { return traffic; },
+    get meetSpotsData() { return meetSpotsData; },
+    get years() { return years; },
+    get pastYear() { return pastYear; },
+    get inYear() { return inYear; },
+    get drawn() { return drawn; },
+    get drawnName() { return drawnName; },
+    get drawnRun() { return drawnRun; },
+    get scenario() { return scenario; },
+    get openedCodes() { return openedCodes; },
+    get serviceChanges() { return serviceChanges; },
+    get closed() { return closed; }, set closed(v) { closed = v; },
+    get network() { return network; },
+    get colorOf() { return colorOf; },
+    get bounds() { return bounds; },
+    get scheduleUrlUpdate() { return scheduleUrlUpdate; }, set scheduleUrlUpdate(v) { scheduleUrlUpdate = v; },
+    get viewport() { return viewport; },
+    get hiddenNow() { return hiddenNow; },
+    get sites() { return sites; },
+    get panel() { return panel; },
+    get forecastChanged() { return forecastChanged; }, set forecastChanged(v) { forecastChanged = v; },
+    get forecast() { return forecast; },
+    get parks() { return parks; },
+    get parkSpaces() { return parkSpaces; },
+    get saved() { return saved; },
+    get pressedEnd() { return pressedEnd; },
+    get map() { return map; },
+    get basemap() { return basemap; },
+    get basemapView() { return basemapView; },
+    get initialView() { return initialView; }, set initialView(v) { initialView = v; },
+    get boundsOf() { return boundsOf; },
+    get geoHome() { return geoHome; },
+    get railIds() { return railIds; },
+    get homeBounds() { return homeBounds; }, set homeBounds(v) { homeBounds = v; },
+    get fitted() { return fitted; },
+    get goHome() { return goHome; },
+    get stillFitted() { return stillFitted; },
+    get sim() { return sim; },
+    get fleets() { return fleets; },
+    get orders() { return orders; },
+    get dwell() { return dwell; },
+    get dispatch() { return dispatch; },
+    get timed() { return timed; },
+    get closedNowAll() { return closedNowAll; },
+    get planner() { return planner; },
+    get passengers() { return passengers; },
+    get extras() { return extras; },
+    get player() { return player; },
+    get guide() { return guide; },
+    get estimate() { return estimate; },
+    get minuteNow() { return minuteNow; },
+    get incidents() { return incidents; },
+    get whatIf() { return whatIf; },
+    get start() { return start; },
+    get clock() { return clock; },
+    get month() { return month; },
+    get sun() { return sun; },
+    get controls() { return controls; },
+    get warmSince() { return warmSince; },
+    get onPanelLayout() { return onPanelLayout; }, set onPanelLayout(v) { onPanelLayout = v; },
+    get focusedLine() { return focusedLine; },
+    get LINE_MIN_SPAN() { return LINE_MIN_SPAN; },
+    get columns() { return columns; },
+    get tiltOn() { return tiltOn; },
+    get lineLegend() { return lineLegend; }, set lineLegend(v) { lineLegend = v; },
+    get banner() { return banner; },
+    get vehicleById() { return vehicleById; },
+  };
+
   const linkState = readLink();
   let raw;
   let coastline;
@@ -392,7 +174,6 @@ async function main() {
     showError(err);
     return;
   }
-  launch.querySelector('progress').value = 1;
   performance.mark('mi:data'); // (startup timings: data loaded, map drawn, running)
 
   // Metro İstanbul's own timetable on its lines (data/timetables.js).
@@ -502,8 +283,8 @@ async function main() {
   function zoomToSite(point) {
     const { lng, lat } = point;
     sites?.focus(point.id ? null : point);
-    schematicWait = false;
-    setSchematic(false, { animate: false });
+    hub.schematicWait = false;
+    hub.setSchematic(false, { animate: false });
     const v = viewport.getView();
     const metresPerPx = viewport.unitsPerPixel() * bounds.metresPerUnit;
     viewport.flyTo(...bounds.project(lng, lat), v.zoom * Math.max(1, metresPerPx / 1.25), ...freeMiddle());
@@ -535,7 +316,7 @@ async function main() {
     landmarks,
     population: demand?.districts,
     onLineClick: (code, e) => {
-      if (viewport.didMove() || fillRouteAt(e)) return;
+      if (viewport.didMove() || hub.fillRouteAt(e)) return;
       selectLine(code);
     },
     // The load bands of the line panel's profile: pointing at one shows its stretch there.
@@ -546,13 +327,12 @@ async function main() {
     project: bounds.project,
     onHover: (station, dot) => {
       if (!station || viewport.isDragging()) hideTooltip();
-      else showTooltip(station, dot, colorOf, reachNote(station) ?? accessNote(station));
+      else showTooltip(station, dot, colorOf, hub.reachNote(station) ?? hub.accessNote(station));
     },
     onClick: (station) => {
-      if (!viewport.didMove()) selectStation(station, { end: pressedEnd });
+      if (!viewport.didMove()) hub.selectStation(station, { end: pressedEnd });
     },
   });
-  launch.querySelector('progress').value = 2;
   performance.mark('mi:map');
 
   // Map tiles under the network, loaded for the view each time the map settles (below,
@@ -649,109 +429,7 @@ async function main() {
     return { nx: b.nx, ny: b.ny, ox: b.ox, oy: b.oy, slot, w: 1 - x * x * (3 - 2 * x) }; // (eased)
   }
 
-  // ---- Following a passenger (the rider panel): where they are, a marker, the camera ----
-  // Where the passenger followed is at time t: on their vehicle, along a walk or a bus ride
-  // (straight between the stations), or at a station. null when there is nobody.
-  function riderPoint(t) {
-    const p = passengers.tracked();
-    if (!p) return null;
-    const last = p.log.at(-1);
-    if (last.kind === 'board') {
-      const v = trainList.find((x) => x.id === last.trip);
-      if (v) return { x: v.x, y: v.y };
-    }
-    if ((last.kind === 'walk' || last.kind === 'bus') && last.until > last.t) {
-      const a = network.stations.get(last.from);
-      const b = network.stations.get(last.to);
-      const f = Math.min(1, Math.max(0, (t - last.t) / (last.until - last.t)));
-      if (a && b) return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
-    }
-    const st = network.stations.get(last.at ?? p.dest);
-    return st ? { x: st.x, y: st.y } : null;
-  }
-  let riderFollow = true; // the map keeps the passenger in view
-  const riderShown = () => panel?.view().kind === 'rider' && passengers.tracked();
-  // On the vehicle canvas, over the vehicles: a pin with a person in it, and rings spreading.
-  const riderLayer = {
-    over: true,
-    draw({ ctx, toScreen, now }) {
-      if (!riderShown()) return;
-      const at = riderPoint(clock.time);
-      if (!at) return;
-      const [x, y] = toScreen(at.x, at.y);
-      const phase = reducedMotionOn ? 0.5 : (now % 1600) / 1600;
-      ctx.strokeStyle = RIDER_COLOR;
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = 0.7 * (1 - phase);
-      ctx.beginPath();
-      ctx.arc(x, y, 9 + 16 * phase, 0, 2 * Math.PI);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = RIDER_COLOR;
-      ctx.strokeStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(x, y, 9, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
-      // (the person: a head and shoulders)
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(x, y - 2.6, 2.4, 0, 2 * Math.PI);
-      ctx.moveTo(x + 4.6, y + 5);
-      ctx.arc(x, y + 5, 4.6, 0, Math.PI, true);
-      ctx.fill();
-    },
-  };
-  const RIDER_COLOR = '#e5336b';
-  const reducedMotionOn = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-  function startRider() {
-    const p = passengers.track(clock.time);
-    if (!p) {
-      showToast(tr('Nobody is waiting for a train right now.'));
-      return;
-    }
-    setFollow(null);
-    clearFocus();
-    clearOverlays();
-    map.setSelected(null);
-    trains.setSelected(null);
-    riderFollow = true;
-    panel.show({ kind: 'rider' });
-    setPanelOpen(true);
-    const at = riderPoint(clock.time);
-    if (at) viewport.flyTo(at.x, at.y, Math.max(viewport.getView().zoom, 7), ...freeMiddle(), 900, { smooth: true });
-  }
-  function updateRider() {
-    if (!riderFollow || !riderShown()) return;
-    const at = riderPoint(clock.time);
-    if (at) viewport.panTo(at.x, at.y, ...freeMiddle());
-  }
-
-  // `passengers` is created below; these callbacks only run once the loop starts.
-  // Vehicles are drawn on a canvas over the map (see trainRenderer.js).
-  const trains = createTrainRenderer(document.getElementById('trains'), {
-    view: () => viewport.origin(),
-    // Vehicles fade while a route or the travel-time map is shown.
-    isRouteMode: () => svg.classList.contains('route-mode') || svg.classList.contains('reach-mode'),
-    sideOffset: map.sideOffset,
-    stationMark: map.stationMark,
-    berth: berthOf,
-    loadsByCar: (t, n) => carLoads(passengers.loadOf(t.id), passengers.capacityOf(t.service), n),
-    loadOf: (t) => (t.bus ? passengers.busFill(t.link, clock.time) : passengers.loadOf(t.id) / passengers.capacityOf(t.service)),
-  });
-
-  const scaleBar = document.getElementById('scale-bar');
-  const scaleLine = scaleBar.querySelector('.scale-line');
-  const scaleLabel = scaleBar.querySelector('.scale-label');
-  // Longest "nice" distance (1, 2 or 5 × 10^n m) that fits in ~110 px.
-  function updateScaleBar(upp) {
-    const metresPerPx = upp * bounds.metresPerUnit;
-    const max = metresPerPx * 110;
-    const pow = 10 ** Math.floor(Math.log10(max));
-    const nice = [5, 2, 1].map((m) => m * pow).find((v) => v <= max) ?? pow;
-    scaleLine.style.width = `${Math.round(nice / metresPerPx)}px`;
-    scaleLabel.textContent = nice >= 1000 ? `${nice / 1000} km` : `${nice} m`;
-  }
+  createRider(hub); // js/app/rider.js
 
   let userMoved = false; // the user has panned or zoomed the map
   let initialView = null; // puts back the view the page opened with
@@ -766,8 +444,8 @@ async function main() {
     // stations, names and line offsets are laid out again once it settles. Vehicles are
     // drawn on their own canvas every frame anyway, so they follow at once.
     onChange: (upp, zoom, settled, ended) => {
-      trains.setScale(upp, zoom);
-      updateScaleBar(upp);
+      hub.trains.setScale(upp, zoom);
+      hub.updateScaleBar(upp);
       // (Tiles of a closer zoom level once the gesture ends; of a farther one at once, or
       // hundreds of fine tiles would be drawn tiny meanwhile.)
       updateTiles(ended || (settled && settledUpp !== null && upp > settledUpp));
@@ -788,10 +466,10 @@ async function main() {
       userMoved = true;
       hideTooltip();
       // Dragging the map stops following a vehicle (zooming doesn't).
-      if (following && viewport.isDragging()) setFollow(null);
+      if (hub.following && viewport.isDragging()) setFollow(null);
       // (and keeping the passenger followed in view: the panel's button turns it back on)
-      if (riderFollow && viewport.isDragging() && riderShown()) {
-        riderFollow = false;
+      if (hub.riderFollow && viewport.isDragging() && hub.riderShown()) {
+        hub.riderFollow = false;
         panel.refresh?.();
       }
     },
@@ -924,18 +602,18 @@ async function main() {
   let guideClosedPanel = false;
   const guideLayer = { over: true, draw: (env) => guide?.layer.draw(env) };
   city = createCity(svg, bounds, traffic, extras, () => ({
-    time: clock.time, motion: reducedMotionOn ? 0 : motionMs, night: Math.max(0, lastNight),
+    time: clock.time, motion: hub.reducedMotionOn ? 0 : motionMs, night: Math.max(0, hub.lastNight),
     visible: geoMap() && !player?.playing() && !pastYear,
   }));
-  trains.setLayers([
+  hub.trains.setLayers([
     city,
     // (none of them while a journey plays: only its people and their vehicles then)
     signalLayer(sim.services.filter((s) => s.dispatch), () => clock.time, (s) => !hiddenNow.has(s.line.code) && !player?.playing()),
     flowLayer({ network, services: sim.services, passengers, scale: passengers.ridership?.scale ?? 1, time: () => clock.time, visible: () => extras.flow && !player?.playing(), motion: () => motionMs }),
-    shipLayer({ project: bounds.project, time: () => clock.time, visible: () => extras.ships && geoMap() && !player?.playing(), metresPerUnit: () => bounds.metresPerUnit, closed: (t) => Boolean(sea.at(t)?.kind.ships) }),
+    shipLayer({ project: bounds.project, time: () => clock.time, visible: () => extras.ships && geoMap() && !player?.playing(), metresPerUnit: () => bounds.metresPerUnit, closed: (t) => Boolean(hub.sea.at(t)?.kind.ships) }),
     walkerLayer({ network, passengers, time: () => clock.time, visible: () => extras.walkers && !player?.playing() }),
-    gullLayer({ vehicles: () => trainList, visible: () => extras.ships && !player?.playing(), motion: () => motionMs }),
-    riderLayer,
+    gullLayer({ vehicles: () => hub.trainList, visible: () => extras.ships && !player?.playing(), motion: () => motionMs }),
+    hub.riderLayer,
     playerLayer,
     guideLayer,
   ]);
@@ -964,224 +642,9 @@ async function main() {
   // Breakdowns and the delays behind them (random ones each day, or set off from a train panel).
   const incidents = createIncidents(sim.services, { random: true });
 
-  // ---- Schematic map: the same network drawn as a diagram (render/schematic.js) ----
-  // Both geometries are kept; switching moves stations and tracks from one to the other
-  // (animated), and trains follow (refreshGeometry).
-  const geometry = {
-    geo: { pos: new Map([...network.stations].map(([id, st]) => [id, { x: st.x, y: st.y }])), track: new Map(network.lines.map((l) => [l, l.track ?? null])) },
-    schematic: null, // computed the first time it is shown
-  };
-  const segIds = (l) => (l.loop ? [...l.stationIds, l.stationIds[0]] : l.stationIds);
-  // The diagram as laid out (schematic.js): each line's stretches along its paths.
-  const schematicFrom = ({ pos, paths, sea }) => ({
-    pos,
-    sea,
-    track: new Map(
-      network.lines.map((l) => {
-        const ids = segIds(l);
-        return [l, ids.slice(1).map((b, i) => {
-          const a = ids[i];
-          const pts = paths.get(a < b ? `${a}|${b}` : `${b}|${a}`);
-          return a < b ? pts : [...pts].reverse();
-        })];
-      }),
-    ),
-  });
-  // Laid out from the geographic map, whatever the map shows now (mid-morph, or on the
-  // travel-time map, the stations are elsewhere).
-  const geoInput = () => schematicInput(network, geometry.geo.pos, new Map(network.lines.map((l) => [l, l.rawTrack ?? null])), coastline?.rings.map((r) => r.map(([lng, lat]) => bounds.project(lng, lat))),
-    // (The Golden Horn is too narrow there for its name; see DIAGRAM_NAMES.)
-    (places?.water ?? []).filter((p) => p.name !== 'Haliç').map((p) => {
-      const [x, y] = bounds.project(...(DIAGRAM_NAMES[p.name] ?? [p.lng, p.lat]));
-      return { name: p.name, x, y, angle: p.angle ?? 0 };
-    }));
-  function schematicGeometry() {
-    geometry.schematic ??= schematicFrom(schematicLayout(geoInput()));
-    return geometry.schematic;
-  }
-  // The layout takes a while (~1 s): it is worked out in a worker (schematic.worker.js),
-  // a little after start-up, so the first switch to the diagram is instant and the map
-  // never stops meanwhile.
-  let schematicJob = null;
-  function prepareSchematic() {
-    schematicJob ??= schematicLayoutAsync(geoInput()).then((laid) => {
-      geometry.schematic ??= schematicFrom(laid);
-    });
-    return schematicJob;
-  }
-  // A polyline resampled to k points evenly along its length (for the animation).
-  function resample(pts, k) {
-    const cum = [0];
-    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const total = cum.at(-1) || 1;
-    const out = [];
-    let j = 1;
-    for (let q = 0; q < k; q++) {
-      const target = (q / (k - 1)) * total;
-      while (j < pts.length - 1 && cum[j] < target) j++;
-      const f = (target - cum[j - 1]) / (cum[j] - cum[j - 1] || 1);
-      out.push([pts[j - 1][0] + (pts[j][0] - pts[j - 1][0]) * f, pts[j - 1][1] + (pts[j][1] - pts[j - 1][1]) * f]);
-    }
-    return out;
-  }
-  const MORPH_MS = 650;
-  const MORPH_POINTS = 24;
-  let schematicOn = false;
-  let schematicWait = false; // switched on before its layout was ready
-  let morphId = 0;
-  // What the map shows now: 'geo' | 'schematic' | 'time' (travel-time map, see below).
-  let shape = 'geo';
-  const hidesSea = (kind) => kind !== 'geo';
-  function applyGeometry(g, kind) {
-    for (const [id, p] of g.pos) Object.assign(network.stations.get(id), p);
-    for (const l of network.lines) l.track = g.track.get(l) ?? undefined;
-    map.setGeometry(hidesSea(kind));
-    if (kind === 'schematic') map.setDiagramSea(g.sea);
-    svg.classList.toggle('diagram', kind === 'schematic');
-    refreshGeometry(sim.services);
-  }
-  // Where stations and tracks are right now (also halfway through a morph).
-  const snapshot = () => ({
-    pos: new Map([...network.stations].map(([id, st]) => [id, { x: st.x, y: st.y }])),
-    track: new Map(network.lines.map((l) => [l, l.track ?? null])),
-  });
-  // Move stations, tracks and trains to geometry `to` (kind: 'geo' | 'schematic' | 'time').
-  function morphTo(to, kind, { animate = true } = {}) {
-    shape = kind;
-    basemap.setPaused(hidesSea(kind)); // no terrain or satellite tiles under a diagram
-    document.getElementById('scale-bar').hidden = kind !== 'geo';
-    const from = snapshot();
-    const id = ++morphId;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!animate || reduced) {
-      svg.classList.remove('morphing');
-      applyGeometry(to, kind);
-      scheduleUrlUpdate();
-      return;
-    }
-    // Each track segment of both geometries as the same number of points, to blend.
-    const straight = (g, l, i) => {
-      const ids = segIds(l);
-      return [[g.pos.get(ids[i]).x, g.pos.get(ids[i]).y], [g.pos.get(ids[i + 1]).x, g.pos.get(ids[i + 1]).y]];
-    };
-    const pairs = network.lines.map((l) =>
-      segIds(l)
-        .slice(1)
-        .map((_, i) => [resample(from.track.get(l)?.[i] ?? straight(from, l, i), MORPH_POINTS), resample(to.track.get(l)?.[i] ?? straight(to, l, i), MORPH_POINTS)]),
-    );
-    const t0 = performance.now();
-    svg.classList.add('morphing');
-    svg.classList.remove('diagram');
-    const step = () => {
-      if (id !== morphId) return;
-      // performance.now(), not the frame's timestamp: that can be earlier than t0, which
-      // would run the blend backwards and throw stations far off the map.
-      const p = Math.min(1, Math.max(0, (performance.now() - t0) / MORPH_MS));
-      const e = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2; // ease in-out
-      if (p >= 1) {
-        svg.classList.remove('morphing');
-        applyGeometry(to, kind);
-        scheduleUrlUpdate();
-        return;
-      }
-      const lerp = (a, b) => a + (b - a) * e;
-      for (const [sid, a] of from.pos) {
-        const b = to.pos.get(sid);
-        Object.assign(network.stations.get(sid), { x: lerp(a.x, b.x), y: lerp(a.y, b.y) });
-      }
-      network.lines.forEach((l, li) => {
-        l.track = pairs[li].map(([a, b]) => a.map((pa, q) => [lerp(pa[0], b[q][0]), lerp(pa[1], b[q][1])]));
-      });
-      map.setGeometry(hidesSea(kind));
-      refreshGeometry(sim.services);
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
-  // The map's own shape (geographic or schematic), what the travel-time map returns to.
-  const baseGeometry = () => (schematicOn ? schematicGeometry() : geometry.geo);
-  function setSchematic(on, { animate = true } = {}) {
-    if (on === schematicOn) return;
-    schematicOn = on;
-    document.getElementById('schematic-toggle').setAttribute('aria-pressed', String(on));
-    // What *Fit* shows on this map; what was fitted to the screen on the other is on this one too.
-    const refit = stillFitted() ? fitted.again : null;
-    homeBounds = on ? boundsOf([...railIds].map((id) => schematicGeometry().pos.get(id))) : geoHome;
-    if (shape === 'time') return; // stays on the travel-time map; returns to this later
-    morphTo(baseGeometry(), on ? 'schematic' : 'geo', { animate });
-    refit?.(animate);
-  }
+  createSchematicMap(hub); // js/app/schematicMap.js
 
-  // ---- Travel-time map: the map bent so distance from a station is travel time ----
-  // Every station keeps its direction from the start station but moves to a distance
-  // proportional to the fastest journey there (planner.reach); tracks bend with it, each
-  // point by the time interpolated between its two stations. Rings show 15, 30, 45, 60 and
-  // 90 minutes. Shown from the travel-time view (panel), animated like the schematic map.
-  const TIME_RINGS = [15, 30, 45, 60, 90];
-  const UNREACHED_S = 125 * 60; // stations over 2 h away sit just outside the last ring
-  let timeMapOn = false;
-  let timeOrigin = null; // station the current travel-time map is drawn from
-  function timeGeometry(originId, times) {
-    const g = geometry.geo;
-    const o = g.pos.get(originId);
-    // Scale: the median station keeps its median real distance (so the map stays a similar size).
-    const ds = [];
-    const ts = [];
-    for (const [id, p] of g.pos) {
-      if (id === originId || !times.has(id)) continue;
-      ds.push(Math.hypot(p.x - o.x, p.y - o.y));
-      ts.push(times.get(id));
-    }
-    const median = (a) => [...a].sort((p, q) => p - q)[Math.floor(a.length / 2)] ?? 1;
-    const k = median(ds) / Math.max(60, median(ts)); // world units per second
-    const timeOf = (id) => (id === originId ? 0 : (times.get(id) ?? UNREACHED_S));
-    const warp = (px, py, sec) => {
-      const dx = px - o.x;
-      const dy = py - o.y;
-      const d = Math.hypot(dx, dy);
-      if (d < 1e-6) return [o.x, o.y];
-      return [o.x + (dx / d) * k * sec, o.y + (dy / d) * k * sec];
-    };
-    const pos = new Map();
-    for (const [id, p] of g.pos) {
-      const [x, y] = warp(p.x, p.y, timeOf(id));
-      pos.set(id, { x, y });
-    }
-    const track = new Map(
-      network.lines.map((l) => {
-        const ids = segIds(l);
-        return [
-          l,
-          ids.slice(1).map((b, i) => {
-            const a = ids[i];
-            const pts = g.track.get(l)?.[i] ?? [[g.pos.get(a).x, g.pos.get(a).y], [g.pos.get(b).x, g.pos.get(b).y]];
-            const ta = timeOf(a);
-            const tb = timeOf(b);
-            const cum = [0];
-            for (let q = 1; q < pts.length; q++) cum.push(cum[q - 1] + Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]));
-            const total = cum.at(-1) || 1;
-            return pts.map(([px, py], q) => warp(px, py, ta + (tb - ta) * (cum[q] / total)));
-          }),
-        ];
-      }),
-    );
-    return { pos, track, rings: TIME_RINGS.map((m) => ({ r: k * m * 60, label: tr('{n} min', { n: m }) })), center: o };
-  }
-  // Show or leave the travel-time map to match the panel (called a few times a second).
-  function updateTimeMap({ force = false } = {}) {
-    const v = panel?.view();
-    const want = timeMapOn && v?.kind === 'reach' ? v.station.id : null;
-    if (want === timeOrigin && !force) return;
-    timeOrigin = want;
-    if (want) {
-      const g = timeGeometry(want, reachTimes(want));
-      morphTo(g, 'time');
-      map.showRings(g.center, g.rings);
-    } else if (shape === 'time') {
-      morphTo(baseGeometry(), schematicOn ? 'schematic' : 'geo');
-      map.showRings(null);
-    }
-  }
+  createTimeMap(hub); // js/app/timeMap.js
 
   // In a what-if scenario, the same searches on today's network, for comparison.
   let whatIf = null;
@@ -1230,7 +693,7 @@ async function main() {
       // Map(stationId -> seconds saved; Infinity: not reachable within 2 h today).
       // In a past year: Map(stationId -> seconds faster today; Infinity: out of reach then).
       reachSaved(id) {
-        const now = reachTimes(id);
+        const now = hub.reachTimes(id);
         const base = baseTimes(id);
         const saved = new Map();
         if (pastYear) {
@@ -1255,7 +718,7 @@ async function main() {
   player = createJourneyPlayer({
     stations: network.stations,
     clock,
-    vehicles: () => trainList,
+    vehicles: () => hub.trainList,
     legRoad: (leg, plan) => map.legRoad(leg, plan),
     jumpTo: (t) => jumpTo(t, true),
     // (in the part of the map nothing floats over: the panels, and the player's own box)
@@ -1283,7 +746,7 @@ async function main() {
   guide = createGuide({
     stations: network.stations,
     clock,
-    vehicles: () => trainList,
+    vehicles: () => hub.trainList,
     legRoad: (leg, plan) => map.legRoad(leg, plan),
     wrap,
     t: tr,
@@ -1299,7 +762,7 @@ async function main() {
     onPlan: (plan) => {
       map.showRoute(plan);
       map.showRouteEnds({ from: plan.points?.['@from'], to: plan.points?.['@to'] });
-      trains.redraw();
+      hub.trains.redraw();
       panel?.guidePlan(plan);
     },
     onStop: () => {
@@ -1308,14 +771,14 @@ async function main() {
       panel?.guideEnded();
     },
     onTrip: (id) => {
-      if (!trainList.some((x) => x.id === id)) return;
-      selectTrain(id);
+      if (!hub.trainList.some((x) => x.id === id)) return;
+      hub.selectTrain(id);
       setPanelOpen(true);
     },
-    locate: () => locatePoint(),
+    locate: () => hub.locatePoint(),
     isLive: () => isRealTime(),
     goLive: () => goRealTime(),
-    point: (lat, lng) => makePoint(lat, lng, 'My location'),
+    point: (lat, lng) => hub.makePoint(lat, lng, 'My location'),
   });
 
   // Night hours without metro, shaded on the time slider (none after a night-metro night).
@@ -1350,11 +813,11 @@ async function main() {
     month = m;
     if (extras.seasons) svg.dataset.season = seasonFor(m);
     controls.setMonth(m);
-    sea.setMonth(m); // the month's chances of fog and gales
-    seaChanged();
+    hub.sea.setMonth(m); // the month's chances of fog and gales
+    hub.seaChanged();
     sun = sunTimes(midMonthDay(m));
-    lastNight = -1;
-    lastSun = '';
+    hub.lastNight = -1;
+    hub.lastSun = '';
     updateDaylight();
     scheduleUrlUpdate();
   }
@@ -1362,8 +825,8 @@ async function main() {
   function useCalendar(monday) {
     setCalendar(monday);
     controls.redrawDay();
-    sea.restart();
-    reach = null;
+    hub.sea.restart();
+    hub.reach = null;
   }
   // A new day on the clock: the month goes with its date.
   const dayNow = () => {
@@ -1400,7 +863,7 @@ async function main() {
   const WARM_STEP = 5; // s simulated at a time
   function warmUp(t) {
     incidents.ensure(t);
-    if (sea.ensure(t)) passengers.weatherChanged();
+    if (hub.sea.ensure(t)) passengers.weatherChanged();
     paxTime = t - WARMUP_SECONDS;
     warmSince = performance.now();
   }
@@ -1423,101 +886,10 @@ async function main() {
     if (paxTime < clock.time) return;
     warmSince = null;
     performance.mark('mi:warm');
-    sampleHistory();
-  }
-  // ---- Event day: a match or concert adds its crowd before the start and after the end ----
-  let eventOn = null; // { event, gen (events.js eventTrips) }
-  function setEvent(id, percent = 100, stagger = false) {
-    const preset = EVENTS.find((e) => e.id === id);
-    const event = preset ? audience(preset, percent, stagger) : null;
-    const gen =
-      event &&
-      eventTrips(event, {
-        // Where people live: where trips start at 08:00 that day.
-        homeOf: (dayStart) => passengers.sampleTrip(dayStart + 8 * 3600)?.origin ?? null,
-        has: (sid) => network.stations.has(sid),
-        scale: passengers.ridership?.scale ?? 1,
-      });
-    if (event && !gen) showToast(tr('That event’s stations aren’t on this network.'));
-    eventOn = gen ? { event, gen } : null;
-    passengers.setExtraTrips(eventOn ? (t0, t1) => eventOn.gen.trips(t0, t1) : null);
-    if (eventOn) {
-      const [x, y] = bounds.project(event.venue.lng, event.venue.lat);
-      map.showEvent({ name: tr(event.name), x, y });
-    } else map.showEvent(null);
-    scheduleUrlUpdate();
-    if (panel?.view().kind === 'overview') panel.show({ kind: 'overview' });
-  }
-  if (linkState.event) setEvent(linkState.event, linkState.attendance, linkState.stagger);
-
-  // ---- Weather at sea: fog or a gale keeps the ferries (and cable cars) still ----
-  // By the month's chances unless the link says otherwise (sim/seaWeather.js).
-  const sea = createSeaWeather(sim.services, network.lines, {
-    mode: linkState.sea ?? 'season',
-    month,
-    // (A real day whose forecast hasn't come, or won't: a calm one, rather than a storm made up.)
-    forecast: (d) => (forecast?.covers(dateOf(d)) ? (forecast.risks(dateOf(d)) ?? []) : null),
-  });
-  forecastChanged = () => {
-    sea.restart();
-    sea.ensure(clock.time);
-    passengers.weatherChanged();
-    seaWas = undefined;
-    updateWeatherLook();
-    incidentsChanged({ redraw: false });
-    panel?.forecastChanged();
-  };
-  let watchClosures = () => {}; // closures for part of the day starting and ending (set where they are drawn)
-  let seaWas; // the spell on at the last look (undefined: no look yet): toasts when one starts and clears
-  // The weather changed (mode, month): passengers, journeys and travel times follow.
-  function seaChanged() {
-    sea.ensure(clock.time);
-    passengers.weatherChanged();
-    seaWas = undefined;
-    updateWeatherLook();
-    incidentsChanged(); // journeys and travel times are worked out again
-    if (panel?.view().kind === 'overview') panel.show({ kind: 'overview' });
-  }
-  function setSea(mode) {
-    sea.setMode(mode);
-    seaChanged();
-    // (A kind every day that stops nothing here: say so.)
-    if (mode !== 'off' && mode !== 'season' && !sea.on(Math.floor(clock.time / DAY)).some((x) => x.lines.length)) showToast(tr('No ferry line on this network is affected.'));
-    scheduleUrlUpdate();
-  }
-  // Every few frames: the days around the clock, and a toast when a spell starts or clears.
-  function watchSea() {
-    if (sea.ensure(clock.time)) {
-      passengers.weatherChanged();
-      incidentsChanged({ redraw: false });
-    }
-    const now = sea.at(clock.time);
-    if (seaWas !== undefined && now?.id !== seaWas?.id) {
-      if (now) showToast(`⚠ ${tr(now.kind.name)} · ${tr(now.peak === undefined ? 'ferries canceled until {time}' : 'ferries likely canceled until {time}', { time: formatClock(now.t1).slice(0, 5) })}`);
-      else showToast(`${tr(seaWas.kind.name)} · ${tr('the ferries run again')}`);
-      incidentsChanged({ redraw: false });
-    }
-    seaWas = now;
+    hub.sampleHistory();
   }
 
-  warmUp(start);
-
-  let trainList = sim.trainsAt(clock.time);
-  let showBusVehicles = false; // İETT buses drawn with the bus routes layer (View menu)
-
-  // Network totals every 5 simulated minutes, for the overview charts.
-  const HISTORY_STEP = 60; // (a simulated minute: the overview's small charts fill within minutes at 1×)
-  // (Not called `history`: that would hide window.history, which the shareable link uses.)
-  const statsHistory = [];
-  function sampleHistory() {
-    if (warmSince !== null) return; // (the numbers still filling up aren't the day's)
-    const t = clock.time;
-    if (statsHistory.length && t - statsHistory.at(-1).t < HISTORY_STEP) return;
-    const s = passengers.stats;
-    statsHistory.push({ t, waiting: s.waiting, onBoard: s.onBoard, spawned: s.spawned, arrived: s.arrived, travel: s.travelTimeSum, trains: trainList.length });
-    if (statsHistory.length > 1440) statsHistory.shift(); // keep one simulated day
-  }
-  sampleHistory();
+  createDayEvents(hub); // js/app/dayEvents.js
 
   // ---- Side panel ----
   let onPanelLayout = null; // the follow banner moves with the panel (set below)
@@ -1587,7 +959,7 @@ async function main() {
   let focusedLine = null;
   function showFocus(code) {
     map.setFocusLine(code);
-    trains.setFocusLine(code);
+    hub.trains.setFocusLine(code);
   }
   function clearFocus() {
     focusedLine = null;
@@ -1598,9 +970,9 @@ async function main() {
   // shared link, which brings its own view).
   function selectLine(code, { frame = true } = {}) {
     hideTooltip();
-    clearOverlays();
+    hub.clearOverlays();
     map.setSelected(null);
-    trains.setSelected(null);
+    hub.trains.setSelected(null);
     focusedLine = code;
     showFocus(code);
     panel.show({ kind: 'line', code });
@@ -1616,7 +988,7 @@ async function main() {
     const line = network.lines.find((l) => l.code === code);
     if (!line) return;
     // (Where the stations are, or are moving to: the map may be changing shape.)
-    const pts = line.stationIds.map((id) => baseGeometry().pos.get(id)).filter(Boolean);
+    const pts = line.stationIds.map((id) => hub.baseGeometry().pos.get(id)).filter(Boolean);
     if (!pts.length) return;
     const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
     for (const s of pts) {
@@ -1637,646 +1009,17 @@ async function main() {
     return viewport.frame(b, { animate, ...coveredEdges() });
   }
 
-  // ---- Travel-time map from a station (recomputed each simulated minute) ----
-  let reach = null; // { id, minute, times: Map(stationId -> seconds) }
-  function reachTimes(id) {
-    const minute = minuteNow();
-    if (!reach || reach.id !== id || reach.minute !== minute) reach = { id, minute, times: planner.reach(id, clock.time) };
-    return reach.times;
-  }
-  function reachNote(station) {
-    if (panel?.view().kind !== 'reach' || !reach) return null;
-    if (station.id === reach.id) return tr('Start');
-    const s = reach.times.get(station.id);
-    if (s === undefined) return tr('Over 2 hours away');
-    let note = tr('{n} min from {name}', { n: Math.max(1, Math.round(s / 60)), name: network.stations.get(reach.id).name });
-    if (whatIf) {
-      const saved = whatIf.reachSaved(reach.id).get(station.id);
-      if (pastYear) {
-        if (saved >= 60 && saved !== Infinity) note += tr(' · {n} min faster today', { n: Math.round(saved / 60) });
-      } else if (saved === Infinity) note += tr(' · not possible today');
-      else if (saved >= 60) note += tr(' · {n} min faster than today', { n: Math.round(saved / 60) });
-    }
-    return note;
-  }
-  // ---- Workplaces and people within reach of the travel-time view's start (sim/access.js;
-  // data/access.bin, fetched once the map is up) ----
-  let accessCells = null;
-  let accessBuf = null; // its bytes, for the access map in the worker
-  let accessMemo = null; // { id, minute, value: { now, base } }
-  function accessFrom(id) {
-    if (!accessCells) return null;
-    const minute = minuteNow();
-    if (accessMemo?.id === id && accessMemo.minute === minute) return accessMemo.value;
-    const now = accessCurve(accessCells, linkCells(accessCells, network.stations), reachTimes(id), { origin: id });
-    let base = null;
-    if (whatIf) {
-      const st = network.stations.get(id);
-      const opts = whatIf.baseStations.has(id) ? { origin: id } : { from: st }; // (a new station: walking from its place)
-      base = accessCurve(accessCells, linkCells(accessCells, whatIf.baseStations), whatIf.reachBase(id), opts);
-    }
-    accessMemo = { id, minute, value: { now, base } };
-    return accessMemo.value;
-  }
-  // A station's share on the access map, for its name on the map.
-  function accessNote(station) {
-    const a = accessMapCtl.of(station.id);
-    if (!a) return null;
-    const pc = (x) => tr('{p}%', { p: Math.round(x * 100) });
-    let note = tr('{p} of the workplaces within {n} min', { p: pc(a.share), n: ACCESS_CUT });
-    if (a.other !== null) note += ' · ' + tr('today {p}', { p: pc(a.other) });
-    return note;
-  }
-  function updateReachMap() {
-    const v = panel.view();
-    if (v.kind !== 'reach') return;
-    if (panel.reachMode() === 'saved') map.showReach(v.station.id, whatIf.reachSaved(v.station.id), { bands: SAVED_BANDS, band: savedBand });
-    else map.showReach(v.station.id, reachTimes(v.station.id));
-  }
+  createReachMap(hub); // js/app/reachMap.js
 
-  // ---- Meeting point: the place where the slowest of 2–4 people arrives first ----
-  // A station, or one of the places people meet (data/meetspots.json: squares, landmarks,
-  // shopping centres, parks, the seaside), walked to from the stations around it.
-  const MEET_RESULTS = 6;
-  const meetFair = (a, b) => a.worst - b.worst || a.total - b.total;
-  // The places, as points ({ lat, lng, label, x, y…, spot: { id, kind }, links }), with the
-  // stations within walking distance (made when first asked for: makePoint needs the map).
-  let meetSpotList = null;
-  function meetSpots() {
-    meetSpotList ??= (meetSpotsData?.spots ?? []).map((s) => ({ ...makePoint(s.lat, s.lng, s.name), spot: { id: `spot:${s.id}`, kind: s.kind }, links: walkLinks(network.stations, s) })).filter((p) => p.links.length);
-    return meetSpotList;
-  }
-  // A meeting place by the id the panel keeps: a station id as it is, a place's point.
-  const meetPlace = (id) => (typeof id === 'string' && id.startsWith('spot:') ? meetSpots().find((p) => p.spot.id === id) ?? null : id);
-  const SHORT_WALK = 6 * 60; // s from the station: "Little walking"
-  // ids: where each person starts, a station id or a point (sim/points.js).
-  // opts: { t (setting off, default now), fewChanges, side (EUROPE / ASIA, or null: either),
-  //   kinds (Set of place kinds, or null: all), shortWalk (places near a station only) }.
-  // -> { all (the best stations and places together), stations, places }: [{ id, times, worst,
-  //    total, place? (a place's point), walk? ({ id, seconds }: from its nearest station) }].
-  function meetCandidates(ids, { t = clock.time, fewChanges = false, side = null, kinds = null, shortWalk = false } = {}) {
-    const plan = plannerFor({ fewChanges });
-    const all = ids.map((id) => (!fewChanges && t === clock.time && !isPoint(id) && id === reach?.id ? reachTimes(id) : plan.reach(id, t)));
-    const onSide = (p) => side === null || sideOf(p.lat, p.lng) === side;
-    const out = [];
-    for (const [sid, first] of all[0]) {
-      const times = [first, ...all.slice(1).map((m) => m.get(sid))];
-      if (times.some((x) => x === undefined)) continue;
-      if (!onSide(network.stations.get(sid))) continue;
-      out.push({ id: sid, times, worst: Math.max(...times), total: times.reduce((a, b) => a + b, 0) });
-    }
-    out.sort(meetFair);
-    // Stations with the same name (Sirkeci on Marmaray, T1 and the pier) count once.
-    const seen = new Set();
-    const stations = out.filter((c) => {
-      const name = network.stations.get(c.id).name;
-      return !seen.has(name) && seen.add(name);
-    }).slice(0, MEET_RESULTS);
-    // A place: by train to a station near it and the walk from there, or on foot all the way.
-    const places = [];
-    for (const p of meetSpots()) {
-      if (!onSide(p) || (kinds && !kinds.has(p.spot.kind)) || (shortWalk && p.links[0].seconds > SHORT_WALK)) continue;
-      const times = all.map((m, i) => {
-        let best = Infinity;
-        for (const l of p.links) if (m.has(l.id)) best = Math.min(best, m.get(l.id) + l.seconds);
-        const from = isPoint(ids[i]) ? ids[i] : network.stations.get(ids[i]);
-        const metres = from && sameSide(from, p) ? pointMetres(from, p) : Infinity;
-        if (metres <= WALK_FAR) best = Math.min(best, allTheWay(from, p, 'walk')?.seconds ?? walkSeconds(metres));
-        return best;
-      });
-      if (times.some((x) => x === Infinity)) continue;
-      places.push({ id: p.spot.id, place: p, walk: p.links[0], times, worst: Math.max(...times), total: times.reduce((a, b) => a + b, 0) });
-    }
-    places.sort(meetFair);
-    const half = MEET_RESULTS / 2;
-    return { all: [...stations.slice(0, half), ...places.slice(0, half)].sort(meetFair), stations, places: places.slice(0, MEET_RESULTS) };
-  }
-  // plans: everyone's journey there (the panel's, set off now or arriving by a time).
-  function showMeetRoutes(ids, focus, plans = null) {
-    const place = meetPlace(focus);
-    plans ??= place ? ids.filter((id) => id !== place).map((id) => planner.plan(id, place, clock.time)) : [];
-    plans = plans.filter(Boolean);
-    map.showRoute(plans);
-    map.showRouteEnds({ starts: ids.filter(isPoint), to: isPoint(place) ? place : null });
-    map.setSelected(isPoint(place) ? null : focus);
-    trains.redraw();
-    scheduleUrlUpdate();
-  }
-  function openMeet(next = {}) {
-    hideTooltip();
-    map.showReach(null);
-    reach = null;
-    clearFocus();
-    trains.setSelected(null);
-    map.setSelected(null);
-    panel.show({ kind: 'meet', ...next });
-    setPanelOpen(true);
-  }
-  function clearOverlays() {
-    sites?.focus(null);
-    setTimeout(() => updateTimeMap(), 0); // leaving the travel-time view: back to the map's own shape
-    map.showRoute(null);
-    map.showRouteEnds(null);
-    map.showReach(null);
-    reach = null;
-    trains.redraw();
-  }
-  function showReach(station) {
-    setTimeout(() => updateTimeMap(), 0); // after the panel shows the new start station
-    if (accessShown) accessMapCtl.show(null); // (one or the other: both colour the stations)
-    hideTooltip();
-    clearFocus();
-    trains.setSelected(null);
-    map.setSelected(null);
-    map.showRoute(null);
-    panel.show({ kind: 'reach', station });
-    updateReachMap();
-    trains.redraw();
-    setPanelOpen(true);
-    scheduleUrlUpdate();
-  }
+  createMeeting(hub); // js/app/meeting.js
 
-  // A point off the network as a route's start or end (sim/points.js): where it is on the
-  // real map, and its nearest station and how far from it, to place it on other shapes.
-  // named: a place found by name (its label is its name, kept in links: points.js formatPoint).
-  function makePoint(lat, lng, label = 'Point on the map', { named = false } = {}) {
-    const [x, y] = bounds.project(lng, lat);
-    let near = null;
-    let best = Infinity;
-    for (const s of network.stations.values()) {
-      const m = pointMetres({ lat, lng }, s);
-      if (m < best) [best, near] = [m, s.id];
-    }
-    const g = near && geometry.geo.pos.get(near);
-    return { lat, lng, label, named, x, y, near: g ? near : null, dx: g ? x - g.x : 0, dy: g ? y - g.y : 0 };
-  }
-  // A place found by name, or one of one's own without a name, as a point.
-  const placePoint = (p) => (p.name ? makePoint(p.lat, p.lng, p.name, { named: true }) : makePoint(p.lat, p.lng));
-  // One of one's own places (data/saved.js) as an end of a journey (null: a station this network
-  // hasn't got), and an end as a place to save.
-  const savedEnd = (x) => (typeof x === 'string' ? (network.stations.has(x) ? x : null) : x && placePoint({ ...x, name: x.label }));
-  const placeToSave = (end) => (isPoint(end) ? { lat: end.lat, lng: end.lng, label: end.named ? end.label : null } : end);
-  // Park and ride: by car to a car park near a station, then by train.
-  const parkRide = pastYear ? null : createParkRide({
-    stations: network.stations,
-    parks: () => parks,
-    drive: (a, b, t) => carTrip(traffic, a, b, t),
-    plan: (from, to, t, opts) => plannerFor(opts).plan(from, to, t, opts),
-    reach: (from, t) => planner.reach(from, t),
-    point: (park) => makePoint(park.lat, park.lng, park.name),
-    // (known only for right now: with the clock at another time, who knows)
-    full: (park) => {
-      const now = isRealTime() ? parkSpaces.of(park.id) : null;
-      return Boolean(now) && (now.free === 0 || !now.open);
-    },
-  });
-  // The point at a place on screen, or null (and a word why) on the water.
-  function pointAt(clientX, clientY) {
-    const w = viewport.toWorld(clientX, clientY);
-    const [lng, lat] = bounds.unproject(w.x, w.y);
-    if (onWater(coastline?.rings, lat, lng)) {
-      showToast(tr('That’s on the water: pick a place on land.'));
-      return null;
-    }
-    return makePoint(lat, lng);
-  }
-  // The route planner is open (and the map shows where points are): a click on the map puts
-  // the place there at an end (panel.routeEndFor), not while a journey is played or followed.
-  const routePicking = () => panel?.view().kind === 'route' && pointsHere() && !guide?.active() && !player?.playing();
-  // The meeting point is open with someone's start still to choose: a click on the map is
-  // where they are.
-  const meetPicking = () => panel?.view().kind === 'meet' && panel.meetOpen() && pointsHere();
-  // A click (event) on the map while picking: its point fills the open end (or person).
-  function fillRouteAt(e) {
-    if (!e) return false;
-    if (meetPicking()) {
-      const point = pointAt(e.clientX, e.clientY);
-      if (point) panel.fillMeet(point);
-      return true;
-    }
-    if (!routePicking()) return false;
-    const point = pointAt(e.clientX, e.clientY);
-    if (point) panel.setRouteEnd(panel.routeEndFor(pressedEnd), point);
-    return true;
-  }
-  // Where the person is, as a point (null if the browser can't or may not tell).
-  function locatePoint() {
-    return new Promise((resolve) => {
-      if (!navigator.geolocation) {
-        showToast(tr('This browser can’t tell where you are.'));
-        resolve(null);
-        return;
-      }
-      showToast(tr('Finding where you are…'));
-      navigator.geolocation.getCurrentPosition(
-        (pos) => resolve(makePoint(pos.coords.latitude, pos.coords.longitude, 'My location')),
-        (err) => {
-          showToast(err.code === 1 ? tr('Location access was refused.') : tr('Couldn’t find where you are.'));
-          resolve(null);
-        },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
-      );
-    });
-  }
+  createBusLine(hub); // js/app/busLine.js
 
-  function openRoute(ends = {}) {
-    hideTooltip();
-    map.showReach(null);
-    reach = null;
-    clearFocus();
-    trains.setSelected(null);
-    map.setSelected(null);
-    panel.show({ kind: 'route', ...ends });
-    setPanelOpen(true);
-  }
+  createDrawing(hub); // js/app/drawing.js
 
-  // reveal: bring it into view (not when restoring a shared link, which has its own view).
-  // end: the route end whose box had the cursor (a station clicked on the map: pressedEnd).
-  function selectStation(station, { reveal = true, end = null } = {}) {
-    hideTooltip();
-    // While planning a route, clicking a station puts it at an end instead (panel.routeEndFor).
-    if (panel.view().kind === 'route') {
-      panel.fillRoute(station.id, end);
-      return;
-    }
-    if (panel.view().kind === 'meet') {
-      panel.fillMeet(station.id);
-      return;
-    }
-    // In the travel-time view, clicking a station starts from there.
-    if (panel.view().kind === 'reach') {
-      showReach(station);
-      return;
-    }
-    clearFocus();
-    trains.setSelected(null);
-    map.setSelected(station.id);
-    clearOverlays();
-    panel.show({ kind: 'station', station });
-    setPanelOpen(true);
-    if (reveal) revealPoint(station.x, station.y);
-    scheduleUrlUpdate();
-  }
+  createCritical(hub); // js/app/critical.js
 
-  function selectTrain(tripId) {
-    hideTooltip();
-    clearOverlays();
-    clearFocus();
-    map.setSelected(null);
-    trains.setSelected(tripId);
-    panel.show({ kind: 'train', tripId });
-    setPanelOpen(true);
-  }
-
-  // ---- An İETT bus line (ui/busPanel.js): its panel, its way both ways on the map as a route
-  // (map.showRoute: along its streets, the rail stations it passes picked out) and its buses at
-  // full strength over the faded map, drawn even with the bus layer off (vehicles()). busId: one
-  // of its buses, clicked on the map (busFleet.js ids). frame: the map shows the whole line.
-  let busShown = null; // the line whose way is on the map
-  let shownBuses = []; // the buses drawn last (vehicles(); following one: vehicleById)
-  const busPlans = new Map(); // code -> [{ legs: [a bus leg] }] each way, kept for map.legRoad's cache
-  function busPlansOf(code) {
-    if (!busPlans.has(code)) {
-      busPlans.set(
-        code,
-        busLinks(network, code).map((link) => ({
-          busLine: code,
-          legs: [{ kind: 'bus', link, code, from: link.stops[0][0], to: link.stops.at(-1)[0], stops: link.stops.map(([id]) => id) }],
-        })),
-      );
-    }
-    return busPlans.get(code);
-  }
-  function selectBus(code, busId = null, { frame = true } = {}) {
-    const plans = busPlansOf(code);
-    if (!plans.length) return;
-    hideTooltip();
-    if (busShown !== code) clearOverlays();
-    clearFocus();
-    map.setSelected(null);
-    trains.setSelected(busId);
-    panel.show({ kind: 'bus', code, busId });
-    busShown = code;
-    trains.setFocusLine(`bus:${code}`);
-    map.showRoute(plans, { ends: false });
-    setPanelOpen(true);
-    if (frame) {
-      const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
-      for (const p of plans) {
-        for (const id of p.legs[0].stops) {
-          const st = network.stations.get(id);
-          b.minX = Math.min(b.minX, st.x);
-          b.maxX = Math.max(b.maxX, st.x);
-          b.minY = Math.min(b.minY, st.y);
-          b.maxY = Math.max(b.maxY, st.y);
-        }
-      }
-      for (const [lo, hi] of [['minX', 'maxX'], ['minY', 'maxY']]) {
-        const grow = Math.max(0, LINE_MIN_SPAN - (b[hi] - b[lo])) / 2;
-        b[lo] -= grow;
-        b[hi] += grow;
-      }
-      frameBox(b);
-    }
-    scheduleUrlUpdate();
-  }
-  // Leaving the bus panel (sidePanel.js show): its way and the focus on its buses go.
-  function leaveBus() {
-    if (!busShown) return;
-    busShown = null;
-    trains.setFocusLine(focusedLine);
-    if (map.routeIsBus?.()) map.showRoute(null);
-  }
-
-  function showOverview() {
-    clearFocus();
-    clearOverlays();
-    map.setSelected(null);
-    trains.setSelected(null);
-    panel.show({ kind: 'overview' });
-    scheduleUrlUpdate();
-  }
-
-  // ---- Draw a line (ui/draw.js): stops clicked on the map, run as what-if lines ----
-  const stationNames = new Set([...network.stations.values()].filter((st) => !st.id.startsWith('new-')).map((st) => st.name));
-  const drawMode = createDrawMode({ svg, map, viewport, network, bounds, onChange: () => panel?.refresh() });
-  const drawCtx = {
-    mode: drawMode,
-    colors: DRAWN_COLORS,
-    max: MAX_DRAWN,
-    names: (lines) => nameLines(lines, places?.districts, stationNames),
-    lineName: drawnName,
-    isDrawn: (code) => drawnRun.some((p) => p.code === code),
-    // A line that runs: { km, cost (million $) }.
-    built(code) {
-      const line = drawnRun.find((p) => p.code === code);
-      if (!line) return null;
-      const km = drawnLength(line.stations);
-      return { km, cost: drawnCost(line.kind, km) };
-    },
-    cost: drawnCost,
-    // Suggested lines (sim/suggest.js), worked out when asked.
-    suggest: (() => {
-      let state = { status: 'idle', progress: 0, list: [] };
-      return {
-        state: () => state,
-        async start() {
-          if (state.status === 'running') return;
-          state = { status: 'running', progress: 0, list: [] };
-          panel?.refresh();
-          let shownAt = 0;
-          const dayStart = Math.floor(clock.time / DAY) * DAY;
-          const list = await estimate('suggest', { dayStart, time: clock.time }, (p) => {
-            state.progress = p;
-            if (p - shownAt >= 0.05) {
-              shownAt = p;
-              panel?.refresh();
-            }
-          });
-          state = { status: 'done', progress: 1, list: list ?? [] };
-          panel?.refresh();
-        },
-        run(i) {
-          const x = state.list[i];
-          if (x && drawMode.addLine({ kind: 'metro', stops: x.stops })) drawCtx.run();
-        },
-        edit(i) {
-          const x = state.list[i];
-          if (x) drawMode.addLine({ kind: 'metro', stops: x.stops });
-        },
-      };
-    })(),
-    // Rebuild the page with the lines of two stops or more (kept in the link), showing the panel
-    // of the one worked on.
-    run() {
-      const { lines, cur } = drawMode.state();
-      const ready = lines.filter((l) => l.stops.length > 1);
-      if (!ready.length) return;
-      setScenario([...openedCodes], ready, drawnCode(Math.max(0, ready.indexOf(lines[cur]))));
-    },
-    edit: (code) => startDraw(drawn, drawnIndex(code)),
-    remove: (code) => setScenario([...openedCodes], drawn.filter((_, n) => n !== drawnIndex(code))),
-  };
-  // initial: lines to go on with (data/drawn.js), working on the nth.
-  function startDraw(initial = null, n = 0) {
-    if (pastYear) {
-      showToast(tr('Drawing works on today’s network: leave the past year first.'));
-      return;
-    }
-    if (schematicOn) toggleSchematic();
-    setFollow(null);
-    hideTooltip();
-    clearFocus();
-    clearOverlays();
-    map.setSelected(null);
-    trains.setSelected(null);
-    drawMode.start(initial, n);
-    document.getElementById('draw-toggle').setAttribute('aria-pressed', 'true');
-    panel.show({ kind: 'draw' });
-    setPanelOpen(true);
-  }
-
-  // ---- Critical stretches: the closures that would cost most (sim/critical.js) ----
-  // Found in the estimates worker for the simulated day of the week (once per kind of day),
-  // from the overview; drawn on the map over the faded lines, coloured by the hours a closure
-  // would cost a day, with a legend that takes them away again.
-  const CRIT_LIMITS = [5000, 15000, 40000, 80000]; // hours a day between the ramp's five steps
-  const critLegend = document.getElementById('critical-legend');
-  const critRuns = new Map(); // kind of day -> { status, progress, result, onChange }
-  let critShown = null; // { result, focus } drawn on the map
-  const dayKind = () => dayKey(Math.floor(clock.time / DAY));
-  const critKey = (s) => `${s.code}|${s.k}`;
-  // The track of a stretch on the geographic map (straight between its stations without one).
-  function critPoints(s) {
-    const line = network.lines.find((l) => l.code === s.code);
-    const track = line && geometry.geo.track.get(line)?.[s.k];
-    if (track) return track;
-    return [s.a, s.b].map((id) => geometry.geo.pos.get(id)).filter(Boolean).map((p) => [p.x, p.y]);
-  }
-  const critical = {
-    limits: CRIT_LIMITS,
-    // The search for the day on the clock: { status: 'idle' | 'running' | 'done' | 'failed',
-    // progress (0–1), result }.
-    state: () => critRuns.get(dayKind()) ?? { status: 'idle', progress: 0, result: null },
-    // Start it (if it hasn't been for this kind of day); onChange(state) on progress and at the end.
-    run(onChange) {
-      const key = dayKind();
-      let run = critRuns.get(key);
-      if (!run) {
-        run = { status: 'running', progress: 0, result: null, onChange: null };
-        critRuns.set(key, run);
-        const dayStart = Math.floor(clock.time / DAY) * DAY;
-        estimate('critical', { dayStart }, (p) => {
-          run.progress = p;
-          run.onChange?.(run);
-        }).then((r) => {
-          run.status = r ? 'done' : 'failed';
-          run.result = r;
-          if (r) critical.show(r);
-          run.onChange?.(run);
-        });
-      }
-      run.onChange = onChange ?? run.onChange;
-      return run;
-    },
-    shown: () => critShown,
-    // Draw a result on the map (null: take it away); focus: a stretch to ring.
-    show(result, focus = null) {
-      critShown = result ? { result, focus } : null;
-      if (result && crossings.shown) {
-        // (one or the other: both fade the map)
-        crossings.show(null);
-        panel?.crossMapOff();
-      }
-      if (result && accessShown) accessMapCtl.show(null);
-      map.showCritical(
-        result ? result.stretches.map((s) => ({ key: critKey(s), pts: critPoints(s), level: CRIT_LIMITS.filter((x) => s.hours >= x).length })).filter((it) => it.pts.length > 1) : null,
-        focus,
-      );
-      critLegend.hidden = !result;
-    },
-    // Show one stretch of the result: drawn ringed, framed beside the panel.
-    focus(result, s) {
-      critical.show(result, critKey(s));
-      const pts = critPoints(s);
-      const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
-      for (const [x, y] of pts) {
-        b.minX = Math.min(b.minX, x);
-        b.maxX = Math.max(b.maxX, x);
-        b.minY = Math.min(b.minY, y);
-        b.maxY = Math.max(b.maxY, y);
-      }
-      for (const [lo, hi] of [['minX', 'maxX'], ['minY', 'maxY']]) {
-        const grow = Math.max(0, LINE_MIN_SPAN - (b[hi] - b[lo])) / 2;
-        b[lo] -= grow;
-        b[hi] += grow;
-      }
-      frameBox(b);
-    },
-    // Close it for a what-if (the page is rebuilt with it, and the full estimate of what it costs).
-    close: (s) => setClosures([...closedNowAll, { line: s.code.replace(/P\d+$/, ''), a: s.a, b: s.b }]),
-  };
-  {
-    const ticks = critLegend.querySelector('.crit-ticks');
-    ticks.replaceChildren(...CRIT_LIMITS.map((x, i) => Object.assign(document.createElement('span'), { textContent: String(x / 1000), style: `left: ${(i + 1) * 20}%` })));
-    critLegend.querySelector('.crit-off').addEventListener('click', () => {
-      critical.show(null);
-      if (panel.view().kind === 'overview') panel.show({ kind: 'overview' });
-    });
-  }
-
-  // Bosphorus crossings on the map (the overview's section, sim/crossings.js): arrows between
-  // the districts trips go between, the widest FLOW_SCALE … as wide as the most.
-  const flowLegend = document.getElementById('flow-legend');
-  const crossings = {
-    shown: false,
-    // items: [{ from, to (areas: { name, lat, lng }), n (people), dir, title }]; perHour: n is an hour.
-    show(items, perHour = true) {
-      crossings.shown = Boolean(items);
-      if (items && critShown) critical.show(null);
-      if (items && accessShown) accessMapCtl.show(null);
-      const most = Math.max(1, ...(items ?? []).map((f) => f.n));
-      map.showFlows(
-        items?.map((f) => ({ a: bounds.project(f.from.lng, f.from.lat), b: bounds.project(f.to.lng, f.to.lat), share: f.n / most, dir: f.dir, title: f.title })) ?? null,
-      );
-      flowLegend.hidden = !items;
-      if (items) {
-        const n = formatCount(Math.round(most / 100) * 100);
-        flowLegend.querySelector('.flow-scale').textContent = tr(perHour ? 'Widest: {n} an hour' : 'Widest: {n} people', { n });
-      }
-    },
-  };
-  flowLegend.querySelector('.crit-off').addEventListener('click', () => {
-    crossings.show(null);
-    panel.crossMapOff();
-  });
-
-  // ---- The access map (the overview's section, sim/accessMap.js): every station coloured by the
-  // share of the workplaces within ACCESS_CUT minutes of it, leaving at the time it was made for,
-  // and the average over everyone, worked out in the estimates worker; in a what-if or a past
-  // year also on today's network, and the map can show what the change adds ----
-  const ACCESS_LIMITS = [0.1, 0.2, 0.3, 0.4, 0.5]; // share of the workplaces between the bands
-  const GAIN_LIMITS = [0.01, 0.02, 0.05, 0.1]; // what a what-if adds, in shares
-  const accessLegend = document.getElementById('access-legend');
-  let accessRun = { status: 'idle', progress: 0, result: null, onChange: null };
-  let accessShown = null; // 'share' | 'gain' | null
-  const bandOf = (limits, v) => limits.filter((x) => v >= x).length;
-  // A station's share on today's network (a new one: from a walk to today's stations).
-  const accessBase = (r, id) => r.base.stations[id] ?? r.base.points?.[id];
-  const accessMapCtl = {
-    cut: ACCESS_CUT,
-    shareLimits: ACCESS_LIMITS,
-    gainLimits: GAIN_LIMITS,
-    ready: () => Boolean(accessBuf),
-    // { status: 'idle' | 'running' | 'done' | 'failed', progress (0–1), result: { now, base } }.
-    state: () => accessRun,
-    // Work it out for the time on the clock (again if asked after an earlier one); onChange(state)
-    // on progress and at the end.
-    run(onChange, again = false) {
-      if (accessRun.status !== 'running' && (accessRun.status === 'idle' || again)) {
-        const run = { status: 'running', progress: 0, result: null, onChange: null };
-        accessRun = run;
-        estimate('access', { t: clock.time, cells: accessBuf }, (p) => {
-          run.progress = p;
-          run.onChange?.(run);
-        }).then((r) => {
-          run.status = r ? 'done' : 'failed';
-          run.result = r;
-          if (r && accessRun === run) accessMapCtl.show(accessShown ?? 'share');
-          run.onChange?.(run);
-        });
-      }
-      accessRun.onChange = onChange ?? accessRun.onChange;
-      return accessRun;
-    },
-    shown: () => accessShown,
-    // 'share': stations by the share within reach; 'gain': by what a what-if adds (a past year:
-    // what today's network adds); null takes it away.
-    show(mode) {
-      const r = accessRun.result;
-      accessShown = r && mode && (mode === 'share' || r.base) ? mode : null;
-      if (accessShown) {
-        if (critShown) critical.show(null);
-        if (crossings.shown) {
-          crossings.show(null);
-          panel?.crossMapOff();
-        }
-      }
-      let bands = null;
-      if (accessShown === 'share') bands = new Map(Object.entries(r.now.stations).map(([id, v]) => [id, bandOf(ACCESS_LIMITS, v)]));
-      else if (accessShown === 'gain') {
-        // (a station new in the what-if: against what someone living there reaches today)
-        const gain = (id) => (pastYear ? accessBase(r, id) - r.now.stations[id] : r.now.stations[id] - accessBase(r, id));
-        bands = new Map(Object.keys(r.now.stations).filter((id) => accessBase(r, id) !== undefined).map((id) => [id, bandOf(GAIN_LIMITS, gain(id))]));
-      }
-      map.showAccess(bands, accessShown === 'gain' ? 'gain' : 'acc');
-      accessLegend.hidden = !accessShown;
-      if (accessShown) {
-        const gain = accessShown === 'gain';
-        accessLegend.querySelector('.acc-title').textContent = gain
-          ? tr(pastYear ? 'Added by today’s network, within {n} min (points)' : 'Added by {names}, within {n} min (points)', { n: ACCESS_CUT, names: whatIf.names })
-          : tr('Workplaces within {n} min (%)', { n: ACCESS_CUT });
-        const limits = gain ? GAIN_LIMITS : ACCESS_LIMITS;
-        const cls = gain ? 'gain' : 'acc';
-        accessLegend.querySelector('.acc-ramp').replaceChildren(...[0, ...limits].map((_, i) => Object.assign(document.createElement('i'), { className: `${cls}-${i}` })));
-        const n = limits.length + 1;
-        accessLegend.querySelector('.crit-ticks').replaceChildren(
-          ...limits.map((x, i) => Object.assign(document.createElement('span'), { textContent: String(Math.round(x * 100)), style: `left: ${((i + 1) / n) * 100}%` })),
-        );
-      }
-      trains.redraw();
-    },
-    // The share within reach of a station, for its name on the map: { share, gain? } or null.
-    of(id) {
-      const r = accessRun.result;
-      if (!accessShown || !r || !(id in r.now.stations)) return null;
-      return { share: r.now.stations[id], other: r.base ? (accessBase(r, id) ?? null) : null };
-    },
-  };
-  accessLegend.querySelector('.crit-off').addEventListener('click', () => {
-    accessMapCtl.show(null);
-    if (panel.view().kind === 'overview') panel.show({ kind: 'overview' });
-  });
+  createAccessView(hub); // js/app/accessView.js
 
   // The bus stops of each link by name (data/busstops.json), fetched the first time a bus panel
   // asks: link -> { names (per stop of its path), secs (seconds from its first station), rail:
@@ -2308,30 +1051,30 @@ async function main() {
   panel = createSidePanel(
     panelEl,
     {
-      draw: drawCtx,
+      draw: hub.drawCtx,
       network,
       services: sim.services,
       passengers,
       now: () => clock.time,
-      trains: () => trainList,
-      preview: trains.preview,
+      trains: () => hub.trainList,
+      preview: hub.trains.preview,
       dispatchable, dispatch, orders, fleets, dwell,
       toggleDwell(code) {
         if (dwell.has(code)) dwell.delete(code);
         else dwell.add(code);
-        writeLink();
+        hub.writeLink();
         location.reload();
       },
       cabConditions() {
         const hour = (clock.time / 3600 % 24 + 24) % 24;
-        const [rain, fog] = look.shown.split('|');
+        const [rain, fog] = hub.look.shown.split('|');
         return { night: hour < sun.sunrise || hour >= sun.sunset,
           weather: fog === 'true' ? 'fog' : rain === 'true' ? 'rain' : 'clear' };
       },
       setFleet(code, fleet) {
         if (fleet) fleets[code] = fleet;
         else delete fleets[code];
-        writeLink();
+        hub.writeLink();
         location.reload();
       },
       passengerClock() {
@@ -2345,13 +1088,13 @@ async function main() {
       changeOrder(order, remove = false) {
         // The live panel can still redraw with the old timetable before reload.
         orders = remove ? orders.filter((o) => o !== order) : [...orders, order];
-        writeLink();
+        hub.writeLink();
         location.reload();
       },
       toggleDispatch(code) {
         if (dispatch.has(code)) dispatch.delete(code);
         else dispatch.add(code);
-        writeLink();
+        hub.writeLink();
         location.reload();
       },
       // İETT buses (ui/busPanel.js): one line's on the way now (ids as on the map), the lines'
@@ -2359,15 +1102,15 @@ async function main() {
       busesOf: (code) => busesAt(network, clock.time, null, null, (l) => l.code === code),
       busNames: () => buses?.names ?? {},
       busStopsOf,
-      leaveBus: () => leaveBus(),
-      history: () => statsHistory,
+      leaveBus: () => hub.leaveBus(),
+      history: () => hub.statsHistory,
       // Setting off at t (simulation time; now when left out).
       plan: (from, to, t = clock.time, opts = {}) => plannerFor(opts).plan(from, to, t, { ...opts, crowd: opts.calm ? calmPenalty : null }),
       // A place found by name (search boxes): a point with its name.
-      place: placePoint,
+      place: hub.placePoint,
       saved,
-      savedEnd,
-      placeToSave,
+      savedEnd: hub.savedEnd,
+      placeToSave: hub.placeToSave,
       facilities: () => facilities,
       siteOf: (id) => sites?.sites[id],
       zoomToSite,
@@ -2375,7 +1118,7 @@ async function main() {
       // train (from, to, t, opts: the planner's).
       parks: () => parks,
       parkSpaces,
-      parkRide,
+      parkRide: hub.parkRide,
       cheaperPlans,
       crowdOf,
       // Play journeys on the map: [{ plan, label, at }] (colours in order), { meetAt }.
@@ -2413,20 +1156,20 @@ async function main() {
       carTrip: (a, b, t = clock.time) => carTrip(traffic, a, b, t),
       // Its way along the roads on the map ([[lat, lng]]; null hides it).
       showCarWay: (path) => map.showCarWay(path),
-      reach: (id) => reachTimes(id),
+      reach: (id) => hub.reachTimes(id),
       // Workplaces and people within reach of a station leaving now, and on today's network in a
       // what-if or a past year: { now, base } curves (sim/access.js), or null before they load.
-      access: (id) => accessFrom(id),
-      accessMap: accessMapCtl,
+      access: (id) => hub.accessFrom(id),
+      accessMap: hub.accessMapCtl,
       // Travel-time map on/off (the map bent by journey times from the start station).
       timeMap: {
-        on: () => timeMapOn,
+        on: () => hub.timeMapOn,
         set(on) {
-          timeMapOn = on;
-          updateTimeMap();
+          hub.timeMapOn = on;
+          hub.updateTimeMap();
         },
       },
-      meet: meetCandidates,
+      meet: hub.meetCandidates,
       whatIf,
       // Closures: close a station or stretch (rebuilds the page), and the ones in effect.
       // Public holidays (data/holidays.js): today's, those to come, the one on a day of the
@@ -2456,9 +1199,9 @@ async function main() {
       // Event day: the events to choose from, the one on, and jumping to its start or end.
       events: {
         list: EVENTS,
-        active: () => eventOn,
+        active: () => hub.eventOn,
         set(id, percent, stagger) {
-          setEvent(id, percent, stagger);
+          hub.setEvent(id, percent, stagger);
           jumpTo(clock.time, true);
         },
         goTo(secondsIntoDay) {
@@ -2470,40 +1213,40 @@ async function main() {
       // now, the next one, the month's chance, the sailings cancelled today.
       sea: {
         kinds: SEA_WEATHER,
-        mode: () => sea.mode,
-        set: (mode) => setSea(mode),
-        today: () => sea.on(Math.floor(clock.time / DAY)),
-        now: () => sea.at(clock.time),
+        mode: () => hub.sea.mode,
+        set: (mode) => hub.setSea(mode),
+        today: () => hub.sea.on(Math.floor(clock.time / DAY)),
+        now: () => hub.sea.at(clock.time),
         // By the forecast: the hours boats may be cancelled today (null: not a day it covers), when
         // it was asked, and whether it could be.
-        risks: (t = clock.time) => sea.risks(Math.floor(t / DAY)),
+        risks: (t = clock.time) => hub.sea.risks(Math.floor(t / DAY)),
         forecastAt: () => forecast?.at() ?? null,
         forecastState: () => forecast?.state() ?? 'none',
-        next: () => sea.next(clock.time),
-        chance: () => sea.chance(),
+        next: () => hub.sea.next(clock.time),
+        chance: () => hub.sea.chance(),
         month: () => month,
-        sailings: () => sea.sailings(Math.floor(clock.time / DAY)),
+        sailings: () => hub.sea.sailings(Math.floor(clock.time / DAY)),
         goTo: (t) => jumpTo(t, true),
       },
-      critical,
+      critical: hub.critical,
       // Following a passenger: start (pick someone), the one followed, their vehicle now,
       // whether the map keeps them in view.
       rider: {
-        start: () => startRider(),
+        start: () => hub.startRider(),
         get: () => passengers.tracked(),
-        vehicle: (tripId) => trainList.find((x) => x.id === tripId) ?? null,
+        vehicle: (tripId) => hub.trainList.find((x) => x.id === tripId) ?? null,
         fill: (v) => passengers.loadOf(v.id) / passengers.capacityOf(v.service),
-        following: () => riderFollow,
+        following: () => hub.riderFollow,
         setFollowing(on) {
-          riderFollow = on;
-          if (on) updateRider();
+          hub.riderFollow = on;
+          if (on) hub.updateRider();
         },
         stop: () => passengers.untrack(),
       },
-      crossings,
+      crossings: hub.crossings,
       showLoad: (spec) => map.showLoad(spec),
       showRouteEnds: (ends) => map.showRouteEnds(ends),
-      locate: locatePoint,
+      locate: hub.locatePoint,
       closures: {
         can: () => !pastYear,
         close: (c) => setClosures([...closedNowAll, c]),
@@ -2514,13 +1257,13 @@ async function main() {
         // Those for part of the day: { name, hours, on (shut now), station, line, lines (a station's) }.
         timed: () => timed.applied.map((c) => ({ ...c, name: closureName(c), on: insideWindow(c.window, clock.time), lines: c.station ? network.stations.get(c.station).lines : [] })),
       },
-      following: () => following,
+      following: () => hub.following,
       incidents,
       serviceChanges, // today's (data/closures.js): { line, codes, text, reported }
       live: officialNow, // Metro İstanbul's lines right now (data/live.js), or null
       // Train panel: break this vehicle down for `seconds`, or clear an incident now.
       breakDown(tripId, seconds) {
-        const tr = trainList.find((x) => x.id === tripId);
+        const tr = hub.trainList.find((x) => x.id === tripId);
         const inc = tr && incidents.breakDown(tr, clock.time, seconds);
         if (!inc) return;
         incidentsChanged();
@@ -2534,34 +1277,34 @@ async function main() {
       },
     },
     {
-      onRoute: openRoute,
-      onReach: showReach,
+      onRoute: hub.openRoute,
+      onReach: hub.showReach,
       onBoard: (station) => board.open(station),
       onFollow: (id) => setFollow(id),
-      onReachMode: () => updateReachMap(),
-      onMeet: openMeet,
-      onMeetChange: showMeetRoutes,
+      onReachMode: () => hub.updateReachMap(),
+      onMeet: hub.openMeet,
+      onMeetChange: hub.showMeetRoutes,
       onRouteChange: (from, to, plan) => {
         map.showRoute(plan);
         map.showRouteEnds({ from, to });
-        trains.redraw();
+        hub.trains.redraw();
         scheduleUrlUpdate();
       },
       onSelectLine: selectLine,
-      onSelectBus: selectBus,
-      onSelectStation: selectStation,
+      onSelectBus: hub.selectBus,
+      onSelectStation: hub.selectStation,
       onSelectTrain: (id) => {
-        selectTrain(id);
-        const t = trainList.find((x) => x.id === id);
+        hub.selectTrain(id);
+        const t = hub.trainList.find((x) => x.id === id);
         if (t) centerOn(t.x, t.y);
       },
-      onOverview: showOverview,
+      onOverview: hub.showOverview,
       onDrawEnd: () => {
-        drawMode.stop();
+        hub.drawMode.stop();
         document.getElementById('draw-toggle').setAttribute('aria-pressed', 'false');
       },
       onClose: () => {
-        showOverview();
+        hub.showOverview();
         setPanelOpen(false);
       },
     },
@@ -2570,17 +1313,17 @@ async function main() {
   // map keeps clear of follow its height.
   sheet = createSheet(panelEl, {
     onClose: () => {
-      showOverview();
+      hub.showOverview();
       setPanelOpen(false);
     },
     onChange: () => onPanelLayout?.(),
   });
-  showOverview();
+  hub.showOverview();
   setPanelOpen(wrap.clientWidth > NARROW && wrap.clientHeight > LOW); // closed by default on phones, held either way
   if (!userMoved) initialView?.(); // again, now that the time controls take their room
 
   panelToggle.addEventListener('click', () => {
-    showOverview();
+    hub.showOverview();
     setPanelOpen(true);
   });
 
@@ -2589,16 +1332,16 @@ async function main() {
   svg.addEventListener(
     'click',
     (e) => {
-      if (viewport.didMove() || drawMode?.active() || e.target.closest('.site-gate')) return;
+      if (viewport.didMove() || hub.drawMode?.active() || e.target.closest('.site-gate')) return;
       // In the travel-time view vehicles are faded and clicks pick stations; in the route
       // planner with an end to choose, a click picks the point.
-      if (svg.classList.contains('reach-mode') || routePicking() || meetPicking()) return;
+      if (svg.classList.contains('reach-mode') || hub.routePicking() || hub.meetPicking()) return;
       const p = viewport.toWorld(e.clientX, e.clientY);
-      const hit = trains.hitTest(p.x, p.y, TRAIN_HIT_PX * viewport.unitsPerPixel());
+      const hit = hub.trains.hitTest(p.x, p.y, TRAIN_HIT_PX * viewport.unitsPerPixel());
       if (hit) {
         e.stopPropagation();
-        if (hit.bus) selectBus(hit.link.code, hit.id, { frame: false });
-        else selectTrain(hit.id);
+        if (hit.bus) hub.selectBus(hit.link.code, hit.id, { frame: false });
+        else hub.selectTrain(hit.id);
       }
     },
     true,
@@ -2607,401 +1350,34 @@ async function main() {
   // Clicking empty map goes back to the overview (but not at the end of a drag); in the
   // route planner it puts the point clicked at an end (routePicking).
   svg.addEventListener('click', (e) => {
-    if (viewport.didMove() || fillRouteAt(e)) return;
-    if (panel.view().kind !== 'overview') showOverview();
+    if (viewport.didMove() || hub.fillRouteAt(e)) return;
+    if (panel.view().kind !== 'overview') hub.showOverview();
   });
 
-  // ---- A route from or to any point ----
-  // Right-click (or press and hold on a touch screen) opens a menu there: a route from or to
-  // the point, or the station under it. Points only on the real map: on the schematic one a
-  // place between stations is nowhere in particular.
-  const mapMenu = document.getElementById('map-menu');
-  const menuBox = mapMenu.querySelector('.map-menu-box');
-  let menuEnd = null; // the station id or point the open menu is for
-  const pointsHere = () => !svg.classList.contains('schematic') && !svg.classList.contains('morphing') && !drawMode?.active();
-  function openMapMenu(clientX, clientY, target) {
-    const station = target?.closest?.('.station')?.dataset.id;
-    if (drawMode?.active() || (!station && !pointsHere())) return false;
-    return showMapMenu(clientX, clientY, station ?? pointAt(clientX, clientY));
-  }
-  // The menu for a place found by name (search), where it is on the map now.
-  function openMenuAt(point) {
-    const box = wrap.getBoundingClientRect(); // (what viewport.toScreen counts from: not the <svg>, Safari)
-    const s = viewport.toScreen(point.x, point.y);
-    showMapMenu(box.left + s.x, box.top + s.y, point);
-  }
-  function showMapMenu(clientX, clientY, end) {
-    menuEnd = end;
-    if (!menuEnd) return false;
-    hideTooltip();
-    mapMenu.style.left = `${clientX}px`;
-    mapMenu.style.top = `${clientY}px`;
-    mapMenu.classList.remove('flip-x', 'flip-y');
-    mapMenu.hidden = false;
-    const r = menuBox.getBoundingClientRect();
-    mapMenu.classList.toggle('flip-x', r.right > window.innerWidth - 8);
-    mapMenu.classList.toggle('flip-y', r.bottom > window.innerHeight - 8);
-    menuBox.querySelector('button').focus({ preventScroll: true });
-    return true;
-  }
-  function closeMapMenu() {
-    if (mapMenu.hidden) return;
-    mapMenu.hidden = true;
-    menuEnd = null;
-  }
-  menuBox.addEventListener('click', (e) => {
-    const mine = e.target.closest('button[data-save]')?.dataset.save;
-    if (mine && menuEnd) {
-      // Home or work: kept in this browser (data/saved.js).
-      saved.set(mine, placeToSave(menuEnd));
-      closeMapMenu();
-      showToast(mine === 'home' ? tr('Home saved, in this browser only') : tr('Work saved, in this browser only'));
-      return;
-    }
-    const b = e.target.closest('button[data-end]');
-    if (!b || !menuEnd) return;
-    const end = menuEnd;
-    closeMapMenu();
-    if (panel.view().kind === 'route') panel.setRouteEnd(b.dataset.end, end);
-    else openRoute({ [b.dataset.end]: end });
-  });
-  menuBox.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    const items = [...menuBox.querySelectorAll('button')];
-    const i = items.indexOf(document.activeElement);
-    items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
-  });
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key !== 'Escape' || mapMenu.hidden) return;
-      e.stopPropagation(); // (only the menu closes)
-      closeMapMenu();
-    },
-    true,
-  );
-  // Press and hold: a touch that stays put for LONG_PRESS ms. Its release is not a click.
-  const LONG_PRESS = 550;
-  let press = null; // { id, x, y, timer }
-  let pressedAt = 0;
-  let swallowClick = false;
-  const endPress = () => {
-    clearTimeout(press?.timer);
-    press = null;
-  };
-  window.addEventListener(
-    'pointerdown',
-    (e) => {
-      swallowClick = false;
-      if (!mapMenu.contains(e.target)) closeMapMenu();
-    },
-    true,
-  );
-  svg.addEventListener('pointerdown', (e) => {
-    endPress(); // (a second finger: a pinch)
-    if (e.pointerType === 'mouse' || !e.isPrimary) return;
-    const { clientX, clientY, target } = e;
-    press = {
-      id: e.pointerId,
-      x: clientX,
-      y: clientY,
-      timer: setTimeout(() => {
-        press = null;
-        if (!openMapMenu(clientX, clientY, target)) return;
-        pressedAt = Date.now();
-        swallowClick = true;
-        navigator.vibrate?.(10);
-      }, LONG_PRESS),
-    };
-  });
-  window.addEventListener('pointermove', (e) => {
-    if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) endPress();
-  });
-  window.addEventListener('pointerup', endPress);
-  window.addEventListener('pointercancel', endPress);
-  window.addEventListener(
-    'click',
-    (e) => {
-      if (!swallowClick) return;
-      swallowClick = false;
-      e.stopPropagation();
-      e.preventDefault();
-    },
-    true,
-  );
-  svg.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    // (Android opens a context menu on a long press too: the press has opened ours.)
-    if (Date.now() - pressedAt < 1000) return;
-    openMapMenu(e.clientX, e.clientY, e.target);
-  });
-  svg.addEventListener('wheel', closeMapMenu, { passive: true });
-  window.addEventListener('resize', closeMapMenu);
-  window.addEventListener('keydown', (e) => {
-    // (Esc inside a text box only closes its suggestions.)
-    if (e.key === 'Escape' && panel.view().kind !== 'overview' && !(e.target instanceof HTMLInputElement)) showOverview();
-  });
+  createPoints(hub); // js/app/points.js
 
   // ---- Departure board (station panel → "Departure board") ----
   const board = createBoard({ services: sim.services, passengers, now: () => clock.time });
 
-  // ---- Following a vehicle: the map keeps it in view, a banner tells where it is ----
-  let following = null; // trip id
-  let followAt = null; // station it was last stopped at (to flash the name on arrival)
-  const followBanner = document.getElementById('follow-banner');
-  const followParts = {
-    badge: followBanner.querySelector('.f-badge'),
-    now: followBanner.querySelector('.f-now'),
-    next: followBanner.querySelector('.f-next'),
-  };
-  // Where on screen the vehicle sits: in the part of the map the panel doesn't cover.
-  const followFraction = visibleFraction;
-  // The banner: centred over the part of the map the panel leaves, and below the clock
-  // where they would meet (narrow windows, a long station name). Phones: css puts it low.
-  const simControlsEl = document.getElementById('sim-controls');
-  function placeFollowBanner() {
-    if (followBanner.hidden) return;
-    const box = wrap.getBoundingClientRect();
-    const st = followBanner.style;
-    st.left = st.top = st.maxWidth = '';
-    if (box.width <= NARROW) return;
-    const visible = panel?.isOpen() ? box.width - PANEL_WIDTH : box.width;
-    st.left = `${visible / 2}px`;
-    st.maxWidth = `${visible - 32}px`;
-    const c = simControlsEl.getBoundingClientRect();
-    const b = followBanner.getBoundingClientRect();
-    if (b.left < c.right + 8 && b.right > c.left - 8 && b.top < c.bottom + 8) st.top = `${c.bottom - box.top + 8}px`;
-  }
-  window.addEventListener('resize', placeFollowBanner);
-  onPanelLayout = placeFollowBanner;
+  createFollow(hub); // js/app/follow.js
   function setFollow(id) {
-    following = id;
-    followAt = null;
-    followBanner.hidden = !id;
+    hub.following = id;
+    hub.followAt = null;
+    hub.followBanner.hidden = !id;
     if (!id) {
       if (panel.view().kind === 'train' || panel.view().kind === 'bus') panel.show(panel.view()); // update its Follow button
       return;
     }
     const t = vehicleById(id);
     if (t) {
-      const [fx, fy] = followFraction();
+      const [fx, fy] = hub.followFraction();
       viewport.flyTo(t.x, t.y, Math.max(viewport.getView().zoom, 7), fx, fy);
-      followParts.badge.replaceChildren(t.bus ? busBadgeEl(t.link.code) : badgeEl(t.line.code));
+      hub.followParts.badge.replaceChildren(t.bus ? hub.busBadgeEl(t.link.code) : hub.badgeEl(t.line.code));
     }
-    placeFollowBanner();
-  }
-  followBanner.querySelector('.f-stop').addEventListener('click', () => setFollow(null));
-  function updateFollow() {
-    if (!following) return;
-    const v = panel.view();
-    const t = (v.kind === 'train' && v.tripId === following) || (v.kind === 'bus' && v.busId === following) ? vehicleById(following) : null;
-    if (!t) return setFollow(null); // another view, or the trip ended
-    const [fx, fy] = followFraction();
-    viewport.panTo(t.x, t.y, fx, fy);
-    const nowText = t.state === 'dwelling' ? tr('Now at {name}', { name: t.at.name }) : `${t.at.name} → ${t.next?.name ?? ''}`;
-    const nextText = t.next ? tr('Next: {name} · {eta}', { name: t.next.name, eta: formatEta(t.nextIn) }) : '';
-    let changed = false;
-    if (followParts.now.textContent !== nowText) changed = followParts.now.textContent = nowText;
-    if (followParts.next.textContent !== nextText) changed = followParts.next.textContent = nextText;
-    if (changed) placeFollowBanner(); // its width follows the names
-    // Arrived somewhere new: flash the station name.
-    if (t.state === 'dwelling' && t.at.id !== followAt) {
-      followAt = t.at.id;
-      followBanner.classList.remove('arrive');
-      void followBanner.offsetWidth;
-      followBanner.classList.add('arrive');
-    }
+    hub.placeFollowBanner();
   }
 
-  // ---- Picture of the map (photo button): the map, vehicles and overlays as a PNG ----
-  // html-to-image (loaded on first use) copies the page into an image; panels and buttons
-  // are left out, and a caption with the day and time is added.
-  async function takePhoto() {
-    showToast(tr('Preparing the picture…'));
-    try {
-      const lib = await import('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm');
-      const skip = ['side-panel', 'line-legend', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro'];
-      const canvas = await lib.toCanvas(wrap, {
-        pixelRatio: Math.min(3, Math.max(2, window.devicePixelRatio || 1)),
-        skipFonts: true,
-        backgroundColor: getComputedStyle(document.body).backgroundColor,
-        filter: (node) => !(node.classList && skip.some((c) => node.classList.contains(c))),
-      });
-      const day = weekdayShort(((Math.floor(clock.time / DAY) % 7) + 7) % 7);
-      const caption = `MetroIstanbul · ${day} ${formatClock(clock.time).slice(0, 5)}`;
-      const g = canvas.getContext('2d');
-      const k = canvas.width / wrap.clientWidth;
-      g.font = `700 ${14 * k}px -apple-system, system-ui, sans-serif`;
-      const w = g.measureText(caption).width + 20 * k;
-      // Bottom right (the map credit stays readable bottom left).
-      const x0 = canvas.width - w - 12 * k;
-      g.fillStyle = 'rgba(0, 0, 0, 0.55)';
-      g.beginPath();
-      if (g.roundRect) g.roundRect(x0, canvas.height - 44 * k, w, 30 * k, 15 * k);
-      else g.rect(x0, canvas.height - 44 * k, w, 30 * k);
-      g.fill();
-      g.fillStyle = '#fff';
-      g.fillText(caption, x0 + 10 * k, canvas.height - 24 * k);
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `metroistanbul-${day.toLowerCase()}-${formatClock(clock.time).slice(0, 5).replace(':', '')}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-      showToast(tr('Picture saved'));
-    } catch (err) {
-      console.warn('Picture failed:', err);
-      showToast(tr('Could not make the picture (it needs an internet connection)'));
-    }
-  }
-  document.getElementById('photo').addEventListener('click', takePhoto);
-
-  // ---- Video: the day's time-lapse recorded as a film (button, V key) ----
-  // The map behind (drawn with html-to-image like the picture, again and again in the
-  // background, so the light and the crowds follow the day) with the vehicles and the
-  // weather copied over it every frame, and the day and time in the corner. Recording runs
-  // the time-lapse from now and stops with it (or on a second click); the film is saved as
-  // MP4 where the browser can make one (Safari, recent Chrome), WebM otherwise.
-  const RECORD_FPS = 30;
-  const RECORD_MAX_WIDTH = 1600;
-  const recordButton = document.getElementById('record');
-  let rec = null; // { recorder, chunks, canvas, g, k, bg, type, startedAt }
-  const recordHint = document.createElement('div');
-  recordHint.className = 'tour-hint record-hint';
-  recordHint.hidden = true;
-  wrap.append(recordHint);
-  function videoType() {
-    const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
-    return types.find((t) => window.MediaRecorder?.isTypeSupported?.(t)) ?? null;
-  }
-  async function startRecording() {
-    if (rec) return;
-    const type = videoType();
-    if (!type || !HTMLCanvasElement.prototype.captureStream) {
-      showToast(tr('This browser can’t record video.'));
-      return;
-    }
-    let lib;
-    try {
-      lib = await import('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm');
-    } catch {
-      showToast(tr('Could not start the video (it needs an internet connection)'));
-      return;
-    }
-    stopTour();
-    if (tiltOn) setTilt(false); // the 3D view can't be copied frame by frame
-    hideTooltip();
-    const w = wrap.clientWidth;
-    const h = wrap.clientHeight;
-    const k = Math.min(1, RECORD_MAX_WIDTH / w) * Math.min(2, window.devicePixelRatio || 1);
-    const canvas = document.createElement('canvas');
-    // Even sizes: video encoders want them.
-    canvas.width = Math.round((w * k) / 2) * 2;
-    canvas.height = Math.round((h * k) / 2) * 2;
-    const g = canvas.getContext('2d');
-    const stream = canvas.captureStream(RECORD_FPS);
-    const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
-    const chunks = [];
-    // Named after the day it starts on (in English, for a plain file name).
-    const name = `metroistanbul-${WEEKDAYS[((Math.floor(clock.time / DAY) % 7) + 7) % 7].toLowerCase()}-${formatClock(clock.time).slice(0, 5).replace(':', '')}`;
-    rec = { recorder, chunks, canvas, g, k, bg: null, type, name, startedAt: performance.now(), lib };
-    recorder.addEventListener('dataavailable', (e) => e.data.size && chunks.push(e.data));
-    recordButton.setAttribute('aria-pressed', 'true');
-    wrap.classList.add('recording');
-    recordHint.hidden = false;
-    await snapBackground(); // a first picture of the map before the film starts
-    if (rec?.recorder !== recorder) return; // stopped meanwhile
-    recorder.start(1000);
-    controls.startLapse();
-    requestAnimationFrame(recordFrame);
-    backgroundLoop();
-  }
-  const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'tour-hint', 'tour-caption', 'train-canvas', 'columns-canvas', 'weather-canvas'];
-  async function snapBackground() {
-    if (!rec) return;
-    try {
-      const c = await rec.lib.toCanvas(wrap, {
-        pixelRatio: rec.k,
-        skipFonts: true,
-        backgroundColor: getComputedStyle(document.body).backgroundColor,
-        filter: (node) => !(node.classList && SKIP_IN_FILM.some((c) => node.classList.contains(c))),
-      });
-      if (rec) rec.bg = c;
-    } catch (err) {
-      console.warn('Video background failed:', err);
-    }
-  }
-  async function backgroundLoop() {
-    while (rec) {
-      await snapBackground();
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  function recordFrame() {
-    if (!rec) return;
-    const { g, canvas, k } = rec;
-    if (rec.bg) g.drawImage(rec.bg, 0, 0, canvas.width, canvas.height);
-    // Vehicles and weather, where they sit over the map.
-    const box = wrap.getBoundingClientRect();
-    for (const id of ['trains', 'weather']) {
-      const c = document.getElementById(id);
-      if (!c?.width || !c.offsetParent) continue;
-      const r = c.getBoundingClientRect();
-      g.drawImage(c, (r.left - box.left) * k, (r.top - box.top) * k, r.width * k, r.height * k);
-    }
-    // Day and time, bottom right.
-    const day = weekdayShort(((Math.floor(clock.time / DAY) % 7) + 7) % 7);
-    const caption = `MetroIstanbul · ${day} ${formatClock(clock.time).slice(0, 5)}`;
-    const u = canvas.width / wrap.clientWidth;
-    g.font = `700 ${16 * u}px -apple-system, system-ui, sans-serif`;
-    const tw = g.measureText(caption).width + 24 * u;
-    const x0 = canvas.width - tw - 14 * u;
-    const y0 = canvas.height - 50 * u;
-    g.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    g.beginPath();
-    if (g.roundRect) g.roundRect(x0, y0, tw, 34 * u, 17 * u);
-    else g.rect(x0, y0, tw, 34 * u);
-    g.fill();
-    g.fillStyle = '#fff';
-    g.fillText(caption, x0 + 12 * u, y0 + 23 * u);
-    const secs = Math.floor((performance.now() - rec.startedAt) / 1000);
-    recordHint.textContent = tr('● Recording {t} · press ⏺ or V to stop', { t: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` });
-    // The day has gone by: the film is done.
-    if (!controls.lapsing()) {
-      stopRecording();
-      return;
-    }
-    requestAnimationFrame(recordFrame);
-  }
-  function stopRecording() {
-    if (!rec) return;
-    const { recorder, type, chunks, name } = rec;
-    rec = null; // ends the frame and background loops
-    recorder.addEventListener('stop', () => {
-      if (!chunks.length) {
-        showToast(tr('The video came out empty.'));
-        return;
-      }
-      const blob = new Blob(chunks, { type: type.split(';')[0] });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${name}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      showToast(tr('Video saved'));
-    });
-    if (recorder.state !== 'inactive') recorder.stop();
-    if (controls.lapsing()) controls.stopLapse();
-    recordButton.setAttribute('aria-pressed', 'false');
-    wrap.classList.remove('recording');
-    recordHint.hidden = true;
-  }
-  recordButton.addEventListener('click', () => (rec ? stopRecording() : startRecording()));
-  window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.key === 'v' || e.key === 'V') (rec ? stopRecording() : startRecording());
-  });
+  createRecording(hub); // js/app/recording.js
 
   // ---- Crowd columns over the stations (3D view only) ----
   const columns = createColumns(document.getElementById('columns'), {
@@ -3019,175 +1395,13 @@ async function main() {
     wrap.classList.toggle('tilt', on);
     drawCity();
     tiltButton.setAttribute('aria-pressed', String(on));
-    trains.setTilt(on); // vehicles rise to their height with the tilt
+    hub.trains.setTilt(on); // vehicles rise to their height with the tilt
     hideTooltip();
     setTimeout(() => viewport.remeasure(), 800); // after the tilt animation (also without one)
   }
   tiltButton.addEventListener('click', () => setTilt(!tiltOn));
 
-  // ---- Cinematic tour: the camera glides over the city by itself (button, T key) ----
-  // First "A day in Istanbul": from the first trains to the night, the clock jumps to each
-  // moment and a caption says what is going on. Then, round and round until a tap or key
-  // press: over the whole network, the historic peninsula, the Bosphorus bridge, Kadıköy,
-  // riding along with a train from Yenikapı. The 3D view is on during the tour, the panels
-  // step aside, and stopping puts the clock back where it was.
-  const DAY_TOUR = [
-    { at: '05:50', fit: true, hold: 6500, title: 'A day in Istanbul', caption: 'Before six the first trains leave the depots; metros, trams and the Marmaray open at six.' },
-    { at: '08:10', lat: 41.0045, lng: 28.952, zoom: 6, ms: 4200, hold: 7500, title: '08:10 · Yenikapı', caption: 'The morning peak: the Marmaray, M1, M2 and the ferries meet here, and the platforms fill up.' },
-    { at: '08:35', lat: 41.072, lng: 29.008, zoom: 6, ms: 4200, hold: 7500, title: '08:35 · Levent', caption: 'Offices fill up: the M2 brings people from both ends of the city to Levent and Maslak.' },
-    { at: '13:00', lat: 41.012, lng: 29.0, zoom: 5, ms: 4200, hold: 7500, title: '13:00 · The Bosphorus', caption: 'Midday: ferries cross between Eminönü, Karaköy, Beşiktaş, Kadıköy and Üsküdar.' },
-    { at: '18:10', lat: 40.995, lng: 29.03, zoom: 6.5, ms: 4200, hold: 7500, title: '18:10 · Kadıköy', caption: 'The evening peak runs the other way: home to the Asian side, under the Bosphorus and across it.' },
-    { at: '18:20', ride: 'yenikapi', zoom: 9, ms: 3800, hold: 12000, title: '18:20 · On board', caption: 'Riding along with a train leaving Yenikapı.' },
-    { at: '23:40', fit: true, hold: 7500, title: '23:40 · Night', caption: 'The last trains leave at midnight; on Friday and Saturday nights many metro lines run all night, every 20 minutes.' },
-  ];
-  const TOUR = [
-    { fit: true, hold: 1500 },
-    { lat: 41.013, lng: 28.972, zoom: 4.5, ms: 4200, hold: 2500 },
-    { lat: 41.046, lng: 29.033, zoom: 6.5, ms: 4200, hold: 2500 },
-    { lat: 40.991, lng: 29.026, zoom: 9, ms: 4200, hold: 2000 },
-    { ride: 'yenikapi', zoom: 9, ms: 3800, hold: 14000 },
-    { lat: 41.04, lng: 29.0, zoom: 1.7, ms: 5000, hold: 1500 },
-  ];
-  const CAMERA = [
-    { lat: 41.045, lng: 29.035, zoom: 10, ms: 4600, hold: 1800 },
-    { ride: 'yenikapi', zoom: 24, ms: 4900, hold: 11000 },
-    { lat: 41.02, lng: 28.973, zoom: 12, ms: 4800, hold: 2200 },
-    { ride: 'yenikapi', ferry: true, zoom: 16, ms: 5200, hold: 9500 },
-    { lat: 41.036, lng: 29.01, zoom: 3, ms: 5600, hold: 1400 },
-  ];
-  let tour = null; // { steps, i, story, until, rideId, wasTilt, wasPanel, wasTime, wasSpeed }
-  const tourHint = document.createElement('div');
-  tourHint.className = 'tour-hint';
-  tourHint.hidden = true;
-  tourHint.textContent = tr('Tour · tap anywhere to stop');
-  const tourCaption = document.createElement('div');
-  tourCaption.className = 'tour-caption';
-  tourCaption.hidden = true;
-  tourCaption.setAttribute('role', 'status');
-  tourCaption.setAttribute('aria-live', 'polite');
-  wrap.append(tourHint, tourCaption);
-  function startTourStep(now) {
-    const step = tour.steps[tour.i];
-    tour.rideId = null;
-    if (step.at) {
-      // Jump to that time of day (today in the simulation), at real speed.
-      const [hh, mm] = step.at.split(':').map(Number);
-      jumpTo(Math.floor(clock.time / DAY) * DAY + hh * 3600 + mm * 60, true);
-      clock.speed = 1;
-      clock.playing = true;
-      trainList = sim.trainsAt(clock.time);
-    }
-    if (step.caption) {
-      tourCaption.replaceChildren();
-      const title = document.createElement('strong');
-      title.textContent = tr(step.title);
-      const text = document.createElement('span');
-      text.textContent = tr(step.caption);
-      const dots = document.createElement('span');
-      dots.className = 'tour-dots';
-      dots.textContent = tour.steps.map((_, j) => (j === tour.i ? '●' : '○')).join(' ');
-      tourCaption.append(title, text, dots);
-      tourCaption.hidden = false;
-      // Replay the fade-in.
-      tourCaption.classList.remove('show');
-      void tourCaption.offsetWidth;
-      tourCaption.classList.add('show');
-    } else tourCaption.hidden = true;
-    if (step.fit) viewport.fit(undefined, { animate: true });
-    else if (step.ride) {
-      // The vehicle leaving the station soonest, on its way somewhere.
-      const st = network.stations.get(step.ride);
-      const vehicles = tour.live ? trainList.filter((t) => !t.held && t.state === 'moving' &&
-        (step.ferry ? t.line.type === 'ferry' : ['metro', 'tram', 'marmaray'].includes(t.line.type))) : trainList;
-      const near = vehicles
-        .filter((t) => t.state === 'moving' && Math.hypot(t.x - st.x, t.y - st.y) < 60)
-        .sort((a, b) => Math.hypot(a.x - st.x, a.y - st.y) - Math.hypot(b.x - st.x, b.y - st.y))[0];
-      const target = near ?? vehicles[0] ?? trainList.find((t) => t.state === 'moving') ?? trainList[0];
-      if (target) {
-        tour.rideId = target.id;
-        viewport.flyTo(target.x, target.y, step.zoom, 0.5, 0.5, step.ms, { smooth: true });
-      } else viewport.flyTo(st.x, st.y, 10, 0.5, 0.5, step.ms, { smooth: true });
-    } else {
-      const [x, y] = bounds.project(step.lng, step.lat);
-      viewport.flyTo(x, y, step.zoom, 0.5, 0.5, step.ms, { smooth: true });
-    }
-    tour.until = now + (step.ms ?? 400) + step.hold;
-  }
-  function runTour(now) {
-    if (!tour) return;
-    if (now >= tour.until) {
-      tour.i++;
-      // The day's story told: on to the endless glide.
-      if (tour.i >= tour.steps.length) {
-        tour.steps = tour.live ? CAMERA : TOUR;
-        tour.i = 0;
-      }
-      startTourStep(now);
-      return;
-    }
-    if (tour.rideId && !viewport.isAnimating()) {
-      const t = trainList.find((x) => x.id === tour.rideId);
-      if (t) viewport.panTo(t.x, t.y);
-      else tour.until = now; // the ride ended at a terminus: next step
-    }
-  }
-  function startTour(live = false) {
-    if (tour || rec) return;
-    const origin = viewport.getView();
-    const wasFollowing = following;
-    const wasSchematic = schematicOn;
-    if (live && schematicOn) setSchematic(false, { animate: false });
-    setFollow(null);
-    tour = { live, origin, wasFollowing, wasSchematic, steps: live ? CAMERA : DAY_TOUR, i: 0, until: 0, rideId: null, wasTilt: tiltOn, wasPanel: panel.isOpen(), wasTime: clock.time, wasSpeed: clock.speed, wasPlaying: clock.playing };
-    if (tour.wasPanel) setPanelOpen(false);
-    if (!tiltOn) setTilt(true);
-    wrap.classList.add('touring');
-    if (live) {
-      clock.playing = true;
-      wrap.classList.add('cinema');
-    }
-    tourHint.hidden = false;
-    startTourStep(performance.now());
-    // Stop on the next tap or key (not the click that started it).
-    setTimeout(() => {
-      if (!tour) return;
-      window.addEventListener('pointerdown', stopTour, { capture: true, once: true });
-      window.addEventListener('keydown', stopTour, { capture: true, once: true });
-    }, 0);
-  }
-  function stopTour(event) {
-    if (!tour) return;
-    const { live, origin, wasFollowing, wasSchematic } = tour;
-    if (live) {
-      event?.stopImmediatePropagation();
-      wrap.classList.remove('cinema');
-    }
-    const { wasTilt, wasPanel, wasTime, wasSpeed, wasPlaying } = tour;
-    tour = null;
-    tourCaption.hidden = true;
-    // The clock back where it was before the day's story moved it.
-    if (!live && clock.time !== wasTime) jumpTo(wasTime, true);
-    clock.speed = wasSpeed;
-    clock.playing = wasPlaying;
-    window.removeEventListener('pointerdown', stopTour, { capture: true });
-    window.removeEventListener('keydown', stopTour, { capture: true });
-    wrap.classList.remove('touring');
-    tourHint.hidden = true;
-    if (!wasTilt) setTilt(false);
-    if (wasPanel) setPanelOpen(true);
-    if (live) {
-      if (wasSchematic) setSchematic(true, { animate: false });
-      viewport.flyTo(origin.cx, origin.cy, origin.zoom, 0.5, 0.5, 0);
-      if (wasFollowing && vehicleById(wasFollowing)) setFollow(wasFollowing);
-    }
-  }
-  document.getElementById('cinema').addEventListener('click', () => startTour(true));
-  document.getElementById('tour').addEventListener('click', () => (tour ? stopTour() : startTour()));
-  window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-    if (e.key === '3') setTilt(!tiltOn);
-    else if ((e.key === 't' || e.key === 'T') && !tour && !e.repeat) startTour(e.shiftKey);
-  });
+  createTour(hub); // js/app/tour.js
 
   // ---- Near me: the stations closest to where you are and their next trains ----
   // By the simulated timetable at the real time in Istanbul (not live data). The position
@@ -3216,64 +1430,8 @@ async function main() {
     const diff = Math.abs((((clock.time % DAY) + DAY) % DAY) - tod);
     return Math.min(diff, DAY - diff) < 180;
   }
-  // A background tab draws nothing, so the clock stops there: back on the page, a clock that
-  // was at the real time catches up with it (the live journey, reminders).
-  let liveWhenHidden = false;
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) liveWhenHidden = isRealTime();
-    else if (liveWhenHidden && !isRealTime()) goRealTime();
-  });
-  const metresBetween = (a, b) => Math.hypot((b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180) * 111320, (b.lat - a.lat) * 110574);
-  function showNearMe(lat, lng, accuracy = 0) {
-    const here = { lat, lng };
-    const list = [...network.stations.values()].map((s) => ({ station: s, metres: metresBetween(here, s) })).sort((a, b) => a.metres - b.metres);
-    if (!list.length || list[0].metres > 30000) {
-      showToast(tr('You seem to be outside Istanbul: no station near you on this network.'));
-      return;
-    }
-    // Four places (an interchange with stations of the same name counts once).
-    const near = [];
-    for (const x of list) {
-      if (near.length >= 4 || x.metres > Math.max(3000, list[0].metres * 2)) break;
-      if (near.some((n) => n.station.name === x.station.name && metresBetween(n.station, x.station) < 500)) continue;
-      near.push(x);
-    }
-    stopTour();
-    setFollow(null);
-    goRealTime();
-    const [x, y] = bounds.project(lng, lat);
-    map.showHere({ x, y });
-    const far = near.at(-1).station;
-    const span = Math.max(1500, metresBetween(here, far) * 2.4) / bounds.metresPerUnit;
-    frameBox({ minX: x - span / 2, maxX: x + span / 2, minY: y - span / 2, maxY: y + span / 2 });
-    panel.show({ kind: 'near', stations: near, accuracy });
-    setPanelOpen(true);
-  }
-  function nearMe() {
-    if (pastYear) {
-      showToast(tr('Leave the past year first: this works on today’s network.'));
-      return;
-    }
-    if (!navigator.geolocation) {
-      showToast(tr('This browser can’t tell where you are.'));
-      return;
-    }
-    showToast(tr('Finding where you are…'));
-    navigator.geolocation.getCurrentPosition(
-      (pos) => showNearMe(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
-      (err) => showToast(err.code === 1 ? tr('Location access was refused.') : tr('Couldn’t find where you are.')),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
-    );
-  }
-  document.getElementById('near-me').addEventListener('click', nearMe);
-  window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.key === 'l' || e.key === 'L') nearMe();
-  });
 
-  document.getElementById('zoom-in').addEventListener('click', viewport.zoomIn);
-  document.getElementById('zoom-out').addEventListener('click', viewport.zoomOut);
-  document.getElementById('zoom-reset').addEventListener('click', () => goHome(true));
+  createNearMe(hub); // js/app/nearMe.js
 
   // ---- Top bar: lines menu ----
   let lineLegend = null;
@@ -3289,8 +1447,8 @@ async function main() {
       hiddenNow = hidden;
       map.setHiddenLines(hidden);
       drawSites();
-      trains.setHiddenLines(hidden);
-      trains.update(vehicles());
+      hub.trains.setHiddenLines(hidden);
+      hub.trains.update(vehicles());
       lineLegend?.setHidden(hidden);
     },
     (code) => selectLine(code),
@@ -3298,26 +1456,21 @@ async function main() {
     (code) => showFocus(code ?? focusedLine),
   );
 
-  // ---- Top bar: view options, search, help ----
-  // Before createViewMenu, which applies saved options at once.
-  const weather = createWeather(document.getElementById('weather'), document.getElementById('fog'));
-  // Rain and fog as chosen in the View menu, and while the weather at sea is on its own look.
-  const look = { rain: false, fog: false, sky: true, shown: '' };
-  const RAINS = 0.3; // mm an hour: from here on the forecast's rain is drawn
+  createMenus(hub); // js/app/menus.js
   function updateWeatherLook() {
-    const now = sea.at(clock.time);
+    const now = hub.sea.at(clock.time);
     const spell = now?.kind.look ?? null;
     const d = Math.floor(clock.time / DAY);
-    const real = look.sky && sea.risks(d) ? (forecast?.rain(dateOf(d), Math.floor((clock.time - d * DAY) / 3600)) ?? 0) : 0;
-    const rain = look.rain || spell === 'rain' || real >= RAINS;
-    const fog = look.fog || spell === 'fog';
+    const real = hub.look.sky && hub.sea.risks(d) ? (forecast?.rain(dateOf(d), Math.floor((clock.time - d * DAY) / 3600)) ?? 0) : 0;
+    const rain = hub.look.rain || spell === 'rain' || real >= hub.RAINS;
+    const fog = hub.look.fog || spell === 'fog';
     const key = `${rain}|${fog}|${now?.id ?? ''}`;
-    if (key === look.shown) return;
-    look.shown = key;
-    weather.setRain(rain);
-    weather.setFog(fog);
+    if (key === hub.look.shown) return;
+    hub.look.shown = key;
+    hub.weather.setRain(rain);
+    hub.weather.setFog(fog);
     // Fog from the sea alone lies lighter on the land (thickest on the water, drawn by the map).
-    document.getElementById('fog')?.classList.toggle('sea-only', fog && !look.fog);
+    document.getElementById('fog')?.classList.toggle('sea-only', fog && !hub.look.fog);
     map.setSeaWeather(now ? { kind: now.kind.id, lines: now.lines, area: galeArea(now) } : null);
   }
   // Where a gale's whitecaps show: an ellipse round the piers of the lines it stops, 3 km wider.
@@ -3332,230 +1485,25 @@ async function main() {
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, rx: (x1 - x0) / 2 + pad, ry: (y1 - y0) / 2 + pad };
   }
-  const occupancyLegend = document.getElementById('occupancy-legend');
-  let daylightOn = true;
-  let lastNight = -1; // declared before createViewMenu: it applies saved options immediately
-  let lastSun = '';
-  let mapStyle = 'standard';
-  createMapStyleSwitch(
-    document.getElementById('view-panel'),
-    (style) => {
-      mapStyle = style;
-      basemap.setStyle(style);
-      basemap.update(basemapView());
-      scheduleUrlUpdate();
-    },
-    linkState.style,
-  );
-  // Bus routes layer: data/buses.json (tools/build_buses.py), fetched the first time it's shown.
-  function showBusRoutes(on) {
-    showBusVehicles = on;
-    trains.update(vehicles());
-    if (!on) return map.showBuses(null);
-    if (!buses?.lines?.length) showToast(tr('Bus routes couldn’t be loaded.'));
-    else map.showBuses(buses.lines);
-  }
-  createViewMenu(
-    { toggle: document.getElementById('view-toggle'), panel: document.getElementById('view-panel') },
-    [
-      { id: 'occupancy', label: 'Color vehicles by occupancy', hint: 'Gray when empty, yellow → red as they fill up', on: false },
-      { id: 'heat', label: 'Crowd heat map', hint: 'A glow around stations with people waiting', on: false },
-      { id: 'daylight', label: 'Day and night', hint: 'Sunrise and sunset light; at night the map darkens and vehicles light up', on: true },
-      { id: 'seasons', label: 'Seasons', hint: 'Vegetation and winter frost change with the selected month', on: true },
-      { id: 'cars', label: 'Road traffic', hint: 'Simulated cars on major roads when zoomed in', on: true },
-      { id: 'buildings', label: '3D buildings', hint: 'Zoom in near stations in 3D view. Some heights are estimated.', on: true },
-      { id: 'places', label: 'Place names', hint: 'Districts and the sea', on: true },
-      { id: 'landmarks', label: 'Landmarks', hint: 'Towers, mosques, palaces and bridges', on: true },
-      { id: 'pulses', label: 'Departure pulses', hint: 'Close up, a ring spreads from a station as each vehicle leaves', on: true },
-      { id: 'columns', label: 'Crowd columns (3D)', hint: 'In the 3D view, a column on each station as tall as the crowd waiting', on: true },
-      { id: 'sky', label: 'Real rain', hint: 'Rain over the city when the forecast has it, today and the next two days', on: true },
-      { id: 'rain', label: 'Rain', hint: 'Rain falling over the city', on: false },
-      { id: 'fog', label: 'Fog', hint: 'A mist that fades the far districts, strongest in the 3D view', on: false },
-      { id: 'flow', label: 'Passenger flow', hint: 'Close up, dots running along the busy stretches each way, closer together and quicker the more people ride there', on: extras.flow },
-      { id: 'walkers', label: 'People changing on foot', hint: 'Close up, a dot for each passenger walking from one station to another', on: true },
-      { id: 'ships', label: 'Ships and gulls', hint: 'Close up, tankers and cargo ships passing through the Bosphorus, and gulls over the ferries', on: true },
-      { id: 'buses', label: 'Bus routes', hint: 'The 80 busiest İETT lines (İBB open data), and the buses passengers take between stations, moving by İETT’s schedule', on: false },
-      { id: 'incidents', label: 'Breakdowns', hint: 'A few vehicles break down each day; the ones behind them wait and the delays spread', on: true },
-    ],
-    (id, on) => {
-      if (id === 'occupancy') {
-        trains.setColorByLoad(on);
-        occupancyLegend.hidden = !on;
-      } else if (id === 'heat') map.setHeatMap(on);
-      else if (id === 'daylight') {
-        daylightOn = on;
-        updateDaylight();
-      } else if (id === 'seasons') {
-        extras.seasons = on;
-        if (on) svg.dataset.season = seasonFor(month);
-        else delete svg.dataset.season;
-      } else if (id === 'cars' || id === 'buildings') {
-        extras[id] = on && !pastYear;
-        drawCity();
-        trains.redraw();
-      } else if (id === 'places') {
-        map.setPlacesVisible(on);
-        basemap.setNames(on); // the terrain and satellite tiles' own names
-      }
-      else if (id === 'landmarks') map.setLandmarksVisible(on);
-      else if (id === 'pulses') trains.setPulses(on);
-      else if (id === 'columns') columns?.setVisible(on);
-      else if (id === 'buses') showBusRoutes(on);
-      else if (id === 'flow' || id === 'walkers' || id === 'ships') {
-        extras[id] = on;
-        trains.redraw();
-      }
-      else if (id === 'rain' || id === 'fog' || id === 'sky') {
-        look[id] = on;
-        updateWeatherLook();
-      }
-      else if (id === 'incidents') {
-        incidents.setRandom(on);
-        incidents.ensure(clock.time);
-        incidentsChanged();
-      }
-    },
-  );
-
-  const badgeEl = (code) => {
-    const b = document.createElement('span');
-    b.className = 'badge';
-    b.style.background = colorOf.get(code);
-    b.style.color = textOn(colorOf.get(code));
-    b.textContent = lineLabel(code);
-    return b;
-  };
-  function busBadgeEl(code) {
-    const b = document.createElement('span');
-    b.className = 'badge badge-bus';
-    b.textContent = code;
-    return b;
-  }
-  // Which colour is which line, on the map (bottom left).
-  const bar = document.getElementById('phone-bar');
-  const linesButton = bar.querySelector('[data-does="lines"]');
-  const phone = window.matchMedia(`(max-width: ${NARROW}px)`);
-  const showLines = (open) => {
-    lineLegend.setOpen(open, false);
-    linesButton.setAttribute('aria-expanded', String(open));
-  };
-  lineLegend = createLineLegend(document.getElementById('line-legend'), network.lines, {
-    badge: badgeEl,
-    onSelect: (code) => {
-      if (phone.matches) showLines(false);
-      selectLine(code);
-    },
-    onHover: (code) => showFocus(code ?? focusedLine),
-  });
-  lineLegend.setHidden(hiddenNow);
-  // The map tiles' credit makes a second line on phones: the bar moves up for it (css).
-  const tileCredit = document.getElementById('tile-credit');
-  const noteCredit = () => wrap.classList.toggle('tile-credited', !tileCredit.hidden);
-  new MutationObserver(noteCredit).observe(tileCredit, { attributes: true, attributeFilter: ['hidden'] });
-  noteCredit();
-  // Phones: the bar at the bottom (index.html .phone-bar) opens what is one tap away on a wide
-  // screen. Its Lines opens the legend's box above it (closed when a visit starts).
-  (function phoneBar() {
-    let desktopOpen = lineLegend.isOpen();
-    const resize = () => {
-      if (phone.matches) desktopOpen = lineLegend.isOpen();
-      showLines(phone.matches ? false : desktopOpen);
-    };
-    if (phone.matches) showLines(false);
-    phone.addEventListener?.('change', resize);
-    bar.addEventListener('click', (e) => {
-      const does = e.target.closest('button')?.dataset.does;
-      if (!does) return;
-      showLines(does === 'lines' && !lineLegend.isOpen());
-      if (does === 'route') document.getElementById('route-toggle').click();
-      if (does === 'near') nearMe();
-      if (does === 'overview') panelToggle.click();
-    });
-    // (The map touched: the box goes.)
-    document.getElementById('stage').addEventListener('pointerdown', () => phone.matches && lineLegend.isOpen() && showLines(false));
-  })();
-  createSearch(
-    { input: document.getElementById('search'), results: document.getElementById('search-results') },
-    [...network.stations.values()],
-    badgeEl,
-    (station) => {
-      selectStation(station, { reveal: false });
-      viewport.flyTo(station.x, station.y, 8, ...freeMiddle());
-    },
-    // A place or street: the map goes there and asks whether to go from or to it (in the route
-    // planner it fills the end being chosen: panel.routeEndFor).
-    {
-      // İETT bus lines by their code (their panel).
-      buses: [...new Set(network.buses.map((l) => l.code))].map((code) => ({ code, name: busTitle(buses?.names?.[code]) ?? '' })),
-      onBus: (code) => selectBus(code),
-      saved,
-      onPlace: (place) => {
-        const point = placePoint(place);
-        if (panel.view().kind === 'route') panel.setRouteEnd(panel.routeEndFor(null), point);
-        const [fx, fy] = freeMiddle();
-        viewport.flyTo(point.x, point.y, 9, fx, fy);
-        if (panel.view().kind !== 'route') setTimeout(() => openMenuAt(point), 600);
-      },
-    },
-  );
-  createHelp({ button: document.getElementById('help-toggle'), dialog: document.getElementById('help'), about: document.getElementById('about-link') });
-
-  // Light over the day: night shade (0 by day, 1 at night) and a warm sunrise / sunset tint,
-  // following the sun of the chosen month (sim/sun.js): dark from about an hour after
-  // sunset until dawn twilight, about 40 minutes before sunrise.
-  function nightness(t) {
-    const h = (((t % 86400) + 86400) % 86400) / 3600;
-    const { sunrise, sunset } = sun;
-    const clamp01 = (v) => Math.min(1, Math.max(0, v));
-    if (h < 12) return clamp01((sunrise + 0.5 - h) / 1.2); // 1 until sunrise − 0.7 h, 0 from sunrise + 0.5 h
-    return clamp01((h - (sunset - 0.2)) / 1.2); // 0 until sunset − 0.2 h, 1 from sunset + 1 h
-  }
-  function gauss(h, mu, sigma) {
-    return Math.exp(-0.5 * ((h - mu) / sigma) ** 2);
-  }
-  // { warm: 0..1, color }: golden at sunrise, red-orange at sunset.
-  function sunTint(t) {
-    const h = (((t % 86400) + 86400) % 86400) / 3600;
-    const dawn = gauss(h, sun.sunrise + 0.15, 0.55);
-    const dusk = gauss(h, sun.sunset - 0.05, 0.6);
-    return dawn >= dusk ? { warm: dawn, color: '#ffb36b', east: true } : { warm: dusk, color: '#ff6a4d', east: false };
-  }
   function updateDaylight() {
-    const n = daylightOn ? nightness(clock.time) : 0;
-    const sun = daylightOn ? sunTint(clock.time) : { warm: 0, color: '#ffb36b', east: true };
+    const n = hub.daylightOn ? hub.nightness(clock.time) : 0;
+    const sun = hub.daylightOn ? hub.sunTint(clock.time) : { warm: 0, color: '#ffb36b', east: true };
     const key = `${sun.warm.toFixed(2)}${sun.color}${n.toFixed(2)}`;
-    if (key !== lastSun) {
-      lastSun = key;
+    if (key !== hub.lastSun) {
+      hub.lastSun = key;
       // The ground's light, the city's, and the sun or moon on the water.
       map.setLight({ night: n, ...sun });
     }
-    if (Math.abs(n - lastNight) < 0.01) return;
-    lastNight = n;
-    trains.setGlow(n);
+    if (Math.abs(n - hub.lastNight) < 0.01) return;
+    hub.lastNight = n;
+    hub.trains.setGlow(n);
   }
-
-  createConstructionMenu(
-    { list: document.getElementById('legend-construction'), allButton: document.getElementById('construction-all') },
-    construction,
-    (hidden) => map.setHiddenConstruction(hidden),
-    {
-      opened: openedCodes,
-      unavailable: new Set(scenario.skipped.map((s) => s.code)),
-      // Open or close a line under construction: rebuild everything from the link.
-      onToggleOpen: (code) => {
-        const next = new Set(openedCodes);
-        if (next.has(code)) next.delete(code);
-        else next.add(code);
-        setScenario([...next]);
-      },
-    },
-  );
 
   // ---- What-if banner ----
   // codes: lines under construction to open; draw: the drawn lines (data/drawn.js, or
   // null for none; left out: keep those in the link); line: a line to show after.
   function setScenario(codes, draw = drawn, line = null, keepClosed = true) {
-    writeLink();
+    hub.writeLink();
     const p = new URLSearchParams(location.hash.slice(1));
     if (!keepClosed) p.delete('closed');
     if (codes.length) p.set('open', codes.join(','));
@@ -3581,18 +1529,11 @@ async function main() {
     wrap.classList.add('has-scenario');
   }
 
-  // ---- Closures: shown on the map, listed in the banner and the overview ----
-  // Today's service changes first: their stretch drawn as a closed one.
-  // (Stations passed, not open yet or not served for now: a ✕ with the name where each is.)
-  const workMarks = serviceChanges.flatMap((w) =>
-    w.passed
-      ? w.passed.map((st) => ({ name: `${lineLabel(w.line)} ${st.name} · ${w.mark}`, label: st.name, at: bounds.project(st.lng, st.lat) }))
-      : [{ name: `${lineLabel(w.line)} ${w.from} – ${w.to} · ${tr('out of service')}`, pts: w.stretch.map(([lng, lat]) => bounds.project(lng, lat)) }],
-  );
+  createClosuresMap(hub); // js/app/closuresMap.js
   // list: the closures to have (data/closures.js); the page is rebuilt with them.
   // now: at the real time and day.
   function setClosures(list, { now = false } = {}) {
-    writeLink();
+    hub.writeLink();
     const p = new URLSearchParams(location.hash.slice(1));
     if (now) {
       const { wd, tod } = istanbulNow();
@@ -3615,290 +1556,8 @@ async function main() {
     const nameOf = (id) => scenario.data.lines.flatMap((l) => l.stations).find((st) => st.id === id)?.name ?? id;
     return c.station ? tr('{name} station', { name: nameOf(c.station) }) : `${lineLabel(c.line)} ${nameOf(c.a)} – ${nameOf(c.b)}`;
   }
-  const describeClosure = (c) => closureName(c) + (c.hours ? ` (${c.hours.join('–')})` : '');
-  if (!closedNowAll.length && workMarks.length) map.showClosures(workMarks);
-  if (closedNowAll.length) {
-    const known = new Map(); // stations before the closures
-    for (const line of scenario.data.lines) for (const st of line.stations) if (!known.has(st.id)) known.set(st.id, st);
-    // Where to draw each: a station's place, or the track of the stretch.
-    const items = closedNowAll.map((c) => {
-      if (c.station) {
-        const st = known.get(c.station);
-        return { c, name: describeClosure(c), at: bounds.project(st.lng, st.lat) };
-      }
-      const line = scenario.data.lines.find((l) => l.code === c.line);
-      const ids = line.stations.map((st) => st.id);
-      const n = ids.length;
-      let i = ids.indexOf(c.a);
-      let j = ids.indexOf(c.b);
-      const segs = scenario.tracks?.[c.line];
-      const hasTrack = segs && segs.length === n - 1 + (line.loop ? 1 : 0);
-      // (The line's own curves: loader.js attachTracks.)
-      const curved = hasTrack ? segs.map((s) => s.map(([lng, lat]) => bounds.project(lng, lat))) : null;
-      const shape = curved && line.type !== 'ferry' ? smoothSegs(curved, line.loop) : curved;
-      const seg = (k) => shape?.[k] ?? [line.stations[k], line.stations[(k + 1) % n]].map((st) => bounds.project(st.lng, st.lat));
-      const ks = [];
-      if (line.loop && Math.abs(i - j) === n - 1) ks.push(n - 1);
-      else {
-        if (i > j) [i, j] = [j, i];
-        for (let k = i; k < j; k++) ks.push(k);
-      }
-      const pts = ks.map(seg).flatMap((part, m) => (m ? part.slice(1) : part));
-      return { c, name: describeClosure(c), pts };
-    });
-    // (Outside its hours one is drawn faint: the trains run there now.)
-    let shownKey = null;
-    watchClosures = (quiet = false) => {
-      const key = timed.key(clock.time);
-      if (key === shownKey) return;
-      const was = shownKey;
-      shownKey = key;
-      map.showClosures([...workMarks, ...items.map((it) => ({ ...it, later: Boolean(it.c.window) && !insideWindow(it.c.window, clock.time), name: `${it.name} · ${tr('closed')}` }))]);
-      if (was === null || quiet) return;
-      const [before, after] = [was, key].map((k) => new Set(k.split(',').filter(Boolean)));
-      const say = (n, text) => showToast(`${closureName(timed.applied[n])} · ${text}`);
-      for (const n of after) if (!before.has(n)) say(n, tr('closed until {time}', { time: timed.applied[n].hours[1] }));
-      for (const n of before) if (!after.has(n)) say(n, tr('open again'));
-      incidentsChanged({ redraw: false }); // (journeys and travel times are worked out again)
-    };
-    watchClosures();
 
-    const impacts = new Map(); // day type -> estimate (a promise)
-    closed = {
-      list: closedNowAll.map((c) => ({ key: closureKey(c), name: closureName(c), text: describeClosure(c), hours: c.hours ?? null })),
-      reopen: (key) => setClosures(closedNowAll.filter((c) => closureKey(c) !== key)),
-      // hours: ['22:00', '06:00'], or null for all day.
-      setHours: (key, hours) => setClosures(closedNowAll.map((c) => (closureKey(c) === key ? { ...c, hours: hours && hours[0] !== hours[1] ? hours : undefined } : c))),
-      reopenAll: () => setClosures([]),
-      // Rough cost of the closures on the simulated day of the week (sim/closureImpact.js, in
-      // the estimates worker): a promise of it, or of null; cached.
-      impact() {
-        const dayStart = Math.floor(clock.time / DAY) * DAY;
-        const key = dayKey(Math.floor(clock.time / DAY));
-        if (!impacts.has(key)) impacts.set(key, estimate('closure', { dayStart }));
-        return impacts.get(key);
-      },
-    };
-
-    // The overview may already be showing (it is the first panel): show it again with them.
-    if (panel.view().kind === 'overview') panel.show({ kind: 'overview' });
-
-    const text = tr('Closed: {list} · trains turn back or run through, passengers find another way', { list: closed.list.map((c) => c.text).join(', ') });
-    if (scenario.opened.length) {
-      const textEl = banner.querySelector('.scenario-text');
-      textEl.textContent = `${textEl.textContent} · ${text}`;
-    } else {
-      banner.querySelector('.scenario-tag').textContent = tr('Closed');
-      banner.querySelector('.scenario-text').textContent = text;
-      const exit = banner.querySelector('.scenario-exit');
-      exit.textContent = tr('Reopen all');
-      exit.addEventListener('click', () => setClosures([]));
-      banner.hidden = false;
-      wrap.classList.add('has-scenario', 'has-closures');
-    }
-  }
-
-  // ---- Shareable link: #map=zoom/lat/lng&t=HHMM&station=id | &line=code ----
-  let urlTimer = null;
-  function writeLink() {
-    urlTimer = null;
-    // The point in the middle of what you see (beside the panel, and through the 3D tilt),
-    // so opening the link again shows the same place.
-    const v = viewport.getView();
-    const box = wrap.getBoundingClientRect();
-    const [fx, fy] = visibleFraction();
-    const seen = viewport.toWorld(box.left + box.width * fx, box.top + box.height * fy);
-    const [lng, lat] = bounds.unproject(seen.x, seen.y);
-    const p = new URLSearchParams();
-    p.set('map', `${v.zoom.toFixed(2)}/${lat.toFixed(5)}/${lng.toFixed(5)}`);
-    const t = Math.floor((((clock.time % 86400) + 86400) % 86400) / 60);
-    p.set('t', `${String(Math.floor(t / 60)).padStart(2, '0')}${String(t % 60).padStart(2, '0')}`);
-    p.set('day', WEEKDAYS[((Math.floor(clock.time / DAY) % 7) + 7) % 7].toLowerCase());
-    p.set('month', String(month));
-    if (hasDates()) p.set('date', dateOf(Math.floor(clock.time / DAY)));
-    const view = panel.view();
-    if (view.kind === 'station') p.set('station', view.station.id);
-    else if (view.kind === 'line') p.set('line', view.code);
-    else if (view.kind === 'bus') p.set('bus', view.code);
-    else if (view.kind === 'reach') p.set('reach', view.station.id);
-    else if (view.kind === 'route') {
-      const r = panel.route();
-      const end = (x) => (isPoint(x) ? formatPoint(x) : x);
-      if (r.from) p.set('from', end(r.from));
-      if (r.to) p.set('to', end(r.to));
-      if (r.vias.length) p.set('via', r.vias.join(','));
-      if (r.stepFree) p.set('stepfree', '1');
-      if (r.park) p.set('park', '1');
-    } else if (view.kind === 'meet') {
-      // (a point as "lat:lng", the commas part the people)
-      const ids = panel.meetIds().map((x) => (isPoint(x) ? formatPoint(x).replace(',', ':') : x));
-      if (ids.length) p.set('meet', ids.join(','));
-    }
-    const fleetSpecs = Object.entries(fleets).map(([code, f]) => [code, f.total, f.maintenance].join('-'));
-    if (fleetSpecs.length) p.set('fleet', fleetSpecs.join(','));
-    if (orders.length) p.set('orders', orders.map((o) => [o.code, o.dir, o.day, o.start].join('-')).join(','));
-    if (dispatch.size) p.set('dispatch', [...dispatch].join(','));
-    if (openedCodes.size) p.set('open', [...openedCodes].join(','));
-    if (drawnRun.length) p.set('draw', encodeDrawn(drawn));
-    if (closedNowAll.length) p.set('closed', encodeClosures(closedNowAll));
-    if (dwell.size) p.set('dwell', [...dwell].join(','));
-    if (eventOn) {
-      p.set('event', eventOn.event.id);
-      if (eventOn.event.percent !== 100) p.set('attendance', eventOn.event.percent);
-      if (eventOn.event.stagger) p.set('stagger', '1');
-    }
-    if (sea.mode !== 'season') p.set('sea', sea.mode);
-    if (pastYear) p.set('year', String(pastYear));
-    if (schematicOn || schematicWait) p.set('view', 'schematic');
-    if (mapStyle !== 'standard') p.set('style', mapStyle);
-    history.replaceState(null, '', `#${p.toString().replaceAll('%2F', '/').replaceAll('%2C', ',').replaceAll('%3A', ':').replaceAll('%7E', '~')}`);
-  }
-  scheduleUrlUpdate = () => {
-    if (!urlTimer) urlTimer = setTimeout(writeLink, 400);
-  };
-
-  // Restore the view from the link (after everything exists).
-  if (linkState.map) {
-    const [x, y] = bounds.project(linkState.map.lng, linkState.map.lat);
-    initialView = () => {
-      const [fx, fy] = visibleFraction(); // the saved point goes where it was seen
-      viewport.flyTo(x, y, linkState.map.zoom, fx, fy, 0);
-    };
-    initialView();
-  }
-  if (linkState.station && network.stations.has(linkState.station)) selectStation(network.stations.get(linkState.station), { reveal: !linkState.map });
-  else if (linkState.line && network.lines.some((l) => l.code === linkState.line)) {
-    selectLine(linkState.line, { frame: false });
-    // (A link without a view of its own: the whole line, beside the panel.)
-    if (!linkState.map) {
-      initialView = () => frameLine(linkState.line, false);
-      initialView();
-    }
-  }
-  else if (linkState.bus && network.buses.some((l) => l.code === linkState.bus)) selectBus(linkState.bus, null, { frame: !linkState.map });
-  else if (linkState.reach && network.stations.has(linkState.reach)) showReach(network.stations.get(linkState.reach));
-  else if (linkState.meet?.length) {
-    const person = (id) => {
-      if (network.stations.has(id)) return id;
-      const p = parsePoint(id.replace(':', ','));
-      return p ? makePoint(p.lat, p.lng, p.label ?? undefined, { named: Boolean(p.label) }) : null;
-    };
-    openMeet({ ids: linkState.meet.map(person) });
-  }
-  else if (linkState.from || linkState.to) {
-    // A station, or a point ("lat,lng").
-    const ok = (id) => {
-      if (!id) return null;
-      if (network.stations.has(id)) return id;
-      const p = parsePoint(id);
-      return p ? makePoint(p.lat, p.lng, p.label ?? undefined, { named: Boolean(p.label) }) : null;
-    };
-    openRoute({ from: ok(linkState.from), to: ok(linkState.to), vias: (linkState.via ?? []).filter((id) => network.stations.has(id)), stepFree: linkState.stepFree, park: linkState.park });
-  }
-
-  // Schematic map: button, S key, and from the link.
-  const schematicButton = document.getElementById('schematic-toggle');
-  let schematicToast = 0;
-  function toggleSchematic() {
-    if (geometry.schematic || schematicOn) {
-      setSchematic(!schematicOn);
-      return;
-    }
-    // Not laid out yet: once it is (say so if that takes a moment). Pressed again
-    // meanwhile: it stays off.
-    schematicWait = !schematicWait;
-    clearTimeout(schematicToast);
-    if (!schematicWait) return;
-    schematicToast = setTimeout(() => showToast(tr('Drawing the schematic map…')), 150);
-    prepareSchematic().then(() => {
-      clearTimeout(schematicToast);
-      if (!schematicWait) return;
-      schematicWait = false;
-      setSchematic(true);
-    });
-  }
-  schematicButton.addEventListener('click', toggleSchematic);
-  if (linkState.schematic) toggleSchematic(); // (once laid out: the map is there meanwhile)
-
-  document.getElementById('route-toggle').addEventListener('click', () => openRoute());
-  document.getElementById('meet-toggle').addEventListener('click', () => openMeet({ ids: [null, null] }));
-  document.getElementById('draw-toggle').addEventListener('click', () => (drawMode.active() ? showOverview() : startDraw(drawn)));
-  window.addEventListener('keydown', (e) => {
-    if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) {
-      e.preventDefault();
-      openRoute();
-    }
-    if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) {
-      e.preventDefault();
-      openMeet({ ids: [null, null] });
-    }
-    if ((e.key === 'd' || e.key === 'D') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) {
-      e.preventDefault();
-      if (drawMode.active()) showOverview();
-      else startDraw(drawn);
-    }
-    if (e.key === 'Enter' && drawMode.active() && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLButtonElement)) drawCtx.run();
-    if ((e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) {
-      e.preventDefault();
-      toggleSchematic();
-    }
-  });
-
-  // ⌘K: the command palette (ui/palette.js). Its commands are the bar's and the map's buttons
-  // and keys, the map styles and the clock's; lines, stations and bus lines open their panel.
-  {
-    const click = (id) => () => document.getElementById(id).click();
-    const cmd = (label, run, more = {}) => ({ label: tr(label), run, ...more });
-    const palette = createPalette({
-      commands: () => [
-        cmd('Plan a route', () => openRoute(), { keys: 'R', icon: '#route-toggle', keywords: 'directions yol tarifi' }),
-        ...(saved.get('home') ? [cmd('Go home', () => panel.goTo('home'), { icon: '#route-toggle', keywords: 'ev home' })] : []),
-        ...(saved.get('work') ? [cmd('Go to work', () => panel.goTo('work'), { icon: '#route-toggle', keywords: 'iş okul work school' })] : []),
-        cmd('Find a meeting point', () => openMeet({ ids: [null, null] }), { keys: 'M', icon: '#meet-toggle' }),
-        cmd('Draw your own line', () => (drawMode.active() ? showOverview() : startDraw(drawn)), { keys: 'D', icon: '#draw-toggle' }),
-        cmd('The network year by year', click('history-toggle'), { keys: 'Y', icon: '#history-toggle' }),
-        cmd('Back to the overview', () => showOverview(), { keys: 'Esc' }),
-        cmd('Fit the whole network', () => viewport.fit(undefined, { animate: true }), { keys: '0' }),
-        cmd('Stations near me', () => nearMe(), { keys: 'L', icon: '#near-me' }),
-        cmd('Schematic map / geographic map', () => toggleSchematic(), { keys: 'S', icon: '#schematic-toggle' }),
-        cmd('3D view', click('tilt'), { keys: '3', icon: '#tilt' }),
-        cmd('Live camera', click('cinema'), { keys: '⇧T', icon: '#cinema' }),
-        cmd('Cinematic tour', click('tour'), { keys: 'T', icon: '#tour' }),
-        cmd('Record the day as a video', click('record'), { keys: 'V', icon: '#record' }),
-        cmd('Take a picture of the map', click('photo'), { icon: '#photo' }),
-        ...[...document.querySelectorAll('#view-panel .map-style button')].map((b) => ({
-          label: `${tr('Map style')}: ${b.textContent}`,
-          run: () => b.click(),
-          icon: '#view-toggle',
-          keywords: 'harita stili map style',
-        })),
-        cmd('Play / pause', () => document.querySelector('.sim-play')?.click(), { keys: 'Space' }),
-        ...[...document.querySelectorAll('.sim-speeds button')].map((b) => ({ label: tr('Speed {n}×', { n: b.textContent.replace('×', '') }), run: () => b.click(), keywords: 'speed hız' })),
-        cmd('Change theme', click('theme-toggle'), { keywords: 'dark light koyu açık tema theme' }),
-        { label: document.querySelector('#lang-toggle .label').textContent, run: click('lang-toggle'), icon: '#lang-toggle', keywords: 'language dil' },
-        cmd('Copy link', click('share-link'), { icon: '#share-link' }),
-        cmd('Keyboard shortcuts', click('help-toggle'), { keys: '?' }),
-      ],
-      lines: network.lines.map((l) => ({ code: l.code, label: lineLabel(l.code), name: l.name })),
-      stations: [...network.stations.values()],
-      buses: [...new Set(network.buses.map((l) => l.code))].map((code) => ({ code, name: busTitle(buses?.names?.[code]) ?? '' })),
-      badge: badgeEl,
-      onLine: (code) => selectLine(code),
-      onStation: (station) => {
-        selectStation(station, { reveal: false });
-        viewport.flyTo(station.x, station.y, 8, ...freeMiddle());
-      },
-      onBus: (code) => selectBus(code),
-      onSearch: (q) => {
-        const input = document.getElementById('search');
-        input.value = q;
-        input.focus();
-        input.dispatchEvent(new Event('input'));
-      },
-    });
-    document.getElementById('palette-toggle').addEventListener('click', () => palette.open());
-    for (const k of document.querySelectorAll('.palette-kbd')) k.textContent = PALETTE_KEYS;
-  }
+  createLink(hub); // js/app/link.js
 
   const toast = document.getElementById('toast');
   let toastTimer = null;
@@ -3908,15 +1567,6 @@ async function main() {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove('show'), Math.max(2200, text.length * 65)); // (time to read it)
   }
-  document.getElementById('share-link').addEventListener('click', async () => {
-    writeLink();
-    try {
-      await navigator.clipboard.writeText(location.href);
-      showToast(tr('Link copied — it opens this view at this time'));
-    } catch {
-      showToast(tr('Copy the address bar to share this view'));
-    }
-  });
 
   // ---- Time slider: jump to another time of day ----
   // Trains follow from the timetable at once. Passengers start over: cleared while
@@ -3925,31 +1575,31 @@ async function main() {
     clock.jump(t);
     watchDay();
     incidents.ensure(t);
-    if (sea.ensure(t)) passengers.weatherChanged();
+    if (hub.sea.ensure(t)) passengers.weatherChanged();
     passengers.reset();
     paxTime = t;
     warmSince = null;
     if (final) warmUp(t);
-    statsHistory.length = 0;
-    sampleHistory();
-    if (panel.view().kind === 'train') showOverview();
-    else if (panel.view().kind === 'bus' && panel.view().busId) selectBus(panel.view().code, null, { frame: false }); // (that bus isn't on the way now)
+    hub.statsHistory.length = 0;
+    hub.sampleHistory();
+    if (panel.view().kind === 'train') hub.showOverview();
+    else if (panel.view().kind === 'bus' && panel.view().busId) hub.selectBus(panel.view().code, null, { frame: false }); // (that bus isn't on the way now)
     draw();
     updateCrowding();
     updateDaylight();
-    seaWas = undefined; // no toast for weather jumped into or out of
-    watchClosures(true);
+    hub.seaWas = undefined; // no toast for weather jumped into or out of
+    hub.watchClosures(true);
     updateWeatherLook();
     panel.timeChanged();
-    updateReachMap();
-    if (final && timeOrigin) updateTimeMap({ force: true }); // journey times changed with the hour
+    hub.updateReachMap();
+    if (final && hub.timeOrigin) hub.updateTimeMap({ force: true }); // journey times changed with the hour
     scheduleUrlUpdate();
   }
 
   // Breakdowns changed: journeys and travel times are worked out again with the delays.
   function incidentsChanged({ redraw = true } = {}) {
-    reach = null;
-    updateReachMap();
+    hub.reach = null;
+    hub.updateReachMap();
     panel.timeChanged();
     if (redraw) draw();
   }
@@ -3964,26 +1614,26 @@ async function main() {
   // The trains, and with the bus layer on the İETT buses between stations (busFleet.js); with
   // it off, the buses of the line in the bus panel.
   function vehicles() {
-    const only = showBusVehicles ? null : busShown;
-    if (!showBusVehicles && !only) {
-      shownBuses = [];
-      return trainList;
+    const only = hub.showBusVehicles ? null : hub.busShown;
+    if (!hub.showBusVehicles && !only) {
+      hub.shownBuses = [];
+      return hub.trainList;
     }
     // On their streets on the real map; station to station on the schematic one (and morphing).
     const geo = !svg.classList.contains('schematic') && !svg.classList.contains('morphing');
     // (Only the links passing through the view, with a margin; all of them in the 3D view,
     // which shows more than the flat rectangle.)
-    shownBuses = busesAt(network, clock.time, geo ? bounds.project : null, geo && !tiltOn ? viewport.visibleBox(0.15) : null, only ? (l) => l.code === only : null);
-    return trainList.concat(shownBuses);
+    hub.shownBuses = busesAt(network, clock.time, geo ? bounds.project : null, geo && !tiltOn ? viewport.visibleBox(0.15) : null, only ? (l) => l.code === only : null);
+    return hub.trainList.concat(hub.shownBuses);
   }
-  const vehicleById = (id) => trainList.find((x) => x.id === id) ?? shownBuses.find((x) => x.id === id);
+  const vehicleById = (id) => hub.trainList.find((x) => x.id === id) ?? hub.shownBuses.find((x) => x.id === id);
 
   function draw() {
-    trainList = sim.trainsAt(clock.time);
+    hub.trainList = sim.trainsAt(clock.time);
     // A journey playing: only the vehicles its people ride.
     const rides = player?.playing() ? player.rides() : null;
-    trains.update(rides ? trainList.filter((v) => rides.has(v.id)) : vehicles());
-    controls.render(trainList.length);
+    hub.trains.update(rides ? hub.trainList.filter((v) => rides.has(v.id)) : vehicles());
+    controls.render(hub.trainList.length);
   }
 
   let last = performance.now();
@@ -4007,7 +1657,7 @@ async function main() {
   for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchmove']) window.addEventListener(ev, noteInput, { capture: true, passive: true });
   function frameGap(now) {
     if (now - lastInput < INPUT_HOLD_MS || warmSince !== null) return 0;
-    if (viewport.isAnimating() || following || (riderFollow && riderShown()) || tour || rec || player?.playing()) return 0;
+    if (viewport.isAnimating() || hub.following || (hub.riderFollow && hub.riderShown()) || hub.tour || hub.rec || player?.playing()) return 0;
     if (svg.classList.contains('morphing')) return 0;
     if (!clock.playing) return 1000 / PAUSED_FPS;
     return clock.speed >= 10 ? 0 : 1000 / CALM_FPS;
@@ -4033,27 +1683,27 @@ async function main() {
     }
     runPassengers(now);
     draw();
-    updateFollow();
-    updateRider();
-    runTour(performance.now());
+    hub.updateFollow();
+    hub.updateRider();
+    hub.runTour(performance.now());
     player?.tick();
     guide?.tick();
     reminders.tick();
     columns?.draw();
-    weather.draw(now);
+    hub.weather.draw(now);
     // Station colors, labels and the panel don't need 60 fps.
     if (now - lastSlowUpdate > PANEL_REFRESH_MS) {
       lastSlowUpdate = now;
       updateCrowding();
-      sampleHistory();
+      hub.sampleHistory();
       updateDaylight();
       watchDay();
-      watchSea();
-      watchClosures();
+      hub.watchSea();
+      hub.watchClosures();
       updateWeatherLook();
       panel.refresh();
-      updateReachMap();
-      updateTimeMap();
+      hub.updateReachMap();
+      hub.updateTimeMap();
       if (board.isOpen()) board.refresh();
     }
     requestAnimationFrame(frame);
@@ -4084,59 +1734,7 @@ async function main() {
       .catch((err) => console.warn('Service worker not registered:', err));
   }
 
-  // ---- Timeline: the network year by year (Y or the History button) ----
-  const historyLayer = createHistoryLayer(svg, bounds.project);
-  const timelineEl = document.getElementById('timeline');
-  const timeline = createTimeline(timelineEl, {
-    years,
-    simulated: pastYear,
-    compute: inYear,
-    onPreview: (net) => {
-      historyLayer.show(net);
-      wrap.classList.toggle('history-preview', Boolean(net));
-    },
-    onOpen: (open) => {
-      wrap.classList.toggle('has-timeline', open);
-      document.getElementById('history-toggle').setAttribute('aria-pressed', String(open));
-      // The preview is drawn on the real map, not the diagram.
-      if (open && schematicOn) setSchematic(false);
-    },
-    // Run another year: rebuild everything from the link (like a what-if scenario).
-    onCommit: (year) => {
-      writeLink();
-      const p = new URLSearchParams(location.hash.slice(1));
-      if (year) p.set('year', String(year));
-      else p.delete('year');
-      p.delete('open');
-      // A route, travel-time map or station stays, to compare years (if it existed then).
-      showToast(year ? tr('Building the network of {year}…', { year }) : tr('Back to today’s network…'));
-      location.hash = p.toString().replaceAll('%2F', '/').replaceAll('%2C', ',');
-      location.reload();
-    },
-  });
-  document.getElementById('history-toggle').addEventListener('click', () => timeline.toggle());
-  window.addEventListener('keydown', (e) => {
-    if ((e.key === 'y' || e.key === 'Y') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) {
-      e.preventDefault();
-      timeline.toggle();
-    }
-  });
-  if (pastYear) timeline.open();
-
-  // The network's history drawn line by line (ui/intro.js), on H.
-  const intro = () => playIntro({ svg, wrap, map, lines: network.lines });
-  window.addEventListener('keydown', (e) => {
-    if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) intro();
-  });
-
-  updateCrowding();
-  draw(); // show trains and the clock before the first animation frame
-  panel.refresh();
-  requestAnimationFrame(frame);
-  launch.querySelector('progress').value = 3;
-  launch.classList.add('ready');
-  setTimeout(() => launch.remove(), 260);
-  performance.mark('mi:ready');
+  createTimelineView(hub); // js/app/timeline.js
 
   // The streets to walk along (sim/walkgraph.js), fetched once the map is up: then walks to,
   // from and between stations go along them (journeys planned again), drawn that way too.
@@ -4145,8 +1743,8 @@ async function main() {
     .then((buf) => buf && loadWalkGraph(buf)) // (read in a worker)
     .then((ok) => {
       if (!ok) return;
-      parkRide?.clear();
-      meetSpotList = null;
+      hub.parkRide?.clear();
+      hub.meetSpotList = null;
       map.clearRoads();
       panel.streetsReady();
     })
@@ -4156,9 +1754,9 @@ async function main() {
   const people = fetch('data/access.bin')
     .then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((buf) => {
-      accessCells = buf && readAccess(buf);
-      if (accessCells) accessBuf = buf;
-      if (accessCells && panel.view().kind === 'reach') panel.refresh();
+      hub.accessCells = buf && readAccess(buf);
+      if (hub.accessCells) hub.accessBuf = buf;
+      if (hub.accessCells && panel.view().kind === 'reach') panel.refresh();
     })
     .catch((err) => console.warn('No workplaces and people to reach:', err));
   // The roads to drive along (sim/roadgraph.js), after the streets: the car and the taxi in a
@@ -4168,7 +1766,7 @@ async function main() {
     .then((buf) => buf && loadRoadGraph(buf)) // (read in a worker)
     .then((ok) => {
       if (!ok) return;
-      parkRide?.clear();
+      hub.parkRide?.clear();
       panel.roadsReady();
     })
     .catch((err) => console.warn('No roads to drive along:', err));
@@ -4179,7 +1777,7 @@ async function main() {
       .then((data) => {
         if (!data) return;
         sites = createStationSites(svg, data.sites, network, bounds, (station, e) => {
-          if (!viewport.didMove() && !fillRouteAt(e)) selectStation(station);
+          if (!viewport.didMove() && !hub.fillRouteAt(e)) hub.selectStation(station);
         });
         drawSites();
         panel.sitesReady();
@@ -4196,7 +1794,7 @@ async function main() {
   }
 
   // The schematic map, laid out in the background once the map has been up a moment.
-  setTimeout(prepareSchematic, 2000);
+  setTimeout(hub.prepareSchematic, 2000);
   Promise.all([streets, people, roads]).then(() => setTimeout(keepForOffline, 4000));
 }
 

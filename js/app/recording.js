@@ -1,0 +1,206 @@
+// The map as a picture, and the day's time-lapse as a video.
+
+import { formatClock } from '../sim/clock.js';
+import { WEEKDAYS } from '../sim/config.js';
+import { t as tr, weekdayShort } from '../ui/i18n.js';
+import { DAY, hideTooltip, wrap } from './page.js';
+import { expose } from '../share.js';
+
+export function createRecording(hub) {
+  // What the other parts use of this one.
+  expose(hub, {
+    get rec() { return rec; },
+  });
+  const {
+    clock, controls, setTilt, showToast,
+  } = hub;
+
+  // ---- Picture of the map (photo button): the map, vehicles and overlays as a PNG ----
+  // html-to-image (loaded on first use) copies the page into an image; panels and buttons
+  // are left out, and a caption with the day and time is added.
+  async function takePhoto() {
+    showToast(tr('Preparing the picture…'));
+    try {
+      const lib = await import('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm');
+      const skip = ['side-panel', 'line-legend', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro'];
+      const canvas = await lib.toCanvas(wrap, {
+        pixelRatio: Math.min(3, Math.max(2, window.devicePixelRatio || 1)),
+        skipFonts: true,
+        backgroundColor: getComputedStyle(document.body).backgroundColor,
+        filter: (node) => !(node.classList && skip.some((c) => node.classList.contains(c))),
+      });
+      const day = weekdayShort(((Math.floor(clock.time / DAY) % 7) + 7) % 7);
+      const caption = `MetroIstanbul · ${day} ${formatClock(clock.time).slice(0, 5)}`;
+      const g = canvas.getContext('2d');
+      const k = canvas.width / wrap.clientWidth;
+      g.font = `700 ${14 * k}px -apple-system, system-ui, sans-serif`;
+      const w = g.measureText(caption).width + 20 * k;
+      // Bottom right (the map credit stays readable bottom left).
+      const x0 = canvas.width - w - 12 * k;
+      g.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      g.beginPath();
+      if (g.roundRect) g.roundRect(x0, canvas.height - 44 * k, w, 30 * k, 15 * k);
+      else g.rect(x0, canvas.height - 44 * k, w, 30 * k);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.fillText(caption, x0 + 10 * k, canvas.height - 24 * k);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `metroistanbul-${day.toLowerCase()}-${formatClock(clock.time).slice(0, 5).replace(':', '')}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      showToast(tr('Picture saved'));
+    } catch (err) {
+      console.warn('Picture failed:', err);
+      showToast(tr('Could not make the picture (it needs an internet connection)'));
+    }
+  }
+  document.getElementById('photo').addEventListener('click', takePhoto);
+
+  // ---- Video: the day's time-lapse recorded as a film (button, V key) ----
+  // The map behind (drawn with html-to-image like the picture, again and again in the
+  // background, so the light and the crowds follow the day) with the vehicles and the
+  // weather copied over it every frame, and the day and time in the corner. Recording runs
+  // the time-lapse from now and stops with it (or on a second click); the film is saved as
+  // MP4 where the browser can make one (Safari, recent Chrome), WebM otherwise.
+  const RECORD_FPS = 30;
+  const RECORD_MAX_WIDTH = 1600;
+  const recordButton = document.getElementById('record');
+  let rec = null; // { recorder, chunks, canvas, g, k, bg, type, startedAt }
+  const recordHint = document.createElement('div');
+  recordHint.className = 'tour-hint record-hint';
+  recordHint.hidden = true;
+  wrap.append(recordHint);
+  function videoType() {
+    const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    return types.find((t) => window.MediaRecorder?.isTypeSupported?.(t)) ?? null;
+  }
+  async function startRecording() {
+    if (rec) return;
+    const type = videoType();
+    if (!type || !HTMLCanvasElement.prototype.captureStream) {
+      showToast(tr('This browser can’t record video.'));
+      return;
+    }
+    let lib;
+    try {
+      lib = await import('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm');
+    } catch {
+      showToast(tr('Could not start the video (it needs an internet connection)'));
+      return;
+    }
+    hub.stopTour();
+    if (hub.tiltOn) setTilt(false); // the 3D view can't be copied frame by frame
+    hideTooltip();
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    const k = Math.min(1, RECORD_MAX_WIDTH / w) * Math.min(2, window.devicePixelRatio || 1);
+    const canvas = document.createElement('canvas');
+    // Even sizes: video encoders want them.
+    canvas.width = Math.round((w * k) / 2) * 2;
+    canvas.height = Math.round((h * k) / 2) * 2;
+    const g = canvas.getContext('2d');
+    const stream = canvas.captureStream(RECORD_FPS);
+    const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
+    const chunks = [];
+    // Named after the day it starts on (in English, for a plain file name).
+    const name = `metroistanbul-${WEEKDAYS[((Math.floor(clock.time / DAY) % 7) + 7) % 7].toLowerCase()}-${formatClock(clock.time).slice(0, 5).replace(':', '')}`;
+    rec = { recorder, chunks, canvas, g, k, bg: null, type, name, startedAt: performance.now(), lib };
+    recorder.addEventListener('dataavailable', (e) => e.data.size && chunks.push(e.data));
+    recordButton.setAttribute('aria-pressed', 'true');
+    wrap.classList.add('recording');
+    recordHint.hidden = false;
+    await snapBackground(); // a first picture of the map before the film starts
+    if (rec?.recorder !== recorder) return; // stopped meanwhile
+    recorder.start(1000);
+    controls.startLapse();
+    requestAnimationFrame(recordFrame);
+    backgroundLoop();
+  }
+  const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'tour-hint', 'tour-caption', 'train-canvas', 'columns-canvas', 'weather-canvas'];
+  async function snapBackground() {
+    if (!rec) return;
+    try {
+      const c = await rec.lib.toCanvas(wrap, {
+        pixelRatio: rec.k,
+        skipFonts: true,
+        backgroundColor: getComputedStyle(document.body).backgroundColor,
+        filter: (node) => !(node.classList && SKIP_IN_FILM.some((c) => node.classList.contains(c))),
+      });
+      if (rec) rec.bg = c;
+    } catch (err) {
+      console.warn('Video background failed:', err);
+    }
+  }
+  async function backgroundLoop() {
+    while (rec) {
+      await snapBackground();
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+  function recordFrame() {
+    if (!rec) return;
+    const { g, canvas, k } = rec;
+    if (rec.bg) g.drawImage(rec.bg, 0, 0, canvas.width, canvas.height);
+    // Vehicles and weather, where they sit over the map.
+    const box = wrap.getBoundingClientRect();
+    for (const id of ['trains', 'weather']) {
+      const c = document.getElementById(id);
+      if (!c?.width || !c.offsetParent) continue;
+      const r = c.getBoundingClientRect();
+      g.drawImage(c, (r.left - box.left) * k, (r.top - box.top) * k, r.width * k, r.height * k);
+    }
+    // Day and time, bottom right.
+    const day = weekdayShort(((Math.floor(clock.time / DAY) % 7) + 7) % 7);
+    const caption = `MetroIstanbul · ${day} ${formatClock(clock.time).slice(0, 5)}`;
+    const u = canvas.width / wrap.clientWidth;
+    g.font = `700 ${16 * u}px -apple-system, system-ui, sans-serif`;
+    const tw = g.measureText(caption).width + 24 * u;
+    const x0 = canvas.width - tw - 14 * u;
+    const y0 = canvas.height - 50 * u;
+    g.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x0, y0, tw, 34 * u, 17 * u);
+    else g.rect(x0, y0, tw, 34 * u);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.fillText(caption, x0 + 12 * u, y0 + 23 * u);
+    const secs = Math.floor((performance.now() - rec.startedAt) / 1000);
+    recordHint.textContent = tr('● Recording {t} · press ⏺ or V to stop', { t: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` });
+    // The day has gone by: the film is done.
+    if (!controls.lapsing()) {
+      stopRecording();
+      return;
+    }
+    requestAnimationFrame(recordFrame);
+  }
+  function stopRecording() {
+    if (!rec) return;
+    const { recorder, type, chunks, name } = rec;
+    rec = null; // ends the frame and background loops
+    recorder.addEventListener('stop', () => {
+      if (!chunks.length) {
+        showToast(tr('The video came out empty.'));
+        return;
+      }
+      const blob = new Blob(chunks, { type: type.split(';')[0] });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${name}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      showToast(tr('Video saved'));
+    });
+    if (recorder.state !== 'inactive') recorder.stop();
+    if (controls.lapsing()) controls.stopLapse();
+    recordButton.setAttribute('aria-pressed', 'false');
+    wrap.classList.remove('recording');
+    recordHint.hidden = true;
+  }
+  recordButton.addEventListener('click', () => (rec ? stopRecording() : startRecording()));
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.key === 'v' || e.key === 'V') (rec ? stopRecording() : startRecording());
+  });
+}

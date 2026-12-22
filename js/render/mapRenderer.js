@@ -510,15 +510,20 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       const label = haloText({ class: 'lm-name', x: 0, y: 11, 'text-anchor': 'middle' });
       label.textContent = lm.name;
       const model = landmarkModel(lm.name);
+      let label3d = null; // in 3D its name is over the lines, as the model is
       if (model) {
         g.classList.add('modeled');
         model.dataset.x = x;
         model.dataset.y = y;
-        models.append(model);
+        const name = haloText({ class: 'lm-name', x: 0, y: 11, 'text-anchor': 'middle' });
+        name.textContent = lm.name;
+        label3d = el('g', { class: 'lm modeled lm-label' });
+        label3d.append(name.node);
+        models.append(model, label3d);
       }
       g.append(shape, label.node);
       landmarkLayer.append(g);
-      landmarkMarks.push({ g, model, label, name: lm.name, x, y });
+      landmarkMarks.push({ g, model, label, label3d, name: lm.name, x, y });
     }
   }
   const placeLandmarks = () => {
@@ -530,7 +535,8 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       m.g.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp})`);
       if (m.model) {
         const scale = Math.max(.42, 1 / (upp * (111320 / UNITS_PER_DEGREE)));
-        m.g.style.setProperty('--model-depth', (scale * m.model.dataset.depth + 3) + 'px');
+        m.label3d.style.setProperty('--model-depth', (scale * m.model.dataset.depth + 3) + 'px');
+        m.label3d.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp})`);
         m.model.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${scale*upp})`);
       }
     }
@@ -1384,6 +1390,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
         const half = (textWidth(m.name, 10) + 4) / 2;
         const b = { x0: sx - half, x1: sx + half, y0: sy + 1, y1: sy + 14 };
         m.label.style.display = placed.hit(b) || dotBoxes.hit(b) ? 'none' : '';
+        if (m.label3d) m.label3d.style.display = m.label.style.display;
       }
     }
     for (const d of dots) {

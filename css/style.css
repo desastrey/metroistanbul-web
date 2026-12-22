@@ -3991,24 +3991,6 @@ html.focus-map .map-wrap .zoom-controls {
 }
 html.focus-map #focus-map { background: var(--glass); color: var(--accent-text); border: 0; }
 
-#launch {
-  position: fixed; inset: 0; z-index: 10000; pointer-events: none;
-  display: grid; justify-items: center; align-content: center; gap: 16px;
-  background: radial-gradient(ellipse at center, #1c1c1e, #000000 75%); color: white;
-  transition: opacity .24s ease;
-}
-#launch.ready { opacity: 0; }
-#launch strong { font-size: 26px; letter-spacing: -.05em; }
-#launch strong span { color: #53e9ce; }
-#launch progress { appearance: none; width: 160px; height: 4px; border: 0; border-radius: 4px; overflow: hidden; background: #38383a; }
-#launch progress::-webkit-progress-bar { background: transparent; }
-#launch progress::-webkit-progress-value { background: #53e9ce; transition: width .18s; }
-#launch progress::-moz-progress-bar { background: #53e9ce; }
-@media (prefers-reduced-motion: no-preference) {
-  #launch path { stroke-dasharray: 100; animation: trace-route 1.25s ease-in-out infinite alternate; }
-  @keyframes trace-route { from { stroke-dashoffset: 96; } to { stroke-dashoffset: 0; } }
-}
-
 .map.zoom-close .city-lights { --lights-k: .28; }
 .map .city-lamps { display: none; pointer-events: none; }
 .map.zoom-close:not(.map-tiles) .city-lamps { display: inline; opacity: calc(var(--city-lights, 0) * .8); }
@@ -4053,25 +4035,27 @@ html.focus-map #focus-map { background: var(--glass); color: var(--accent-text);
 .city-blocks, .platform-fixtures, .platform-edge { pointer-events: none; }
 .map:is(.schematic,.morphing,.history-preview,.intro) .city-blocks,
 .map-wrap.journey-play .city-blocks { display: none; }
-.city-blocks { opacity: .84; }
-.wall-dark { fill: color-mix(in srgb, var(--land), #111114 37%); }
-.wall-light { fill: color-mix(in srgb, var(--land), #82817d 24%); }
+/* (No opacity on the group: tilted, Chrome then draws the whole map at a low resolution.) */
+.wall-dark { fill: color-mix(in srgb, var(--land), #111114 31%); }
+.wall-light { fill: color-mix(in srgb, var(--land), #82817d 20%); }
 .roof {
-  fill: color-mix(in srgb, var(--land), #999995 42%);
-  stroke: color-mix(in srgb, var(--ink) 26%, transparent);
+  fill: color-mix(in srgb, var(--land), #999995 35%);
+  stroke: color-mix(in srgb, var(--ink) 22%, transparent);
   stroke-width: .55;
   stroke-linejoin: round;
 }
-.map[data-season="winter"] .roof { fill: color-mix(in srgb, var(--land), #d1d1d3 40%); }
-.lit-windows { stroke: #ffdc92; stroke-width: 1.6; stroke-dasharray: 2 3; opacity: calc(var(--city-lights, 0) * .8); }
+.map[data-season="winter"] .roof { fill: color-mix(in srgb, var(--land), #d1d1d3 34%); }
+.lit-windows { stroke: #ffdc92; stroke-width: 1.6; stroke-dasharray: 2 3; opacity: calc(var(--city-lights, 0) * .67); }
 .site-gate .gate-steps rect { fill: #45484a; stroke: #b4bcbe; }
 .site-gate .gate-steps path { stroke: #c9cfcc; stroke-width: 1; }
-.building .foot-shadow { fill: #0002; }
+.building .foot-shadow { fill: #0000001c; }
 .platform-edge { stroke: #ffcf48; stroke-dasharray: 5 1; stroke-width: 1.65px; fill: none; vector-effect: non-scaling-stroke; }
 .platform-fixtures rect { fill: #38434a; stroke: #e3ebeb; stroke-width: .45; }
 .platform-fixtures circle { fill: #fff3cd; stroke: #ffcf62; stroke-width: .4; }
 
-.lm-model { display: none; pointer-events: none; }
+.lm-model, .lm-label { display: none; pointer-events: none; }
+.map-wrap.tilt .landmarks.named .lm-label { display: inline; }
+.map-wrap.tilt .landmarks.named .lm:not(.lm-label).modeled .lm-name { display: none; }
 .map-wrap.tilt .landmarks.named .modeled .lm-shape { display: none; }
 .map-wrap.tilt .landmarks.named .lm-model { display: inline; }
 .lm-model path { stroke: #20181026; stroke-width: .16; stroke-linejoin: round; }

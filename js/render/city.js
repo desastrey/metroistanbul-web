@@ -3,6 +3,7 @@
 import { makePath, pointAlong } from '../model/path.js';
 import { dayType, hourOf, geohash5 } from '../sim/roadgraph.js';
 
+const MOST = 700; // buildings drawn, the tallest
 const ns = 'http://www.w3.org/2000/svg';
 const node = (tag, cls) => {
   const el = document.createElementNS(ns, tag);
@@ -20,6 +21,9 @@ export function createCity(svg, bounds, traffic, options, state) {
   svg.querySelector('.places').before(skyline);
   // A mapped building may also have its own detailed landmark model.
   const models = [...svg.querySelectorAll('.lm-model')].map(m => [+m.dataset.x, +m.dataset.y]);
+  // The point the buildings' meters are counted from: the middle of the city, for short numbers.
+  const [ox, oy] = project(28.98, 41.03);
+  const origin = { x: ox, y: oy };
   const data = {};
   let scene;
   let routes = [];
@@ -34,6 +38,8 @@ export function createCity(svg, bounds, traffic, options, state) {
       data[key] = items;
       if (key === 'roads') {
         for (const points of items) {
+          // (each point after the first is written as its difference from the one before)
+          for (let i = 4; i < points.length; i++) points[i] += points[i - 2];
           let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
           for (let i = 2; i < points.length; i += 2) {
             west = Math.min(west, points[i]);
@@ -46,6 +52,12 @@ export function createCity(svg, bounds, traffic, options, state) {
       }
       if (scene) update(...scene);
     }).catch((err) => console.warn('City layer unavailable', key, err));
+  }
+
+  function roadPath(road) {
+    const pts = [];
+    for (let i = 2; i < road.length; i += 2) pts.push(project(road[i]/1e5, road[i+1]/1e5));
+    return makePath(pts);
   }
 
   function update(box, upp, tilt) {
@@ -66,9 +78,7 @@ export function createCity(svg, bounds, traffic, options, state) {
       for (const road of data.roads ?? []) {
         const b = road.box;
         if (b.east < w*1e5 || b.west > e*1e5 || b.north < s*1e5 || b.south > n*1e5) continue;
-        const pts = [];
-        for (let i = 2; i < road.length; i += 2) pts.push(project(road[i]/1e5, road[i+1]/1e5));
-        const path = makePath(pts);
+        const path = (road.path ??= roadPath(road));
         const speeds = traffic?.cells[geohash5(road[3]/1e5, road[2]/1e5)] ?? traffic?.city;
         routes.push({ path, fast: road[0], oneWay: road[1], seed: road[2] % 97 / 97,
           speeds, max: speeds ? Math.max(1, ...speeds.flat()) : 1 });
@@ -89,28 +99,46 @@ export function createCity(svg, bounds, traffic, options, state) {
         visible.push({x, y, ring, cy});
       }
     }
-    // Back to front. Keep the rail network, station labels and gates above roofs.
-    const fragment = document.createDocumentFragment();
-    if (visible.length > 700) {
+    if (visible.length > MOST) {
       visible.sort((a,b) => b.ring[0]-a.ring[0]);
-      visible.length = 700;
+      visible.length = MOST;
     }
-    for (const { x, y, ring } of visible.sort((a,b) => a.cy-b.cy)) {
-      const block = building(x, y, ring, unit, mpp);
-      if (ring[0] >= 20) {
-        let east = 0, north = 0;
-        for (let i=1; i<ring.length; i+=2) {
-          east += ring[i];
-          north += ring[i+1];
-        }
-        const n = (ring.length-1)/2;
-        if (models.some(([mx,my]) => Math.hypot((x-mx)*unit+east/n,(y-my)*unit-north/n) < 12)) {
-          block.classList.add('landmark-base');
-        }
+    // Back to front. The rail network, station labels and gates stay above the roofs.
+    visible.sort((a,b) => a.cy-b.cy);
+    const near = mpp < 2.4;
+    const shapes = visible.map(({x, y, ring}) => {
+      const shape = (ring.shape ??= buildingShape((x-origin.x)*unit, (y-origin.y)*unit, ring));
+      if (near) shape.windows ??= windowPath(shape, ring);
+      shape.base ??= ring[0] >= 20 && models.some(([mx,my]) => Math.hypot(shape.cx-(mx-origin.x)*unit, shape.cy-(my-origin.y)*unit) < 12);
+      return shape;
+    });
+    const fragment = document.createDocumentFragment();
+    for (const layer of layersOf(shapes)) {
+      // (by station: a path across the whole view is painted again for every tile of it)
+      const parts = new Map();
+      for (const shape of layer) {
+        const key = `${shape.ox}/${shape.oy}/${shape.base}`;
+        if (parts.has(key)) parts.get(key).push(shape);
+        else parts.set(key, [shape]);
       }
-      fragment.append(block);
+      for (const part of parts.values()) fragment.append(blockNode(part, near));
     }
     skyline.append(fragment);
+  }
+
+  // One group for buildings that don't overlap on screen: a path for all their roofs, one for
+  // all their lit walls… A path each came to 3,300 of them in the centre, painted every frame.
+  function blockNode(shapes, near) {
+    const g = node('g', shapes[0].base ? 'building landmark-base' : 'building');
+    g.setAttribute('transform', `translate(${origin.x} ${origin.y}) scale(${1/unit})`);
+    for (const [cls, key] of [['foot-shadow','shadow'],['wall-dark','dark'],['wall-light','light'],...(near ? [['lit-windows','windows']] : []),['roof','roof']]) {
+      const d = shapes.map((shape) => shape[key]).join('');
+      if (!d) continue;
+      const path = node('path', cls);
+      path.setAttribute('d', d);
+      g.append(path);
+    }
+    return g;
   }
 
   function draw({ctx, view, width, height, colors, alpha, toScreen}) {
@@ -161,41 +189,67 @@ export function createCity(svg, bounds, traffic, options, state) {
   return { update, draw };
 }
 
-// Local coordinates are meters east and north of the station. Project vertical
-// height into the map plane for its CSS rotateX(52deg), like the vehicle walls.
-function building(x, y, [h,...ring], unit, mpp) {
-  const g = node('g', 'building');
-  g.setAttribute('transform', `translate(${x} ${y}) scale(${1/unit})`);
+// Puts shapes (back to front) in layers to draw one after the other, each as far back as it
+// can go: none overlaps another of its layer, and what it covers is in a layer before it.
+export function layersOf(shapes) {
+  const layers = [];
+  shapes.forEach((shape, i) => {
+    let at = 0;
+    for (let j = 0; j < i; j++) {
+      const other = shapes[j];
+      if (other.layer >= at && shape.x0 < other.x1 && shape.x1 > other.x0 && shape.y0 < other.y1 && shape.y1 > other.y0) at = other.layer+1;
+    }
+    shape.layer = at;
+    (layers[at] ??= []).push(shape);
+  });
+  return layers;
+}
+
+const m = (v) => Math.round(v*10)/10;
+
+// A building as SVG path data, in meters east and south of the origin its station is at (ox, oy)
+// from, with the box it covers. Its height is projected into the map plane for the CSS
+// rotateX(52deg), like the vehicle walls. ring: [height, east, north, east, north, …].
+export function buildingShape(ox, oy, [h,...ring]) {
   const rise = Math.round(h * Math.tan(52*Math.PI/180));
-  let area = 0;
+  const sx = rise*.22, sy = rise*.95-rise;
+  const n = ring.length/2;
+  let area = 0, cx = 0, cy = 0;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let i = 0; i < ring.length; i += 2) {
     const j = (i+2)%ring.length;
     area += ring[i]*ring[j+1] - ring[j]*ring[i+1];
+    const a = ox+ring[i], b = oy-ring[i+1];
+    cx += a/n;
+    cy += b/n;
+    x0 = Math.min(x0, a);
+    x1 = Math.max(x1, a+sx);
+    y0 = Math.min(y0, b-rise);
+    y1 = Math.max(y1, b, b+sy);
   }
-  let roof = '', light = '', dark = '', windows = '';
+  let roof = '', shadow = '', light = '', dark = '';
+  const faces = []; // the walls seen, for their windows
   for (let i = 0; i < ring.length; i += 2) {
     const j = (i+2)%ring.length;
-    const a = ring[i], b = -ring[i+1], dx = ring[j]-a, dy = -ring[j+1]-b;
-    roof += (i ? 'L' : 'M') + a + ' ' + (b-rise);
+    const a = ox+ring[i], b = oy-ring[i+1], dx = ring[j]-ring[i], dy = ring[i+1]-ring[j+1];
+    roof += `${i ? 'L' : 'M'}${m(a)} ${m(b-rise)}`;
+    shadow += `${i ? 'L' : 'M'}${m(a+sx)} ${m(b+sy)}`;
     if (dx*area <= 0) continue;
-    const wall = `M${a} ${b}l${dx} ${dy}v-${rise}l${-dx} ${-dy}Z`;
+    const wall = `M${m(a)} ${m(b)}l${dx} ${dy}v-${rise}l${-dx} ${-dy}Z`;
     if (dy/dx < 0) dark += wall;
     else light += wall;
-    if (mpp < 2.4 && Math.abs(dx) > 6) {
-      for (let f = 4; f < rise-2; f += 5) {
-        if ((f+h+i)%3) windows += `M${a} ${b-f}l${dx} ${dy}`;
-      }
+    if (Math.abs(dx) > 6) faces.push([i, a, b, dx, dy]);
+  }
+  // (a meter around for the edges' strokes)
+  return { ox, oy, cx, cy, rise, faces, dark, light, roof: roof+'Z', shadow: shadow+'Z', x0: x0-1, y0: y0-1, x1: x1+1, y1: y1+1 };
+}
+
+function windowPath({ faces, rise }, [h]) {
+  let d = '';
+  for (const [i, a, b, dx, dy] of faces) {
+    for (let f = 4; f < rise-2; f += 5) {
+      if ((f+h+i)%3) d += `M${m(a)} ${m(b-f)}l${dx} ${dy}`;
     }
   }
-  const shade = node('path', 'foot-shadow');
-  shade.setAttribute('d', roof+'Z');
-  shade.setAttribute('transform', `translate(${rise*.22} ${rise*.95})`);
-  g.append(shade);
-  for (const [cls,d] of [['wall-dark',dark],['wall-light',light],['lit-windows',windows],['roof',roof+'Z']]) {
-    if (!d) continue;
-    const path = node('path', cls);
-    path.setAttribute('d', d);
-    g.append(path);
-  }
-  return g;
+  return d;
 }

@@ -21,7 +21,7 @@
 // modulepreload list).
 
 const RELEASE = true;
-const VERSION = 'metroistanbul-v96-800313ce78';
+const VERSION = 'metroistanbul-v98-aef7b7a697';
 // Cache Storage is shared by all sites on this origin, including other project folders.
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
@@ -80,6 +80,40 @@ const APP_FILES = [
   'js/data/timetables.js',
   'js/data/weather.js',
   'js/main.js',
+  'js/app/accessView.js',
+  'js/app/busLine.js',
+  'js/app/closuresMap.js',
+  'js/app/critical.js',
+  'js/app/dayEvents.js',
+  'js/app/drawing.js',
+  'js/app/follow.js',
+  'js/app/link.js',
+  'js/app/meeting.js',
+  'js/app/menus.js',
+  'js/app/nearMe.js',
+  'js/app/page.js',
+  'js/app/points.js',
+  'js/app/reachMap.js',
+  'js/app/recording.js',
+  'js/app/rider.js',
+  'js/app/schematicMap.js',
+  'js/app/timeMap.js',
+  'js/app/timeline.js',
+  'js/app/tour.js',
+  'js/ui/panel/draw.js',
+  'js/ui/panel/line.js',
+  'js/ui/panel/meet.js',
+  'js/ui/panel/near.js',
+  'js/ui/panel/notices.js',
+  'js/ui/panel/overview.js',
+  'js/ui/panel/parts.js',
+  'js/ui/panel/reach.js',
+  'js/ui/panel/route.js',
+  'js/ui/panel/routeWays.js',
+  'js/ui/panel/station.js',
+  'js/ui/panel/tools.js',
+  'js/ui/panel/vehicles.js',
+  'js/share.js',
   'js/model/path.js',
   'js/model/cab.js',
   'js/model/train.js',
