@@ -21,7 +21,7 @@
 // modulepreload list).
 
 const RELEASE = true;
-const VERSION = 'metroistanbul-v96-b7b9a573d2';
+const VERSION = 'metroistanbul-v96-800313ce78';
 // Cache Storage is shared by all sites on this origin, including other project folders.
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;

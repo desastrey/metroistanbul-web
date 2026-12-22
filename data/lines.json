@@ -337,7 +337,7 @@
       "name": "60. Yıl Parkı – Kazım Karabekir",
       "type": "metro",
       "color": "#D1CB00",
-      "headway": 300,
+      "headway": 450,
       "tripMinutes": 21,
       "tripBetween": ["60-yil-parki", "kazim-karabekir-m12"],
       "stations": [
@@ -353,7 +353,7 @@
         { "id": "sbu-hastanesi", "name": "SBÜ Hastanesi", "lat": 41.0306, "lng": 29.10201, "transfers": [], "note": "not open yet (first half of 2027): trains pass without stopping (serviceChanges)" },
         { "id": "kazim-karabekir-m12", "name": "Kazım Karabekir", "lat": 41.04321, "lng": 29.09858, "transfers": [] }
       ],
-      "note": "Opens on 19 December 2026 (İBB, Anka Haber 11.12.2026; Milli Gazete 12.12.2026) with 9 of its 11 stations: Atakent and SBÜ Hastanesi open in the first half of 2027; they are listed, and serviceChanges has trains pass them meanwhile. 13 km, driverless, ten 4-car trains. Trip time 21 min 60. Yıl Parkı – Kazım Karabekir as announced (for all 11 stations). The headway was not announced: 5 min is an estimate (ten trains on a ~50 min round trip). Colour as in OpenStreetMap. Coordinates from OpenStreetMap's stations under construction (tools/build_construction.py); the track was cut from its ways (tools/build_tracks.py keeps it). Yenisahra and Çarşı are M4's and M5's stations (connected); Tütüncü Mehmet Efendi is a walk from Marmaray's Göztepe. freeUntil: free until the new year by İBB Assembly's vote of 16 December 2026 (Hürriyet, NTV, Milli Gazete); the last free day."
+      "note": "Opens on 19 December 2026 (İBB, Anka Haber 11.12.2026; Milli Gazete 12.12.2026) with 9 of its 11 stations: Atakent and SBÜ Hastanesi open in the first half of 2027; they are listed, and serviceChanges has trains pass them meanwhile. 13 km, driverless, ten 4-car trains. Trip time 21 min 60. Yıl Parkı – Kazım Karabekir as announced (for all 11 stations). Headway: the weekday one of Metro İstanbul's timetable (every 7–8 min), used only without data/timetables.json. Colour as in OpenStreetMap. Coordinates from OpenStreetMap's stations under construction (tools/build_construction.py); the track was cut from its ways (tools/build_tracks.py keeps it). Yenisahra and Çarşı are M4's and M5's stations (connected); Tütüncü Mehmet Efendi is a walk from Marmaray's Göztepe. freeUntil: free until the new year by İBB Assembly's vote of 16 December 2026 (Hürriyet, NTV, Milli Gazete); the last free day."
     },
     {
       "code": "T1",
