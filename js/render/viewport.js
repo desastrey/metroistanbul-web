@@ -25,6 +25,7 @@ const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 /
 const MAX_ZOOM_OUT = 1.25; // beyond this the edges of the coastline data would show
 const SETTLE_MS = 160; // a wheel gesture counts as finished after this long without events
 const MAX_PREVIEW_SCALE = 2.5; // redraw sharp mid-gesture once the preview is scaled this much
+export const BLANK = 0.25; // ... or once this much of the view's width or height would stay blank at an edge
 const PLACE_EVERY = 200; // ms between two moves of the svg while the 3D view draws the map
 
 // metresPerUnit: metres per world unit (from projectStations), for the zoom-in limit.
@@ -201,9 +202,10 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
     // belongs at (world - x) / upp.
     const tx = (drawn.x - x) / upp;
     const ty = (drawn.y - y) / upp;
-    // Moved far enough that blank edges would show: draw the new area.
+    // Moved far enough that blank edges would show: draw the new area. (Zooming in, what is drawn
+    // already grows past the edges.)
     const { w, h } = size();
-    if (Math.abs(tx) > w * 0.25 || Math.abs(ty) > h * 0.25) return settle(false);
+    if (Math.max(tx, w - tx - s * w) > w * BLANK || Math.max(ty, h - ty - s * h) > h * BLANK) return settle(false);
     place(tx, ty, s);
     onChange?.(upp, fitUpp / upp, false, false);
   }

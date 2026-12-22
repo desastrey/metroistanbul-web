@@ -12,13 +12,15 @@
 //   line.timetableFrom          the day the timetable was fetched, "YYYY-MM-DD"
 // A line or a stretch not in the file keeps its estimated headway.
 
+import { AS_PRELOADED } from './early.js';
+
 const DAYS = ['weekday', 'friday', 'saturday', 'sunday'];
 const PEAKS = [[7 * 60, 10 * 60], [16 * 60, 20 * 60]];
 
 // The file, or null without it (every line then runs its estimated headway).
 export async function loadTimetables(url = 'data/timetables.json') {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, AS_PRELOADED);
     return res.ok ? await res.json() : null;
   } catch {
     return null;

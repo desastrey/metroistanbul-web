@@ -47,6 +47,7 @@ import { createSidePanel } from './ui/sidePanel.js';
 import { lineLabel, registerLineLabels } from './ui/labels.js';
 import { lang, t as tr } from './ui/i18n.js';
 import { createBoard } from './ui/board.js';
+import { typing } from './ui/keyboard.js';
 import { incidentLabel, incidentPlace } from './ui/labels.js';
 import { formatClock } from './sim/clock.js';
 import { midMonthDay, sunTimes } from './sim/sun.js';
@@ -1426,6 +1427,7 @@ async function main() {
     stations: network.stations,
     counts: () => passengers.waitingCount,
     level: (id) => passengers.crowdLevel(id),
+    only: () => map.routeStarts(),
   });
 
   createView3d(hub); // js/app/view3d.js
@@ -1597,6 +1599,11 @@ async function main() {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove('show'), Math.max(2200, text.length * 65)); // (time to read it)
   }
+  // A message that can wait, while someone is typing: on a phone it lay over what the search found.
+  function showToastAfterTyping(text) {
+    if (typing(document.activeElement)) document.addEventListener('focusout', () => setTimeout(showToastAfterTyping, 400, text), { once: true });
+    else showToast(text);
+  }
 
   // ---- Time slider: jump to another time of day ----
   // Trains follow from the timetable at once. Passengers start over: cleared while
@@ -1744,7 +1751,7 @@ async function main() {
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (!e.data?.kept) return;
       performance.mark('mi:kept');
-      if (firstInstall && e.data.added) showToast(tr('App ready to use offline'));
+      if (firstInstall && e.data.added) showToastAfterTyping(tr('App ready to use offline'));
     });
     navigator.serviceWorker
       .register('sw.js')
@@ -1755,7 +1762,7 @@ async function main() {
           if (firstInstall) return;
           worker?.addEventListener('statechange', () => {
             if (worker.state !== 'activated') return;
-            showToast(tr('A new version is ready: reload the page to open it'));
+            showToastAfterTyping(tr('A new version is ready: reload the page to open it'));
             keepForOffline();
           });
         });

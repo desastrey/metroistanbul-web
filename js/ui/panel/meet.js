@@ -127,7 +127,7 @@ export function createMeetView(hub) {
   function meetField(i) {
     const input = h('input', { type: 'search', className: 'route-input', placeholder: t('Choose a station'), autocomplete: 'off', spellcheck: false, ariaLabel: t('Person {p}', { p: PEOPLE[i] }) });
     const results = h('ul', { className: 'search-results', role: 'listbox', hidden: true });
-    createSearch({ input, results }, [...stations.values()], badge, (st) => setPerson(i, st.id), { keepValue: true, shortcut: false, saved: ctx.saved, buses: { findLines, findStops }, onPlace: (p) => setPerson(i, ctx.place(p)) });
+    createSearch({ input, results }, [...stations.values()], badge, (st) => setPerson(i, st.id), { keepValue: true, shortcut: false, saved: ctx.saved, buses: { findLines, findStops }, onPlace: (p) => setPerson(i, ctx.place(p)), chosen: () => endName(meet.ids[i]), clear: () => setPerson(i, null) });
     input.value = endName(meet.ids[i]);
     const remove =
       meet.ids.length > 2

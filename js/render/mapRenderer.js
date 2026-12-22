@@ -11,6 +11,7 @@ import { t as tr } from '../ui/i18n.js';
 import { lineLabel, textOn } from '../ui/labels.js';
 import { smoothSegs } from '../model/path.js';
 import { createCellField } from './cellField.js';
+import { BLANK } from './viewport.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const LABEL_FONT = 11; // px, waiting-passenger counts
@@ -154,10 +155,11 @@ export function projectStations(stations) {
   return bounds;
 }
 
-// Station fill for a crowd level: none below CROWD_TINT_FROM, then yellow → orange → red at 1.
+// Station fill for a crowd level: none below CROWD_TINT_FROM, then yellow → orange → red at 1, in
+// steps that can hardly be told apart (each change has the map painted again).
 export function crowdColor(level) {
   if (level < CROWD_TINT_FROM) return null;
-  const t = Math.min(1, (level - CROWD_TINT_FROM) / (1 - CROWD_TINT_FROM));
+  const t = Math.round(12 * Math.min(1, (level - CROWD_TINT_FROM) / (1 - CROWD_TINT_FROM))) / 12;
   const hue = Math.round(50 * (1 - t)); // 50 = yellow, 0 = red
   const light = Math.round(62 - 12 * t);
   return `hsl(${hue} 92% ${light}%)`;
@@ -637,16 +639,18 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   };
   // Station names and counts go in a second SVG over the vehicles' canvas, so a passing
   // train never hides them. It copies the map's viewBox, preview transform and classes
-  // (css rules on .map.<mode> apply to it too).
+  // (css rules on .map.<mode> apply to it too). Only what changed: written again, even the same
+  // viewBox has Safari lay out every name, and while the map is moved this runs every frame.
   const overlay = document.createElementNS(SVG_NS, 'svg');
   overlay.setAttribute('aria-hidden', 'true');
   const mirror = () => {
-    for (const a of ['viewBox', 'style', 'preserveAspectRatio']) {
-      const v = svg.getAttribute(a);
+    for (const a of ['viewBox', 'style', 'preserveAspectRatio', 'class']) {
+      const own = svg.getAttribute(a);
+      const v = a === 'class' ? `${own ?? ''} map-overlay` : own;
+      if (v === overlay.getAttribute(a)) continue;
       if (v === null) overlay.removeAttribute(a);
       else overlay.setAttribute(a, v);
     }
-    overlay.setAttribute('class', `${svg.getAttribute('class') ?? ''} map-overlay`);
   };
   mirror();
   new MutationObserver(mirror).observe(svg, { attributes: true, attributeFilter: ['viewBox', 'style', 'class', 'preserveAspectRatio'] });
@@ -1354,7 +1358,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
         const overDot = dotBoxes.hit(b);
         if ((overDot && !selected) || placed.hit({ x0: b.x0 - pad, x1: b.x1 + pad, y0: b.y0 - pad / 2, y1: b.y1 + pad / 2 })) continue;
         const cost = o.pen + 2 * lineCost(b) + (bars.hit(b) ? 200 : 0) + (overDot ? 1000 : 0);
-        if (!best || cost < best.cost) best = { ...o, cost };
+        if (!best || cost < best.cost) best = { ...o, cost, upp };
         if (cost === 0) break;
       }
       if (!best) continue;
@@ -1386,25 +1390,44 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
         m.label.style.display = placed.hit(b) || dotBoxes.hit(b) ? 'none' : '';
       }
     }
-    for (const d of dots) {
-      const at = where.get(d);
-      if (at) {
-        if (!d.name) {
-          d.name = haloText({ class: `station-name${d.s.isTransfer ? ' major' : ''}` });
-          d.name.textContent = d.s.name;
-          nameLayer.append(d.name.node);
-        }
-        d.name.setAttribute('x', d.s.x + at.dx * upp);
-        d.name.setAttribute('y', d.s.y + at.dy * upp);
-        d.name.setAttribute('text-anchor', at.anchor);
-        d.name.classList.toggle('major', d.s.isTransfer || d.s.id === selectedId); // (bold)
-        d.name.setAttribute('font-size', nameFont(d.s) * upp);
-        d.name.style.display = '';
-      } else if (d.name) {
-        d.name.style.display = 'none';
-      }
-    }
+    for (const d of dots) d.nameAt = where.get(d) ?? null;
+    drawNames();
     laidOutAt = zoom;
+  }
+
+  // The names in view, and as far round it as the map is moved before it is drawn again (viewport.js):
+  // Safari lays out every text of the map at each redraw, those out of sight too.
+  function drawNames() {
+    const { x, y, width, height } = svg.viewBox.baseVal;
+    const [mx, my] = [width * BLANK, height * BLANK];
+    for (const d of dots) {
+      const at = d.nameAt;
+      const [cx, cy] = [d.s.x / at?.upp, d.s.y / at?.upp]; // (its box is in px of the zoom it was placed at)
+      const near =
+        at &&
+        d.s.x + (at.box.x1 - cx) * upp > x - mx &&
+        d.s.x + (at.box.x0 - cx) * upp < x + width + mx &&
+        d.s.y + (at.box.y1 - cy) * upp > y - my &&
+        d.s.y + (at.box.y0 - cy) * upp < y + height + my;
+      if (!near) {
+        if (d.name && d.nameDrawn) d.name.style.display = 'none';
+        d.nameDrawn = null;
+        continue;
+      }
+      if (d.nameDrawn?.at === at && d.nameDrawn.upp === upp) continue; // (the map was only moved)
+      if (!d.name) {
+        d.name = haloText({ class: 'station-name' });
+        d.name.textContent = d.s.name;
+        nameLayer.append(d.name.node);
+      }
+      d.name.setAttribute('x', d.s.x + at.dx * upp);
+      d.name.setAttribute('y', d.s.y + at.dy * upp);
+      d.name.setAttribute('text-anchor', at.anchor);
+      d.name.classList.toggle('major', d.s.isTransfer || d.s.id === selectedId); // (bold)
+      d.name.setAttribute('font-size', nameFont(d.s) * upp);
+      if (!d.nameDrawn) d.name.style.display = '';
+      d.nameDrawn = { at, upp };
+    }
   }
 
   // District names sit under the lines, where a line through the letters made them hard to
@@ -1476,6 +1499,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   }
   let reachSig = null; // band per station, to skip redrawing when nothing changed
   let lastRoute = null; // what showRoute / showReach last drew, to redraw on a geometry change
+  let routeStarts = null; // the stations where a train is boarded on it (a Set; null: no route)
   let lastRouteMarks = true; // (its ends marked)
   let lastEnds = null; // what showRouteEnds last drew
   let roadCache = new WeakMap(); // leg -> its way along the streets (api.legRoad)
@@ -1637,6 +1661,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     // The route on the map is an İETT bus line's way (main.js selectBus: plans with busLine).
     routeIsBus: () => (Array.isArray(lastRoute) ? lastRoute : [lastRoute]).some((p) => p?.busLine),
 
+    routeStarts: () => routeStarts,
     // Draw a planned journey (from planner.plan) and fade everything else; null clears.
     // An array draws several journeys (e.g. everyone's way to a meeting point). ends: false
     // leaves out the start and end marks (an İETT bus line both ways, the bus panel).
@@ -1647,6 +1672,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       parkLayer.replaceChildren();
       const plans = (Array.isArray(planOrPlans) ? planOrPlans : [planOrPlans]).filter((p) => p?.legs?.length);
       svg.classList.toggle('route-mode', plans.length > 0);
+      routeStarts = plans.length ? new Set(plans.flatMap((p) => p.legs.filter((l) => l.kind === 'ride').map((l) => l.stops[0]))) : null;
       for (const d of dots) d.g.classList.remove('on-route');
       if (!plans.length) {
         carLayer.replaceChildren();
@@ -2145,7 +2171,8 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
         d.count = count;
         d.level = level;
         counted++;
-        d.dot.style.fill = crowdColor(level) ?? '';
+        const color = crowdColor(level) ?? '';
+        if (color !== d.color) d.dot.style.fill = d.color = color;
         updateCount(d);
         heatFor(d);
       }
@@ -2219,7 +2246,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
         if (p.angle) p.t.setAttribute('transform', `rotate(${p.angle} ${p.x} ${p.y})`);
       }
       if (zoomChanged || laidOutAt === null || Math.abs(zoom / laidOutAt - 1) > 0.02) layoutNames();
-      else for (const d of dots) if (d.name && d.name.style.display !== 'none') d.name.setAttribute('font-size', nameFont(d.s) * upp);
+      else if (seen) drawNames();
     },
   };
   return api;

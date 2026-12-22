@@ -22,16 +22,45 @@ export function createRecording(hub) {
   // The 3D view draws the map itself: it is copied from its canvas, and the page's own parts
   // are laid over it, taken without the map and without a ground.
   const DRAWN = ['stage', 'scene-canvas', 'flat-canvas', 'weather-canvas'];
-  function pageAsCanvas(lib, pixelRatio, skip) {
+  async function pageAsCanvas(lib, pixelRatio, skip) {
+    const fontEmbedCSS = await ownFonts();
     const over = Boolean(hub.scene);
     const out = over ? [...skip, ...DRAWN] : skip;
+    const box = wrap.getBoundingClientRect();
     return lib.toCanvas(wrap, {
       pixelRatio,
-      skipFonts: true,
+      ...(fontEmbedCSS ? { fontEmbedCSS } : { skipFonts: true }),
       ...(over ? {} : { backgroundColor: getComputedStyle(document.body).backgroundColor }),
-      filter: (node) => !(node.classList && out.some((c) => node.classList.contains(c))),
+      filter: (node) => !(node.classList && out.some((c) => node.classList.contains(c))) && !unseen(node, box),
     });
   }
+  // The map's elements that are hidden or out of view are left out: each goes into the copy with all its
+  // styles, some 20 kB, and Safari makes no picture of more than 64 MB, which the map close up came to.
+  function unseen(node, box) {
+    if (!(node instanceof SVGElement) || !node.ownerSVGElement || node.closest('defs, clipPath, linearGradient, radialGradient, pattern')) return false;
+    if (!node.getClientRects().length) return true;
+    const r = node.getBoundingClientRect();
+    const stroke = 30; // px, more than half of the widest: not counted in
+    return r.right < box.left - stroke || r.left > box.right + stroke || r.bottom < box.top - stroke || r.top > box.bottom + stroke;
+  }
+  // The page's own fonts, written into the copy: a picture can't load files, and in the next font,
+  // a wider one, the credit and the scale bar broke into two lines and were cut.
+  let fonts = null;
+  const ownFonts = () => (fonts ??= Promise.all([...document.styleSheets]
+    .filter((sheet) => sheet.href?.startsWith(location.origin))
+    .flatMap((sheet) => [...sheet.cssRules].filter((rule) => rule instanceof CSSFontFaceRule).map(async ({ cssText }) => {
+      const [file] = /url\([^)]+\)/.exec(cssText);
+      const res = await fetch(new URL(file.slice(4, -1).replace(/["']/g, ''), sheet.href));
+      const reader = new FileReader();
+      const read = new Promise((resolve, reject) => Object.assign(reader, { onload: resolve, onerror: reject }));
+      reader.readAsDataURL(await res.blob());
+      await read;
+      return cssText.replace(file, `url(${reader.result})`);
+    })))
+    .then((faces) => faces.join('\n'), (err) => {
+      console.warn('The fonts could not be read for the picture:', err);
+      return null;
+    }));
   // now: the time of the frame being drawn, if it is in one (the view drew itself in it already).
   function copyScene(g, w, h, now) {
     hub.scene.copyTo(g, 0, 0, w, h, now);

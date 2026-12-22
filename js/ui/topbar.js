@@ -402,13 +402,15 @@ export const matchScore = (key, words, q) => (key.startsWith(q) ? 0 : (words ?? 
 //   onStop(stop) when one is picked (the top search box: its panel); and with onBus(code) bus lines.
 // saved: one's own places (data/saved.js): with nothing typed yet, home, work, the favourite
 // stations and the last places searched for are listed, and what is picked is noted.
+// chosen(): the name of what the box stands for ('': nothing yet), and clear() to take it away. Left
+//   empty the box gives it up; left half typed it shows the name again.
 // The focus stays in the box while the arrows go through the list (aria-activedescendant); with keys
 // it stays there after a pick too where the box keeps the name.
 const QUICK_STARS = 5;
 const QUICK_RECENT = 5;
 const onTouch = window.matchMedia('(hover: none)'); // (a box with the focus: the keyboard over the page)
 let searches = 0;
-export function createSearch({ input, results }, stations, badge, onPick, { keepValue = false, shortcut = true, onPlace = null, buses = null, onBus = null, onStop = null, saved = null } = {}) {
+export function createSearch({ input, results }, stations, badge, onPick, { keepValue = false, shortcut = true, onPlace = null, buses = null, onBus = null, onStop = null, saved = null, chosen = null, clear = null } = {}) {
   const match = makeStationMatcher(stations);
   const byId = saved ? new Map(stations.map((s) => [s.id, s])) : null;
   // One's own places, as matches (mine: 'home' | 'work' | 'star' | 'recent'; forget: the last row).
@@ -624,7 +626,14 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
     e.preventDefault();
     render();
   });
-  input.addEventListener('blur', () => setTimeout(() => ((matches = []), render()), 100));
+  input.addEventListener('blur', () => setTimeout(() => {
+    matches = [];
+    render();
+    const name = chosen?.();
+    if (!name || !input.isConnected || document.activeElement === input) return; // (another window came in front)
+    if (input.value.trim()) input.value = name;
+    else clear();
+  }, 100));
   // "/" focuses the search box from anywhere.
   if (shortcut) document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;

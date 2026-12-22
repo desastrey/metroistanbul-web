@@ -1432,7 +1432,8 @@ button { -webkit-tap-highlight-color: transparent; }
    focus mode and hidden states rely on it. */
 @keyframes map-in { from { opacity: 0; } to { opacity: 1; } }
 
-.map .station .dot { transition: fill 0.6s ease, stroke 0.2s ease, stroke-width 0.2s ease; }
+/* (Not the fill: with the crowds it changes four times a second, and fading it had the whole map painted anew every frame.) */
+.map .station .dot { transition: stroke 0.2s ease, stroke-width 0.2s ease; }
 
 @keyframes pulse {
   from { transform: scale(1); opacity: 0.7; }
@@ -2107,18 +2108,29 @@ kbd {
 
 /* Live dot next to the clock */
 .sim-clock { display: flex; align-items: center; gap: 8px; }
-.live-dot {
-  width: 8px; height: 8px; border-radius: 50%; flex: none;
-  background: #e5383b;
-  box-shadow: 0 0 0 0 rgba(229, 56, 59, 0.5);
-  animation: live 1.6s ease-out infinite;
-}
+.live-dot { position: relative; width: 8px; height: 8px; border-radius: 50%; flex: none; background: #e5383b; }
+/* (Its ring by transform and opacity: a shadow that grows is painted anew every frame.) */
+.live-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #e5383b; animation: live 1.6s ease-out infinite; }
 @keyframes live {
-  0% { box-shadow: 0 0 0 0 rgba(229, 56, 59, 0.55); opacity: 1; }
-  70% { box-shadow: 0 0 0 7px rgba(229, 56, 59, 0); opacity: 0.75; }
-  100% { box-shadow: 0 0 0 0 rgba(229, 56, 59, 0); opacity: 1; }
+  from { opacity: 0.55; }
+  70%, to { transform: scale(2.75); opacity: 0; }
 }
-.sim-controls.is-paused .live-dot { background: var(--ink-muted); animation: none; opacity: 0.6; }
+.sim-controls.is-paused .live-dot { background: var(--ink-muted); opacity: 0.6; }
+.sim-controls.is-paused .live-dot::after { display: none; }
+
+/* Until the app has built them (ui/controls.js), the controls take the room they will need, unseen: the
+   first map (first.js) keeps clear of it. And no empty scale bar. */
+.sim-controls:empty { visibility: hidden; height: 104px; }
+.scale-bar:has(> .scale-label:empty) { visibility: hidden; }
+@media (pointer: coarse) { .sim-controls:empty { height: 110px; } }
+@media (max-width: 960px) {
+  .sim-controls:empty { height: 54px; }
+  @media (pointer: coarse) { .sim-controls:empty { height: 60px; } }
+}
+@media (max-height: 500px) {
+  .sim-controls:empty { height: 46px; }
+  @media (pointer: coarse) { .sim-controls:empty { height: 52px; } }
+}
 
 /* Scale bar (bottom left, above the attribution) */
 .scale-bar {
@@ -2674,6 +2686,8 @@ kbd {
 /* Zoom/pan preview (viewport.js): the drawn map is moved as one picture while a gesture runs. */
 .map { transform-origin: 0 0; }
 .map.previewing { will-change: transform; }
+/* A picture of its own while it is seen: on the page's, Safari painted it anew with whatever changed over it. */
+.map-wrap:not(.gl) .stage > .map:not(.map-overlay) { will-change: transform; }
 /* Following a vehicle or a passenger (viewport.js panTo): the picture is drawn past the map's
    edges, with land around it, so moving it shows the map beyond instead of a blank strip
    until it is drawn again (the station-name overlay copies the class, but not the land). */
@@ -2736,13 +2750,17 @@ kbd {
   background: transparent; color: #ffc23a; font: 400 28px/1 system-ui, sans-serif; cursor: pointer;
 }
 .board-close:hover { background: rgba(255, 194, 58, 0.12); }
-.board-rows { overflow-y: auto; padding-top: 8px; }
+.board-rows {
+  overflow-y: auto; padding-top: 8px;
+  display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content max-content; align-content: start; column-gap: clamp(10px, 2.4vw, 28px);
+}
 .board-row {
-  display: grid; grid-template-columns: 4.2em 1fr 4.5em 4em; align-items: center; gap: 0.6em;
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
   padding: 0.18em 0; font-size: clamp(22px, 4.2vw, 46px); line-height: 1.15;
   border-bottom: 1px dashed rgba(255, 194, 58, 0.14);
 }
 .board-cols { font-size: clamp(14px, 2.2vw, 22px); opacity: 0.6; border-bottom: none; text-transform: uppercase; }
+.board-cols > :nth-child(n + 3) { text-align: right; }
 .board-line {
   justify-self: start; padding: 0.02em 0.3em; border-radius: 0.2em;
   font-family: -apple-system, system-ui, sans-serif; font-weight: 800; font-size: 0.62em; text-shadow: none;
@@ -2752,7 +2770,15 @@ kbd {
 .board-load { text-align: right; letter-spacing: -0.05em; opacity: 0.85; }
 .board-row.soon .board-when { animation: board-blink 1s steps(2, start) infinite; }
 @keyframes board-blink { to { visibility: hidden; } }
-.board-empty { padding: 1em 0; font-size: clamp(20px, 3vw, 32px); opacity: 0.7; }
+.board-empty { grid-column: 1 / -1; padding: 1em 0; font-size: clamp(20px, 3vw, 32px); opacity: 0.7; }
+/* A phone upright: where it goes on as many lines as it takes, and how full it is under the time. */
+@media (max-width: 560px) {
+  .board-rows { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+  .board-line, .board-to { grid-row: 1 / span 2; }
+  .board-to { white-space: normal; text-wrap: balance; }
+  .board-load { grid-area: 2 / 3; font-size: 0.72em; line-height: 1; }
+  .board-cols > :last-child { position: absolute; clip-path: inset(50%); } /* (its place is under the time) */
+}
 @media (prefers-reduced-motion: reduce) { .board-row.soon .board-when { animation: none; } }
 .btn.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 

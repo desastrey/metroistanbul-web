@@ -154,7 +154,7 @@ export function createRouteView(hub) {
   function stationField(label, key) {
     const input = h('input', { type: 'search', className: 'route-input', placeholder: t('A station or a place'), autocomplete: 'off', spellcheck: false, ariaLabel: label });
     const results = h('ul', { className: 'search-results', role: 'listbox', hidden: true });
-    createSearch({ input, results }, [...stations.values()], badge, (st) => setEndpoint(key, st.id), { keepValue: true, shortcut: false, saved: ctx.saved, buses: { findLines, findStops }, onPlace: (p) => setEndpoint(key, ctx.place(p)) });
+    createSearch({ input, results }, [...stations.values()], badge, (st) => setEndpoint(key, st.id), { keepValue: true, shortcut: false, saved: ctx.saved, buses: { findLines, findStops }, onPlace: (p) => setEndpoint(key, ctx.place(p)), chosen: () => endName(route[key]), clear: () => setEndpoint(key, null) });
     input.value = endName(route[key]);
     const box = h('label', { className: `route-field route-${key}` }, h('span', { className: 'route-dot', ariaHidden: 'true' }), h('span', { className: 'route-label' }, label), h('div', { className: 'search' }, input, results));
     return { box, input };
@@ -799,12 +799,14 @@ export function createRouteView(hub) {
     const viaBoxes = route.vias.map((id, i) => {
       const input = h('input', { type: 'search', className: 'route-input', placeholder: t('Choose a station'), autocomplete: 'off', spellcheck: false, ariaLabel: t('Stop {n}', { n: i + 1 }) });
       const results = h('ul', { className: 'search-results', role: 'listbox', hidden: true });
-      createSearch({ input, results }, [...stations.values()], badge, (st) => {
-        route.vias[i] = st.id;
-        input.value = st.name;
+      const chosen = () => stations.get(route.vias[i])?.name ?? '';
+      const set = (via) => {
+        route.vias[i] = via;
+        input.value = chosen();
         replan();
-      }, { keepValue: true, shortcut: false, saved: ctx.saved });
-      input.value = id ? stations.get(id)?.name ?? '' : '';
+      };
+      createSearch({ input, results }, [...stations.values()], badge, (st) => set(st.id), { keepValue: true, shortcut: false, saved: ctx.saved, chosen, clear: () => set(null) });
+      input.value = chosen();
       const remove = h('button', { type: 'button', className: 'meet-remove', title: t('Remove'), ariaLabel: t('Remove stop {n}', { n: i + 1 }), onclick: () => { route.vias.splice(i, 1); showRoute({}); } }, '×');
       return h('label', { className: 'route-field route-via' }, h('span', { className: 'meet-tag small', ariaHidden: 'true', style: { background: PEOPLE_COLORS[i + 1], color: '#fff' } }, hub.PEOPLE[i + 1]), h('span', { className: 'route-label' }, t('Stop')), h('div', { className: 'search' }, input, results), remove);
     });

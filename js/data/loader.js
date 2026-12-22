@@ -6,6 +6,7 @@
 import { smoothSegs } from '../model/path.js';
 import { CHANGE_TIME } from '../sim/config.js';
 import { readZones } from '../sim/tripPairs.js';
+import { AS_PRELOADED, given } from './early.js';
 
 export async function loadNetwork(url = 'data/lines.json') {
   return buildNetwork(await loadLinesData(url));
@@ -13,7 +14,9 @@ export async function loadNetwork(url = 'data/lines.json') {
 
 // The raw lines.json (to change before building, e.g. what-if scenarios).
 export async function loadLinesData(url = 'data/lines.json') {
-  const res = await fetch(url);
+  const early = await given(url); // (the first map asked for it)
+  if (early) return early;
+  const res = await fetch(url, AS_PRELOADED);
   if (!res.ok) throw new Error(`Could not load ${url} (HTTP ${res.status})`);
   return res.json();
 }
@@ -21,7 +24,7 @@ export async function loadLinesData(url = 'data/lines.json') {
 // Where trips start and end, per district (data/demand.json). Optional.
 export async function loadDemand(url = 'data/demand.json') {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, AS_PRELOADED);
     return res.ok ? await res.json() : null;
   } catch {
     return null;
@@ -34,7 +37,7 @@ export async function loadDemand(url = 'data/demand.json') {
 export async function loadRidership(url = 'data/ridership.json', zonesUrl = 'data/trips.bin') {
   const get = async (from, read) => {
     try {
-      const res = await fetch(from);
+      const res = await fetch(from, AS_PRELOADED);
       return res.ok ? await read(res) : null;
     } catch {
       return null;
@@ -50,8 +53,10 @@ export async function loadRidership(url = 'data/ridership.json', zonesUrl = 'dat
 // ring, so the even-odd fill draws them as water too. Optional: returns null if missing.
 export async function loadCoastline(url = 'data/coastline.json', lakesUrl = 'data/lakes.json') {
   const get = async (u) => {
+    const early = await given(u);
+    if (early) return early;
     try {
-      const res = await fetch(u);
+      const res = await fetch(u, AS_PRELOADED);
       return res.ok ? await res.json() : null;
     } catch {
       return null;
@@ -67,7 +72,7 @@ export async function loadCoastline(url = 'data/coastline.json', lakesUrl = 'dat
 // tools/build_construction.py). Optional: returns [] if missing.
 export async function loadConstruction(url = 'data/construction.json') {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, AS_PRELOADED);
     if (!res.ok) return [];
     return (await res.json()).projects ?? [];
   } catch {
@@ -78,7 +83,7 @@ export async function loadConstruction(url = 'data/construction.json') {
 // Landmarks drawn on the map (data/landmarks.json). Optional: [] if missing.
 export async function loadLandmarks(url = 'data/landmarks.json') {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, AS_PRELOADED);
     return res.ok ? ((await res.json()).landmarks ?? []) : [];
   } catch {
     return [];
@@ -88,7 +93,7 @@ export async function loadLandmarks(url = 'data/landmarks.json') {
 // District and water names for the map background (data/places.json). Optional.
 export async function loadPlaces(url = 'data/places.json') {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, AS_PRELOADED);
     return res.ok ? await res.json() : null;
   } catch {
     return null;
@@ -99,7 +104,7 @@ export async function loadPlaces(url = 'data/places.json') {
 // hourly traffic density), for the route planner's "by car". Optional: null if missing.
 export async function loadTraffic(url = 'data/traffic.json') {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, AS_PRELOADED);
     return res.ok ? await res.json() : null;
   } catch {
     return null;
@@ -110,7 +115,7 @@ export async function loadTraffic(url = 'data/traffic.json') {
 // OpenStreetMap): squares, landmarks, shopping centres, parks. Optional: null if missing.
 export async function loadMeetSpots(url = 'data/meetspots.json') {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, AS_PRELOADED);
     return res.ok ? await res.json() : null;
   } catch {
     return null;
@@ -121,7 +126,7 @@ export async function loadMeetSpots(url = 'data/meetspots.json') {
 // null when it can't be read: vehicles then stay at their termini (sim/fleet.js).
 export async function loadDepots(url = 'data/depots.json') {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, AS_PRELOADED);
     return res.ok ? await res.json() : null;
   } catch {
     return null;
@@ -132,7 +137,7 @@ export async function loadDepots(url = 'data/depots.json') {
 // links (between rail stations, for the simulation) }. Optional: null if missing.
 export async function loadBuses(url = 'data/buses.json') {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, AS_PRELOADED);
     return res.ok ? await res.json() : null;
   } catch {
     return null;
@@ -142,8 +147,10 @@ export async function loadBuses(url = 'data/buses.json') {
 // Real track shapes between consecutive stations (data/tracks.json, built by
 // tools/build_tracks.py). Optional: returns null if missing.
 export async function loadTracks(url = 'data/tracks.json') {
+  const early = await given(url);
+  if (early) return early.lines ?? null;
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, AS_PRELOADED);
     if (!res.ok) return null;
     return (await res.json()).lines ?? null;
   } catch {

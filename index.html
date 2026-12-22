@@ -5,169 +5,174 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MetroIstanbul</title>
   <meta name="description" content="İstanbul raylı sistem simülasyonu: tarifeye göre çalışan trenler, rota planlayıcı, seyahat süreleri. Resmî uygulama değildir.">
-  <link rel="preload" as="font" type="font/woff2" href="fonts/inter-latin-wght-normal.woff2" crossorigin>
-  <link rel="preload" as="font" type="font/woff2" href="fonts/inter-latin-ext-wght-normal.woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
+  <!-- The first map (js/first.js) and what it draws: before all else, or it waits for the rest.
+     (The data without `crossorigin`, and asked for the same way in js/data/early.js: Safari would ask for it twice.) -->
+  <link rel="modulepreload" href="js/first.js">
+  <link rel="modulepreload" href="js/data/early.js">
+  <link rel="modulepreload" href="js/model/color.js">
+  <link rel="modulepreload" href="js/sim/config.js">
+  <link rel="preload" href="data/lines.json" as="fetch">
+  <link rel="preload" href="data/tracks.json" as="fetch">
+  <link rel="preload" href="data/coastline.json" as="fetch">
+  <link rel="preload" href="data/lakes.json" as="fetch" fetchpriority="low">
+  <link rel="preload" as="font" type="font/woff2" href="fonts/inter-latin-wght-normal.woff2" crossorigin fetchpriority="low">
+  <link rel="preload" as="font" type="font/woff2" href="fonts/inter-latin-ext-wght-normal.woff2" crossorigin fetchpriority="low">
   <!-- Start-up files asked for at once: without this, each level of imports was asked for only
      once the one before had come, and the data (js/data/loader.js) only once every module had
      run. The modules main.js imports, directly or not (not the workers); update with them. -->
-  <link rel="preload" href="data/lines.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/timetables.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/buses.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/coastline.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/lakes.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/ridership.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/trips.bin" as="fetch" crossorigin>
-  <link rel="preload" href="data/traffic.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/tracks.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/construction.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/meetspots.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/depots.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/places.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/demand.json" as="fetch" crossorigin>
-  <link rel="preload" href="data/landmarks.json" as="fetch" crossorigin>
-  <link rel="modulepreload" href="js/main.js">
-  <link rel="modulepreload" href="js/app/accessView.js">
-  <link rel="modulepreload" href="js/app/busLine.js">
-  <link rel="modulepreload" href="js/app/closuresMap.js">
-  <link rel="modulepreload" href="js/app/critical.js">
-  <link rel="modulepreload" href="js/app/dayEvents.js">
-  <link rel="modulepreload" href="js/app/drawing.js">
-  <link rel="modulepreload" href="js/app/follow.js">
-  <link rel="modulepreload" href="js/app/link.js">
-  <link rel="modulepreload" href="js/app/mapKeys.js">
-  <link rel="modulepreload" href="js/app/meeting.js">
-  <link rel="modulepreload" href="js/app/menus.js">
-  <link rel="modulepreload" href="js/app/liveFaults.js">
-  <link rel="modulepreload" href="js/app/nearMe.js">
-  <link rel="modulepreload" href="js/app/page.js">
-  <link rel="modulepreload" href="js/app/points.js">
-  <link rel="modulepreload" href="js/app/reachMap.js">
-  <link rel="modulepreload" href="js/app/recording.js">
-  <link rel="modulepreload" href="js/app/rider.js">
-  <link rel="modulepreload" href="js/app/schematicMap.js">
-  <link rel="modulepreload" href="js/app/timeMap.js">
-  <link rel="modulepreload" href="js/app/timeline.js">
-  <link rel="modulepreload" href="js/app/tour.js">
-  <link rel="modulepreload" href="js/app/view3d.js">
-  <link rel="modulepreload" href="js/ui/panel/draw.js">
-  <link rel="modulepreload" href="js/ui/panel/line.js">
-  <link rel="modulepreload" href="js/ui/panel/fleet.js">
-  <link rel="modulepreload" href="js/ui/panel/meet.js">
-  <link rel="modulepreload" href="js/ui/panel/near.js">
-  <link rel="modulepreload" href="js/ui/panel/notices.js">
-  <link rel="modulepreload" href="js/ui/panel/overview.js">
-  <link rel="modulepreload" href="js/ui/panel/parts.js">
-  <link rel="modulepreload" href="js/ui/panel/reach.js">
-  <link rel="modulepreload" href="js/ui/panel/route.js">
-  <link rel="modulepreload" href="js/ui/panel/routeWays.js">
-  <link rel="modulepreload" href="js/ui/panel/station.js">
-  <link rel="modulepreload" href="js/ui/panel/tools.js">
-  <link rel="modulepreload" href="js/ui/panel/vehicles.js">
-  <link rel="modulepreload" href="js/share.js">
-  <link rel="modulepreload" href="js/data/closures.js">
-  <link rel="modulepreload" href="js/data/drawn.js">
-  <link rel="modulepreload" href="js/data/faults.js">
-  <link rel="modulepreload" href="js/data/history.js">
-  <link rel="modulepreload" href="js/data/holidays.js">
-  <link rel="modulepreload" href="js/data/facilities.js">
-  <link rel="modulepreload" href="js/data/live.js">
-  <link rel="modulepreload" href="js/data/loader.js">
-  <link rel="modulepreload" href="js/data/parks.js">
-  <link rel="modulepreload" href="js/data/saved.js">
-  <link rel="modulepreload" href="js/data/scenario.js">
-  <link rel="modulepreload" href="js/data/timetables.js">
-  <link rel="modulepreload" href="js/data/weather.js">
-  <link rel="modulepreload" href="js/model/path.js">
-  <link rel="modulepreload" href="js/model/cab.js">
-  <link rel="modulepreload" href="js/model/train.js">
-  <link rel="modulepreload" href="js/render/busRoutes.js">
-  <link rel="modulepreload" href="js/render/busStops.js">
-  <link rel="modulepreload" href="js/render/cellField.js">
-  <link rel="modulepreload" href="js/render/basemap.js">
-  <link rel="modulepreload" href="js/render/streets.js">
-  <link rel="modulepreload" href="js/render/columns.js">
-  <link rel="modulepreload" href="js/render/city.js">
-  <link rel="modulepreload" href="js/render/extras.js">
-  <link rel="modulepreload" href="js/render/historyLayer.js">
-  <link rel="modulepreload" href="js/render/journeyPlayer.js">
-  <link rel="modulepreload" href="js/render/mapRenderer.js">
-  <link rel="modulepreload" href="js/render/stationSites.js">
-  <link rel="modulepreload" href="js/render/depots.js">
-  <link rel="modulepreload" href="js/render/gridLayout.js">
-  <link rel="modulepreload" href="js/render/schematic.js">
-  <link rel="modulepreload" href="js/render/schematicSea.js">
-  <link rel="modulepreload" href="js/render/cabScene.js">
-  <link rel="modulepreload" href="js/render/trainRenderer.js">
-  <link rel="modulepreload" href="js/render/viewport.js">
-  <link rel="modulepreload" href="js/render/weather.js">
-  <link rel="modulepreload" href="js/sim/access.js">
-  <link rel="modulepreload" href="js/sim/accessMap.js">
-  <link rel="modulepreload" href="js/sim/busFleet.js">
-  <link rel="modulepreload" href="js/sim/busnet.js">
-  <link rel="modulepreload" href="js/sim/busTimes.js">
-  <link rel="modulepreload" href="js/sim/buses.js">
-  <link rel="modulepreload" href="js/sim/calendar.js">
-  <link rel="modulepreload" href="js/sim/car.js">
-  <link rel="modulepreload" href="js/sim/clock.js">
-  <link rel="modulepreload" href="js/sim/commute.js">
-  <link rel="modulepreload" href="js/sim/closureImpact.js">
-  <link rel="modulepreload" href="js/sim/config.js">
-  <link rel="modulepreload" href="js/sim/critical.js">
-  <link rel="modulepreload" href="js/sim/crossings.js">
-  <link rel="modulepreload" href="js/sim/demand.js">
-  <link rel="modulepreload" href="js/sim/estimates.js">
-  <link rel="modulepreload" href="js/sim/events.js">
-  <link rel="modulepreload" href="js/sim/fares.js">
-  <link rel="modulepreload" href="js/sim/impact.js">
-  <link rel="modulepreload" href="js/sim/incidents.js">
-  <link rel="modulepreload" href="js/sim/fleet.js">
-  <link rel="modulepreload" href="js/sim/loads.js">
-  <link rel="modulepreload" href="js/sim/onWay.js">
-  <link rel="modulepreload" href="js/sim/parkRide.js">
-  <link rel="modulepreload" href="js/sim/passengers.js">
-  <link rel="modulepreload" href="js/sim/heap.js">
-  <link rel="modulepreload" href="js/sim/planner.js">
-  <link rel="modulepreload" href="js/sim/points.js">
-  <link rel="modulepreload" href="js/sim/ridership.js">
-  <link rel="modulepreload" href="js/sim/roadgraph.js">
-  <link rel="modulepreload" href="js/sim/routing.js">
-  <link rel="modulepreload" href="js/sim/dispatch.js">
-  <link rel="modulepreload" href="js/sim/scheduler.js">
-  <link rel="modulepreload" href="js/sim/search.js">
-  <link rel="modulepreload" href="js/sim/seaWeather.js">
-  <link rel="modulepreload" href="js/sim/timedClosures.js">
-  <link rel="modulepreload" href="js/sim/simulation.js">
-  <link rel="modulepreload" href="js/sim/suggest.js">
-  <link rel="modulepreload" href="js/sim/sun.js">
-  <link rel="modulepreload" href="js/sim/tolls.js">
-  <link rel="modulepreload" href="js/sim/trips.js">
-  <link rel="modulepreload" href="js/sim/tripPairs.js">
-  <link rel="modulepreload" href="js/sim/walkgraph.js">
-  <link rel="modulepreload" href="js/ui/board.js">
-  <link rel="modulepreload" href="js/ui/busPanel.js">
-  <link rel="modulepreload" href="js/ui/busSearch.js">
-  <link rel="modulepreload" href="js/ui/chartKeys.js">
-  <link rel="modulepreload" href="js/ui/controls.js">
-  <link rel="modulepreload" href="js/ui/dom.js">
-  <link rel="modulepreload" href="js/ui/draw.js">
-  <link rel="modulepreload" href="js/ui/guide.js">
-  <link rel="modulepreload" href="js/ui/i18n.js">
-  <link rel="modulepreload" href="js/ui/icons.js">
-  <link rel="modulepreload" href="js/ui/intro.js">
-  <link rel="modulepreload" href="js/ui/keyboard.js">
-  <link rel="modulepreload" href="js/ui/labels.js">
-  <link rel="modulepreload" href="js/ui/lineLegend.js">
-  <link rel="modulepreload" href="js/ui/marey.js">
-  <link rel="modulepreload" href="js/ui/myPlaces.js">
-  <link rel="modulepreload" href="js/ui/holidayPanel.js">
-  <link rel="modulepreload" href="js/ui/reminders.js">
-  <link rel="modulepreload" href="js/ui/railViews.js">
-  <link rel="modulepreload" href="js/ui/sidePanel.js">
-  <link rel="modulepreload" href="js/ui/timeline.js">
-  <link rel="modulepreload" href="js/ui/topbar.js">
-  <link rel="modulepreload" href="js/ui/palette.js">
-  <link rel="modulepreload" href="js/ui/sheet.js">
+  <link rel="preload" href="data/timetables.json" as="fetch" fetchpriority="low">
+  <link rel="preload" href="data/buses.json" as="fetch" fetchpriority="low">
+  <link rel="preload" href="data/ridership.json" as="fetch" fetchpriority="low">
+  <link rel="preload" href="data/trips.bin" as="fetch" fetchpriority="low">
+  <link rel="preload" href="data/traffic.json" as="fetch" fetchpriority="low">
+  <link rel="preload" href="data/construction.json" as="fetch" fetchpriority="low">
+  <link rel="preload" href="data/meetspots.json" as="fetch" fetchpriority="low">
+  <link rel="preload" href="data/depots.json" as="fetch" fetchpriority="low">
+  <link rel="preload" href="data/places.json" as="fetch" fetchpriority="low">
+  <link rel="preload" href="data/demand.json" as="fetch" fetchpriority="low">
+  <link rel="preload" href="data/landmarks.json" as="fetch" fetchpriority="low">
+  <link rel="modulepreload" href="js/main.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/accessView.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/busLine.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/closuresMap.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/critical.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/dayEvents.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/drawing.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/follow.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/link.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/mapKeys.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/meeting.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/menus.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/liveFaults.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/nearMe.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/page.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/points.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/reachMap.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/recording.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/rider.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/schematicMap.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/timeMap.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/timeline.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/tour.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/view3d.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/draw.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/line.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/fleet.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/meet.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/near.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/notices.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/overview.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/parts.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/reach.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/route.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/routeWays.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/station.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/tools.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/panel/vehicles.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/share.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/closures.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/drawn.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/faults.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/history.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/holidays.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/facilities.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/live.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/loader.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/parks.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/saved.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/scenario.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/timetables.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/data/weather.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/model/path.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/model/cab.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/model/train.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/busRoutes.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/busStops.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/cellField.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/basemap.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/streets.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/columns.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/city.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/extras.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/historyLayer.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/journeyPlayer.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/mapRenderer.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/stationSites.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/depots.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/gridLayout.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/schematic.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/schematicSea.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/cabScene.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/trainRenderer.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/viewport.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/weather.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/access.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/accessMap.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/busFleet.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/busnet.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/busTimes.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/buses.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/calendar.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/car.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/clock.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/commute.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/closureImpact.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/critical.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/crossings.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/demand.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/estimates.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/events.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/fares.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/impact.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/incidents.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/fleet.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/loads.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/onWay.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/parkRide.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/passengers.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/heap.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/planner.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/points.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/ridership.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/roadgraph.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/routing.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/dispatch.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/scheduler.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/search.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/seaWeather.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/timedClosures.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/simulation.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/suggest.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/sun.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/tolls.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/trips.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/tripPairs.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/sim/walkgraph.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/board.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/busPanel.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/busSearch.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/chartKeys.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/controls.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/dom.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/draw.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/guide.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/i18n.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/icons.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/intro.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/keyboard.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/labels.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/lineLegend.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/marey.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/myPlaces.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/holidayPanel.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/reminders.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/railViews.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/sidePanel.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/timeline.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/topbar.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/palette.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/ui/sheet.js" fetchpriority="low">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -426,6 +431,7 @@
   <!-- What is only said, by a screen reader (ui/keyboard.js announce) -->
   <div class="said sr-only" role="status" aria-live="polite"></div>
 
+  <script type="module" src="js/first.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
