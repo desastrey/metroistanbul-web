@@ -1,9 +1,10 @@
 // A legend on the map: which colour is which line. A small "Lines" button at the bottom left
 // opens a box of line badges grouped by kind (metro, Marmaray, tram, …; the ferries folded
-// into one row that opens). Clicking a badge selects the line, hovering previews it; lines
-// hidden in the lines menu are faded. Whether it is open is remembered.
+// into one row that opens). Clicking a badge selects the line, hovering previews it (and so does
+// the focus, with keys); lines hidden in the lines menu are faded. Whether it is open is remembered.
 
 import { t } from './i18n.js';
+import { byKeys } from './keyboard.js';
 
 const STORE_OPEN = 'metroistanbul.legendOpen';
 const KINDS = [
@@ -66,6 +67,7 @@ export function createLineLegend(el, lines, { badge, onSelect, onHover }) {
       b.setAttribute('role', 'button');
       b.tabIndex = 0;
       b.title = l.name ?? l.code;
+      b.ariaLabel = `${b.textContent}: ${b.title}`;
       b.addEventListener('click', () => onSelect(l.code));
       b.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -75,6 +77,8 @@ export function createLineLegend(el, lines, { badge, onSelect, onHover }) {
       });
       b.addEventListener('pointerenter', () => onHover?.(l.code));
       b.addEventListener('pointerleave', () => onHover?.(null));
+      b.addEventListener('focus', () => byKeys() && onHover?.(l.code));
+      b.addEventListener('blur', () => byKeys() && onHover?.(null));
       badges.set(l.code, b);
       list.append(b, ' ');
     }
@@ -106,6 +110,14 @@ export function createLineLegend(el, lines, { badge, onSelect, onHover }) {
     }
   }
   toggle.addEventListener('click', () => setOpen(!open));
+  // Esc in it closes it (on phones the button is on the bar below: app/menus.js).
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !open) return;
+    e.preventDefault();
+    const button = toggle.getClientRects().length ? toggle : document.querySelector('.phone-bar [data-does="lines"]');
+    setOpen(false);
+    button?.focus({ preventScroll: true });
+  });
   show();
 
   return {

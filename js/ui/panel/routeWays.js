@@ -9,7 +9,7 @@ import { isPoint, metresBetween } from '../../sim/points.js';
 import { DAY } from '../../sim/scheduler.js';
 import { lang, t, tn, tp } from '../i18n.js';
 import { lineLabel } from '../labels.js';
-import { h, hhmm, ico, patch, pct } from './parts.js';
+import { h, hhmm, ico, patch, pct, signed } from './parts.js';
 import { expose } from '../../share.js';
 
 export function createRouteWays(hub) {
@@ -51,7 +51,7 @@ export function createRouteWays(hub) {
       }, bike ? t('By bicycle') : t('On foot'));
     return h('div', { className: 'route-access' },
       h('span', { className: 'route-access-label' }, t('To and from stations')),
-      h('div', { className: 'event-picker' }, pick(false), pick(true)),
+      h('div', { className: 'event-picker', role: 'group', ariaLabel: t('To and from stations') }, pick(false), pick(true)),
     );
   }
 
@@ -68,10 +68,10 @@ export function createRouteWays(hub) {
           } catch {}
           replan();
         },
-      }, on ? t('♿ Step-free') : t('Any way'));
+      }, signed(on ? t('♿ Step-free') : t('Any way')));
     return h('div', { className: 'route-access' },
       h('span', { className: 'route-access-label' }, t('Steps')),
-      h('div', { className: 'event-picker' }, pick(false), pick(true)),
+      h('div', { className: 'event-picker', role: 'group', ariaLabel: t('Steps') }, pick(false), pick(true)),
     );
   }
   // How the step-free journey compares with the fastest one with steps.
@@ -141,8 +141,8 @@ export function createRouteWays(hub) {
     const input = h('input', {
       type: 'time', className: 'route-time', step: 300, ariaLabel: leaving ? t('Flight departs') : t('Flight lands'),
       value: route.flight.at === null ? '' : hm(route.flight.at),
-      onchange: () => {
-        const [hh, mm] = input.value.split(':').map(Number);
+      onchange: (e) => {
+        const [hh, mm] = e.target.value.split(':').map(Number);
         if (Number.isFinite(hh) && Number.isFinite(mm)) setFlight(hh * 3600 + mm * 60, route.flight.intl);
       },
     });
@@ -155,7 +155,7 @@ export function createRouteWays(hub) {
       : t(leaving ? 'At the airport {n} min before the flight, by {time}.' : 'Leaving the terminal {n} min after landing, at {time}.', { n: leaving ? FLIGHT_BEFORE[k] : FLIGHT_AFTER[k], time: hm(route.when.at ?? 0) });
     return h('div', { className: 'route-flight' },
       h('div', { className: 'route-flight-row' },
-        h('span', { className: 'route-access-label' }, leaving ? t('✈ Flight departs') : t('✈ Flight lands')),
+        h('span', { className: 'route-access-label' }, signed(leaving ? t('✈ Flight departs') : t('✈ Flight lands'))),
         input,
         h('div', { className: 'event-picker' }, kind(false), kind(true)),
       ),
@@ -195,7 +195,7 @@ export function createRouteWays(hub) {
     if (!park) return null;
     if (park.airport) return h('div', { className: 'step-meta' }, t('Parking: the airport’s own parking lots, left out'));
     if (park.outside) return h('div', { className: 'step-meta' }, t('Parking: no İSPARK in {district}, left out', { district: park.outside }));
-    const select = h('select', { className: 'lp-period way-hours', onchange: () => setParkHours(Number(select.value)) },
+    const select = h('select', { className: 'lp-period way-hours', onchange: (e) => setParkHours(Number(e.target.value)) },
       PARK_HOURS.map((n) => h('option', { value: String(n), defaultSelected: n === route.parkHours }, tn(n, '{n} hour', '{n} hours'))));
     select.setAttribute('aria-label', t('Hours parked'));
     return h('div', { className: 'step-meta way-park' },
@@ -253,7 +253,7 @@ export function createRouteWays(hub) {
     const leg = carLeg(plan);
     const back = plan.fare ? fareBack(plan, hub.fareCard, fareDay(plan)) : null;
     const fares = (plan.fare?.total ?? 0) + (back?.total ?? 0);
-    const select = h('select', { className: 'lp-period way-hours', onchange: () => setParkHours(Number(select.value)) },
+    const select = h('select', { className: 'lp-period way-hours', onchange: (e) => setParkHours(Number(e.target.value)) },
       PARK_HOURS.map((n) => h('option', { value: String(n), defaultSelected: n === route.parkHours }, tn(n, '{n} hour', '{n} hours'))));
     select.setAttribute('aria-label', t('Hours parked'));
     const fee = parkFee(leg.park, route.parkHours);
@@ -340,7 +340,7 @@ export function createRouteWays(hub) {
           h('div', { className: 'step-meta' }, costs.join(' + ')),
           parkingRow(b),
           car.path
-            ? h('button', { type: 'button', className: `btn btn-small way-onmap${route.carWay ? ' on' : ''}`, onclick: () => setCarWay(!route.carWay) }, route.carWay ? t('Hide from the map') : t('Show on the map'))
+            ? h('button', { type: 'button', className: `btn btn-small way-onmap${route.carWay ? ' on' : ''}`, ariaPressed: String(route.carWay), onclick: () => setCarWay(!route.carWay) }, route.carWay ? t('Hide from the map') : t('Show on the map'))
             : null,
         ),
       );
@@ -369,7 +369,7 @@ export function createRouteWays(hub) {
     const riding = plan.legs.some((l) => l.kind === 'ride' || l.kind === 'bus');
     const co2 = riding ? transitCO2(plan, stations) : 0;
     return h('div', { className: 'route-ways' },
-      h('div', { className: 'route-ways-title' }, t('Other ways')),
+      h('div', { className: 'route-ways-title', role: 'heading', ariaLevel: '3' }, t('Other ways')),
       h('ul', { className: 'ways' }, rows.filter(Boolean)),
       riding && car?.co2 ? h('div', { className: 'step-meta' }, t('This journey: ~{kg} CO₂ a person, {r} of the car’s.', { kg: kg(co2), r: pct(Math.max(1, (100 * co2) / car.co2)) })) : null,
       h('p', { className: 'p-note muted' }, [

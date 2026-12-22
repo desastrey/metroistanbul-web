@@ -3,7 +3,10 @@
 // letting go runs the simulation on it (onCommit: year, or null for today), which
 // rebuilds the page from the link like a what-if scenario. ▶ plays the years one by one.
 // The steps are evenly spaced by order, not by the calendar (1875 → 1989 is one step).
+// With the keyboard or a screen reader a year stays a preview until Enter or the button under it:
+// going through them would run each.
 
+import { byKeys } from './keyboard.js';
 import { lineLabel, textOn, uniqueByLabel } from './labels.js';
 import { t, tn } from './i18n.js';
 
@@ -75,6 +78,7 @@ export function createTimeline(root, { years, simulated, compute, onPreview, onC
   slider.step = '1';
   slider.value = String(index);
   slider.ariaLabel = t('Year');
+  slider.setAttribute('aria-describedby', 'timeline-note');
   const ticks = h('div', 'tl-ticks');
   // A few years written under the slider: the ends, and the first year of each decade
   // that has room (3 steps from the last label, and from the end).
@@ -95,6 +99,13 @@ export function createTimeline(root, { years, simulated, compute, onPreview, onC
   const row = h('div', 'tl-row');
   row.append(play, track);
   const note = h('div', 'tl-note');
+  note.id = 'timeline-note';
+  const noteText = h('span', '');
+  const run = h('button', 'link-button');
+  run.type = 'button';
+  run.hidden = true;
+  run.addEventListener('click', () => commit());
+  note.append(noteText, ' ', run);
   root.append(head, row, note);
 
   const setPlayIcon = () => {
@@ -134,9 +145,14 @@ export function createTimeline(root, { years, simulated, compute, onPreview, onC
     const lineCount = uniqueByLabel(net.data.lines.map((l) => l.code)).length;
     const stationCount = new Set(net.data.lines.flatMap((l) => l.stations.map((s) => s.id))).size;
     stats.textContent = [tn(lineCount, '{n} line', '{n} lines'), tn(stationCount, '{n} station', '{n} stations'), t('{n} km of rail', { n: railKm(net) })].join(' · ');
+    slider.setAttribute('aria-valuetext', [year.textContent, byLabel.size ? t('Opened: {lines}', { lines: [...byLabel.keys()].join(', ') }) : null, stats.textContent].filter(Boolean).join('. '));
     const shown = index === last ? null : y;
-    if (index === simIndex) note.textContent = simulated == null ? t('Drag to see how the network grew. Let go to run trains and passengers on that year’s network.') : t('Trains, passengers and the route planner run on the network of {year}; journeys compare with today.', { year: simulated });
-    else note.textContent = shown == null ? t('Preview · let go to return to today') : t('Preview · let go to run the network of {year}', { year: shown });
+    run.hidden = index === simIndex || !byKeys();
+    if (index === simIndex) noteText.textContent = simulated == null ? t('Drag to see how the network grew. Let go to run trains and passengers on that year’s network.') : t('Trains, passengers and the route planner run on the network of {year}; journeys compare with today.', { year: simulated });
+    else if (byKeys()) {
+      noteText.textContent = `${t('Preview')} ·`;
+      run.textContent = shown == null ? t('Back to today (Enter)') : t('Run the network of {year} (Enter)', { year: shown });
+    } else noteText.textContent = shown == null ? t('Preview · let go to return to today') : t('Preview · let go to run the network of {year}', { year: shown });
     onPreview(index === simIndex ? null : net);
   }
 
@@ -175,9 +191,15 @@ export function createTimeline(root, { years, simulated, compute, onPreview, onC
     index = Number(slider.value);
     render();
   });
-  slider.addEventListener('change', commitSoon);
+  slider.addEventListener('change', () => byKeys() || commitSoon());
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target === slider) commit();
+    else if (e.key === 'Escape' && simulated == null) api.close();
+    else return;
+    e.preventDefault();
+  });
   play.addEventListener('click', () => {
-    if (stop()) return commitSoon();
+    if (stop()) return byKeys() || commitSoon();
     clearTimeout(commitTimer);
     if (index >= last) {
       index = 0;
@@ -190,13 +212,16 @@ export function createTimeline(root, { years, simulated, compute, onPreview, onC
   exit.addEventListener('click', () => onCommit(null));
   close.addEventListener('click', () => api.close());
 
+  let from = null; // what had the focus before it opened
   const api = {
     isOpen: () => !root.hidden,
     open() {
       if (!root.hidden) return;
+      from = document.activeElement;
       root.hidden = false;
       onOpen?.(true);
       render();
+      if (byKeys()) slider.focus({ preventScroll: true });
     },
     close() {
       if (simulated != null) return; // the card names the year being simulated
@@ -204,9 +229,11 @@ export function createTimeline(root, { years, simulated, compute, onPreview, onC
       clearTimeout(commitTimer);
       index = simIndex;
       slider.value = String(index);
+      const had = root.contains(document.activeElement);
       root.hidden = true;
       onPreview(null);
       onOpen?.(false);
+      if (had && from?.isConnected) from.focus({ preventScroll: true });
     },
     toggle() {
       if (root.hidden) api.open();

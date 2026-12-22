@@ -5,9 +5,11 @@ import { ASIA, EUROPE } from '../../sim/crossings.js';
 import { isPoint, walkLinks } from '../../sim/points.js';
 import { DAY } from '../../sim/scheduler.js';
 import { t } from '../i18n.js';
+import { announce } from '../keyboard.js';
 import { lineLabel } from '../labels.js';
+import { findLines, findStops } from '../busSearch.js';
 import { createSearch } from '../topbar.js';
-import { h, hhmm, patch } from './parts.js';
+import { h, hhmm, patch, signed } from './parts.js';
 import { expose } from '../../share.js';
 
 export function createMeetView(hub) {
@@ -125,7 +127,7 @@ export function createMeetView(hub) {
   function meetField(i) {
     const input = h('input', { type: 'search', className: 'route-input', placeholder: t('Choose a station'), autocomplete: 'off', spellcheck: false, ariaLabel: t('Person {p}', { p: PEOPLE[i] }) });
     const results = h('ul', { className: 'search-results', role: 'listbox', hidden: true });
-    createSearch({ input, results }, [...stations.values()], badge, (st) => setPerson(i, st.id), { keepValue: true, shortcut: false, saved: ctx.saved, onPlace: (p) => setPerson(i, ctx.place(p)) });
+    createSearch({ input, results }, [...stations.values()], badge, (st) => setPerson(i, st.id), { keepValue: true, shortcut: false, saved: ctx.saved, buses: { findLines, findStops }, onPlace: (p) => setPerson(i, ctx.place(p)) });
     input.value = endName(meet.ids[i]);
     const remove =
       meet.ids.length > 2
@@ -159,8 +161,8 @@ export function createMeetView(hub) {
     showMeet({});
   }
 
-  // Rank meeting points again (people changed, or another simulated minute).
-  function recomputeMeet() {
+  // Rank meeting points again (people changed; or auto: another simulated minute, nothing to say).
+  function recomputeMeet(auto = false) {
     const ids = meet.ids.filter(Boolean);
     meet.minute = Math.floor(ctx.now() / 60);
     meet.result = new Set(ids.map(endKey)).size >= 2 ? ctx.meet(ids, meetOpts()) : null;
@@ -168,6 +170,14 @@ export function createMeetView(hub) {
     if (!best.some((c) => c.id === meet.focus)) meet.focus = best[0]?.id ?? null;
     if (hub.liveEl && hub.view.kind === 'meet') patch(hub.liveEl, renderMeetLive());
     meetRoutes();
+    if (!auto && hub.view.kind === 'meet') sayMeet();
+  }
+  // Said once it is worked out: where to meet, and when they are all there; or why there is no
+  // place. With one person only: where they start.
+  function sayMeet() {
+    const set = meet.ids.flatMap((id, i) => (id ? [`${t('Person {p}', { p: PEOPLE[i] })}: ${endName(id)}`] : []));
+    const of = (part) => hub.liveEl.querySelector(part)?.textContent;
+    announce(set.length < 2 ? set[0] : of('.route-hint') ?? [of('.route-total'), of('.route-summary > .muted')].join('. '));
   }
   // Everyone's way to the meeting place chosen, on the map.
   function meetRoutes() {
@@ -228,15 +238,15 @@ export function createMeetView(hub) {
     return [
       kinds,
       h('div', { className: 'route-summary' },
-        h('div', { className: 'route-total' }, meetName(focus)),
+        h('div', { className: 'route-total', role: 'heading', ariaLevel: '3' }, meetName(focus)),
         focus.place ? h('div', { className: 'meet-about' }, about(focus)) : null,
         h('div', { className: 'muted' }, by === null
           ? t('Everyone is there within {n} min · leaving {time}', { n: mins(focus.worst), time: hhmm(ctx.now()) })
           : t('Everyone there at {time}', { time: hhmm(metAt) })),
         going,
         meetRemind(focus, plans),
-        ctx.playJourney ? h('button', { type: 'button', className: 'btn play-journey', onclick: () => playMeet() }, t('▶ Play the meet-up')) : null,
-        h('div', { className: 'meet-sub' }, t('Getting home')),
+        ctx.playJourney ? h('button', { type: 'button', className: 'btn play-journey', onclick: () => playMeet() }, signed(t('▶ Play the meet-up'))) : null,
+        h('div', { className: 'meet-sub', role: 'heading', ariaLevel: '3' }, t('Getting home')),
         home,
       ),
       ids.some(isPoint) ? h('p', { className: 'p-note muted' }, t('From a place on the map the time includes the walk to the first station.')) : null,
@@ -248,7 +258,7 @@ export function createMeetView(hub) {
           h('li', {},
             h('button', { type: 'button', className: `meet-option${c.id === focus.id ? ' on' : ''}`, dataset: { meet: c.id }, ariaPressed: String(c.id === focus.id) },
               h('span', { className: 'meet-name' }, meetName(c), c.place ? h('span', { className: 'meet-kind' }, about(c)) : null),
-              h('span', { className: 'meet-times' }, c.times.map((s, i) => h('span', { className: 'meet-time' }, h('span', { className: 'meet-tag small', style: { background: PEOPLE_COLORS[i], color: '#fff' } }, PEOPLE[i]), s === 0 ? t('here') : `${mins(s)}′`))),
+              h('span', { className: 'meet-times' }, c.times.map((s, i) => h('span', { className: 'meet-time' }, h('span', { className: 'meet-tag small', style: { background: PEOPLE_COLORS[i], color: '#fff' } }, PEOPLE[i]), s === 0 ? t('here') : [h('span', { ariaHidden: 'true' }, `${mins(s)}′`), h('span', { className: 'sr-only' }, t('{n} min', { n: mins(s) }))], ' '))),
             ),
           ),
         ),
@@ -262,7 +272,7 @@ export function createMeetView(hub) {
     const keys = PEOPLE.map((_, i) => `meet:${i}`);
     const redraw = () => patch(hub.liveEl, renderMeetLive());
     if (keys.some((k) => ctx.reminder(k))) {
-      return h('div', { className: 'route-remind on' }, h('span', {}, `🔔 ${t('Reminders set for everyone’s time to leave')}`),
+      return h('div', { className: 'route-remind on' }, h('span', {}, signed(`🔔 ${t('Reminders set for everyone’s time to leave')}`)),
         h('button', { type: 'button', className: 'link-button', onclick: () => { keys.forEach((k) => ctx.unremind(k)); redraw(); } }, t('Cancel')));
     }
     const now0 = ctx.now();
@@ -277,7 +287,7 @@ export function createMeetView(hub) {
         }
         redraw();
       },
-    }, `🔔 ${t('Remind everyone when to leave')}`);
+    }, signed(`🔔 ${t('Remind everyone when to leave')}`));
   }
 
   // Everyone on their way to the meeting point, on the map (main.js journeyPlayer).
@@ -358,7 +368,7 @@ export function createMeetView(hub) {
     };
     const btn = (on, label, onclick) => h('button', { type: 'button', className: `btn${on ? ' on' : ''}`, ariaPressed: String(on), onclick }, t(label));
     const active = (p.side !== null ? 1 : 0) + p.kinds.size + (p.fewChanges ? 1 : 0) + (p.shortWalk ? 1 : 0);
-    meetPrefsEl.replaceChildren(
+    patch(meetPrefsEl, [
       h('summary', {}, t('Preferences'), active ? h('span', { className: 'meet-prefs-count' }, String(active)) : null),
       h('div', { className: 'meet-pref' }, h('span', { className: 'route-access-label' }, t('Side')),
         h('div', { className: 'event-picker' },
@@ -371,7 +381,7 @@ export function createMeetView(hub) {
         h('div', { className: 'event-picker' },
           btn(p.fewChanges, 'Fewer changes', set(() => (p.fewChanges = !p.fewChanges))),
           btn(p.shortWalk, 'Little walking', set(() => (p.shortWalk = !p.shortWalk))))),
-    );
+    ]);
   }
 
   function showMeet(next) {
@@ -384,7 +394,7 @@ export function createMeetView(hub) {
     const fields = meet.ids.map((_, i) => meetField(i));
     const add =
       meet.ids.length < MAX_PEOPLE
-        ? h('button', { type: 'button', className: 'link-button meet-add', onclick: () => { meet.ids.push(null); showMeet({}); setTimeout(() => meet.inputs.at(-1)?.focus(), 50); } }, t('+ Add a person'))
+        ? h('button', { type: 'button', className: 'link-button meet-add', onclick: () => { meet.ids.push(null); showMeet({}); setTimeout(() => meet.inputs.at(-1)?.focus(), 50); } }, signed(t('+ Add a person')))
         : null;
     // Where you are, as the next person still to choose (or one more).
     const here = ctx.locate

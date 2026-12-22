@@ -7,6 +7,7 @@ import { ON_PHONE } from '../render/mapRenderer.js';
 import { WEEKDAYS } from '../sim/config.js';
 import { lineLabel, textOn, transferLabel, uniqueByLabel } from '../ui/labels.js';
 import { setLang, lang, t as tr, translatePage } from '../ui/i18n.js';
+import { byKeys, closesByKeys, handBack, setShortcuts, shortcutsOn } from '../ui/keyboard.js';
 import { createThemeToggle } from '../ui/topbar.js';
 
 export const svg = document.getElementById('map');
@@ -56,7 +57,11 @@ export function showTooltip(station, dot, colorOf, note) {
     tooltip.append(transfers);
   }
 
-  // Place above the dot, flip below if there is no room, clamp horizontally.
+  moveTooltip(dot);
+  tooltip.classList.add('show');
+}
+// Above the dot, below it if there is no room, and kept inside the map.
+export function moveTooltip(dot) {
   const box = wrap.getBoundingClientRect();
   const d = dot.getBoundingClientRect();
   const cx = d.left + d.width / 2 - box.left;
@@ -68,7 +73,6 @@ export function showTooltip(station, dot, colorOf, note) {
   const left = Math.min(Math.max(cx - tw / 2, 8), box.width - tw - 8);
   tooltip.style.left = `${left}px`;
   tooltip.style.top = `${top}px`;
-  tooltip.classList.add('show');
 }
 
 export function hideTooltip() {
@@ -115,6 +119,7 @@ export function readLink() {
   if (p.get('station')) out.station = p.get('station');
   if (p.get('line')) out.line = p.get('line');
   if (p.get('bus')) out.bus = p.get('bus');
+  if (/^\d+$/.test(p.get('stop') ?? '')) out.stop = p.get('stop');
   if (p.get('from')) out.from = p.get('from');
   if (p.get('to')) out.to = p.get('to');
   if (p.get('via')) out.via = p.get('via').split(',').filter(Boolean);
@@ -126,11 +131,11 @@ export function readLink() {
   // Map style (View menu): clean, terrain or satellite; standard when left out.
   if (['standard', 'clean', 'terrain', 'satellite'].includes(p.get('style'))) out.style = p.get('style');
   // What-if: lines under construction to run as if open (codes from construction.json).
-  out.fleets = {};
-  for (const spec of (p.get('fleet') ?? '').split(',')) {
-    if (!/^M(?:[2-9]|1[0-2])-[0-9]{1,2}-[0-9]{1,2}$/.test(spec)) continue;
-    const [code, total, maintenance] = spec.split('-');
-    if (+maintenance <= +total && +total <= 24) out.fleets[code] = { total: +total, maintenance: +maintenance };
+  out.repairs = {}; // trains in maintenance, by line
+  for (const spec of (p.get('repair') ?? '').split(',')) {
+    if (!/^M(?:[2-9]|1[0-2])-[1-9][0-9]?$/.test(spec)) continue;
+    const [code, trains] = spec.split('-');
+    out.repairs[code] = +trains;
   }
   out.orders = (p.get('orders') ?? '').split(',').filter((v) => /^M(?:[2-9]|1[0-2])-[01]-[0-6]-[0-9]{1,5}$/.test(v)).map((v) => {
     const [code, dir, day, start] = v.split('-');
@@ -190,6 +195,7 @@ createThemeToggle(document.getElementById('theme-toggle'));
   window.addEventListener('resize', fit);
   document.fonts?.ready.then(fit);
   const setOpen = (open) => {
+    if (!open && toggle.offsetWidth) handBack(menu, toggle);
     menu.classList.toggle('open', open);
     toggle.setAttribute('aria-expanded', String(open));
   };
@@ -201,15 +207,13 @@ createThemeToggle(document.getElementById('theme-toggle'));
     if (menu.classList.contains('open') && !menu.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
   });
   for (const id of ['route-toggle', 'meet-toggle', 'draw-toggle', 'history-toggle', 'share-link', 'help-toggle', 'palette-toggle']) document.getElementById(id).addEventListener('click', () => setOpen(false));
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') setOpen(false);
-  });
 
   // The "⋯" menu on the bar (language, theme, the link, help; css .more-menu): the link and
   // help close it, the theme stays open to be clicked again.
   const more = document.getElementById('more-toggle');
   const moreBox = more.closest('.more-menu');
   const setMore = (open) => {
+    if (!open && more.offsetWidth) handBack(moreBox, more);
     moreBox.classList.toggle('open', open);
     more.setAttribute('aria-expanded', String(open));
   };
@@ -221,9 +225,8 @@ createThemeToggle(document.getElementById('theme-toggle'));
     if (moreBox.classList.contains('open') && !moreBox.contains(e.target)) setMore(false);
   });
   for (const id of ['share-link', 'help-toggle', 'palette-toggle']) document.getElementById(id).addEventListener('click', () => setMore(false));
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') setMore(false);
-  });
+  closesByKeys({ box: moreBox, button: more, isOpen: () => moreBox.classList.contains('open'), close: () => setMore(false) });
+  closesByKeys({ box: menu, button: toggle, isOpen: () => menu.classList.contains('open'), close: () => setOpen(false) });
 })();
 
 // The map's tools (schematic, 3D, tour, video, picture) in a menu beside the zoom buttons
@@ -233,9 +236,11 @@ createThemeToggle(document.getElementById('theme-toggle'));
   const toggle = document.getElementById('tools-toggle');
   const panel = document.getElementById('tools-panel');
   const setOpen = (open) => {
+    if (!open) handBack(panel, toggle);
     panel.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
     toggle.closest('.zoom-controls').classList.toggle('tools-open', open); // above the panel button, the legend
+    if (open && byKeys()) panel.querySelector('button').focus(); // (it comes after the other buttons in the page)
   };
   toggle.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -247,14 +252,19 @@ createThemeToggle(document.getElementById('theme-toggle'));
   document.addEventListener('click', (e) => {
     if (!panel.hidden && !panel.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
   });
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !panel.hidden) setOpen(false);
-  });
+  closesByKeys({ box: panel, button: toggle, isOpen: () => !panel.hidden, close: () => setOpen(false) });
   const items = [...panel.querySelectorAll('[aria-pressed]')];
   const mark = () => toggle.classList.toggle('has-on', items.some((b) => b.getAttribute('aria-pressed') === 'true'));
   const watch = new MutationObserver(mark);
   for (const b of items) watch.observe(b, { attributes: true, attributeFilter: ['aria-pressed'] });
   mark();
+})();
+
+// The switch in the help window for the single-key shortcuts (ui/keyboard.js).
+(function shortcutSwitch() {
+  const box = document.getElementById('shortcuts-on');
+  box.checked = shortcutsOn();
+  box.addEventListener('change', () => setShortcuts(box.checked));
 })();
 
 // Keep an exit button even where browser fullscreen is unavailable (mobile

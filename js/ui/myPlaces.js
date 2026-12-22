@@ -9,7 +9,9 @@
 //   the way to work or home now, or null, simNote() -> element | null }
 // With nothing saved it is one closed row of the overview; with something, a part of its own.
 
+import { keepFocus } from './dom.js';
 import { t } from './i18n.js';
+import { findLines, findStops } from './busSearch.js';
 import { createSearch } from './topbar.js';
 
 const KINDS = ['home', 'work'];
@@ -47,7 +49,7 @@ export function createMyPlaces({ h, ico, rowSummary, patch, badge, stationLink, 
     const text = kind === 'home' ? t('Where is your home?') : t('Where is your work?');
     const input = h('input', { type: 'search', className: 'route-input', placeholder: t('A station or a place'), autocomplete: 'off', spellcheck: false, ariaLabel: text });
     const results = h('ul', { className: 'search-results', role: 'listbox', hidden: true });
-    createSearch({ input, results }, [...stations.values()], badge, (st) => set(kind, st.id), { keepValue: true, shortcut: false, onPlace: (p) => set(kind, place(p)) });
+    createSearch({ input, results }, [...stations.values()], badge, (st) => set(kind, st.id), { keepValue: true, shortcut: false, buses: { findLines, findStops }, onPlace: (p) => set(kind, place(p)) });
     setTimeout(() => input.isConnected && input.focus({ preventScroll: true }), 50);
     return h('div', { className: 'my-setting' },
       h('label', { className: 'route-field' }, h('span', { className: 'route-label' }, label(kind)), h('div', { className: 'search' }, input, results)),
@@ -68,7 +70,8 @@ export function createMyPlaces({ h, ico, rowSummary, patch, badge, stationLink, 
       saved.recent().length ? h('li', {}, h('button', { type: 'button', className: 'link-button', onclick: () => saved.forget() }, t('Clear recent searches'))) : null);
   }
 
-  function fill() {
+  const fill = () => (box ? keepFocus(box, build) : null);
+  function build() {
     if (!any()) editing = false;
     const actions = h('div', { className: 'p-routes' }, KINDS.map(button));
     const note = h('p', { className: 'p-note muted' }, t('Kept in this browser only. Tap the star in a station’s panel and its next trains are here when the app opens.'));

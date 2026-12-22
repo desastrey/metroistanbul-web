@@ -25,6 +25,13 @@
 // stop i of svc (1: as timetabled). { route, cost } that go round them; kept for the last
 // few sets.
 //
+// router.fan(origin, groupOf, each): the fastest routes to every station at once, for the trip model
+// (tripPairs.js): each(j, seconds, changes, gates, count), j the station's place in network.stations.
+// gates (one array, filled again for the next station) holds in its first `count` places the gates
+// the way goes through, there (where a line is boarded) and back (where it was left): group × number
+// of stations + the station's place, groupOf: Map(line code -> group). Rides one after another in one group
+// count as one: İstanbulkart isn't tapped between the M1A and the M1B.
+//
 // router.closing(code, a, b): the same router with the trains between neighbouring
 // stations a and b of line `code` taken away, both ways (a closed stretch, critical.js),
 // sharing the graph: { seconds(origin, dest) }. As in closures.js, where the line splits
@@ -451,6 +458,43 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
       },
     };
   }
+  let fanned = null; // fan's groupOf, and by node its group and its gate
+  function fan(origin, groupOf, each) {
+    if (fanned?.groupOf !== groupOf) {
+      const place = new Map([...network.stations.keys()].map((id, i) => [id, i]));
+      const group = Int32Array.from(nodeCode, (code) => groupOf.get(code));
+      fanned = { groupOf, group, gate: Int32Array.from(nodeStation, (id, n) => group[n] * place.size + place.get(id)) };
+    }
+    const { group, gate } = fanned;
+    const t = all.tree(origin);
+    const { prev } = t;
+    const gates = [];
+    let j = -1;
+    for (const id of network.stations.keys()) {
+      j++;
+      const found = id === origin ? null : search(t, id);
+      if (!found) continue;
+      // Backwards along the way: each ride's last station first, then its first.
+      let count = 0;
+      let changes = 0;
+      let riding = -1;
+      let boarded = -1;
+      for (let n = found.end, u = prev[n]; u >= 0; n = u, u = prev[n]) {
+        if (nodeCode[u] !== nodeCode[n]) {
+          changes++;
+          continue;
+        }
+        if (group[n] !== riding) {
+          if (riding >= 0) gates[count++] = boarded;
+          gates[count++] = gate[n];
+          riding = group[n];
+        }
+        boarded = gate[u];
+      }
+      if (riding >= 0) gates[count++] = boarded;
+      each(j, t.dist[found.end], changes, gates, count);
+    }
+  }
   let into = null; // station id -> the edges arriving at it (from another one or between its lines)
   function edgesInto(id) {
     if (!into) {
@@ -488,6 +532,7 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
     cost: all.cost,
     seconds: all.seconds,
     route: all.route,
+    fan,
     without(stops, buses = [], crowd = null) {
       if (!stops.length && !buses.length && !crowd) return all;
       const k = stops.map(([dirKey, id]) => `${dirKey}|${id}`).join(',') + ';' + buses.join(',') + ';' + (crowd?.key ?? '');

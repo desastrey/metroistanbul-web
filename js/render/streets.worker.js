@@ -3,7 +3,8 @@
 // the streets on a clear ground, or nothing where it has none.
 //
 // Messages in:  { id, z, x, y, size (px), part ('ground': the streets, under the sea; 'bridges':
-//                 the bridges, over it), palette }  →  out: { id, blob } (null: nothing there)
+//                 the bridges, over it), palette, bitmap }  →  out: { id, blob }, or with bitmap
+//                 { id, bitmap }, the drawing itself for the 3D view (null: nothing there)
 //               { cancel: id } — a tile no longer wanted, if it hasn't been drawn yet.
 // The file is fetched with the first tile asked for.
 
@@ -86,7 +87,7 @@ const THIN = 1.6;
 
 const tileLat = (y, n) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
 
-function draw({ z, x, y, size, part, palette: pal }) {
+function draw({ z, x, y, size, part, palette: pal, bitmap }) {
   const widths = WIDTHS[Math.min(18, z)];
   if (!widths || !data) return null;
   const n = 2 ** z;
@@ -165,7 +166,7 @@ function draw({ z, x, y, size, part, palette: pal }) {
     g.lineWidth = wpx * scale;
     g.stroke(path);
   }
-  return canvas.convertToBlob({ type: 'image/png' });
+  return bitmap ? canvas.transferToImageBitmap() : canvas.convertToBlob({ type: 'image/png' });
 }
 
 async function pump() {
@@ -176,13 +177,14 @@ async function pump() {
       // (the newest first: the view the map is at now)
       const job = queue.pop();
       if (cancelled.delete(job.id)) continue;
-      let blob = null;
+      let picture = null;
       try {
-        blob = await draw(job);
+        picture = await draw(job);
       } catch {
-        blob = null;
+        picture = null;
       }
-      self.postMessage({ id: job.id, blob });
+      if (job.bitmap) self.postMessage({ id: job.id, bitmap: picture }, picture ? [picture] : []);
+      else self.postMessage({ id: job.id, blob: picture });
     }
     cancelled.clear(); // (ids cancelled after they were drawn)
   } finally {

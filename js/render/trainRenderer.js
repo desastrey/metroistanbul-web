@@ -6,6 +6,12 @@
 // a separate canvas only the vehicles are redrawn and the map is painted only when
 // it is panned or zoomed.
 //
+// Vehicles between two trips (simulation.js idleAt) are drawn too: waiting at a terminus, those there is no
+// platform for in the sidings beyond it, and fainter on their way from or to the depot.
+//
+// In the 3D view the vehicles are bodies drawn by the graphics card (gl/vehicles.js): which, where
+// and how faint is still worked out here (setPainter).
+//
 // Options: colour by occupancy, fade lines that aren't in focus (or everything while a
 // route is shown), keep a side offset on track shared by several lines, fade vehicles
 // in and out at the ends of their trips, and a pulsing halo on the selected one.
@@ -46,6 +52,10 @@ const BOAT = 0.14; // a ferry's hull, of its full size; a little more closer in 
 const DOTS_BELOW = 0.75;
 const BERTH_WIDTH = 14; // a ferry's beam (11.2 shape units) and a gap, between berths
 const BERTH_OUT = 15; // its centre half a length (32 units) out from the pier
+const EMPTY_ALPHA = 0.6; // a vehicle running empty, between a line and its depot
+const FLIPS = new Set(['metro', 'marmaray', 'tram', 'funicular', 'cablecar']); // these drive off the other way without turning round
+// Beside each other in the sidings beyond a terminus: straight on, one to a side, one to the other…
+const sidingSide = (slot) => (slot % 2 ? -1 : 1) * Math.floor(slot / 2);
 
 function sizeForZoom(zoom) {
   const r = Math.sqrt(Math.max(zoom, 0));
@@ -173,7 +183,7 @@ function consist({ cars, len, w, gap, nose = 2.6, r = 1.6, units = 1, doors = 0,
     p.closePath();
   });
   const capsuleRidge = shape((p) => roundRect(p, x0 + 1, -w * 0.17, L - nose - 1.6, w * 0.34, w * 0.17));
-  const look = { body, ridge, sides, roofUnits, gangways, windscreen, headlights, taillights, capsule, capsuleRidge, length: L, width: w };
+  const look = { body, ridge, sides, roofUnits, gangways, windscreen, headlights, taillights, capsule, capsuleRidge, length: L, width: w, nose, r, doorsACar: doors };
   if (!doors) return look;
 
   // ---- Silver livery. Along each side: the band where the windows and doors show from
@@ -358,13 +368,11 @@ LOOKS.cablecar = {
     p.lineTo(10, 0);
   }),
 };
-// Height of each vehicle in shape units, for the 3D view (raise): roughly as tall as wide
-// for trains, lower for buses, a boat's hull just above the water, a cable car's cabin.
+// Height of each vehicle in shape units, for the 3D view (gl/vehicles.js): roughly as tall as wide
+// for trains, lower for buses.
 for (const k of ['metro', 'marmaray', 'tram', 'funicular']) LOOKS[k].height = LOOKS[k].width * 0.62;
 LOOKS.bus.height = LOOKS.bus.width * 0.55;
 LOOKS.cityBus.height = LOOKS.cityBus.width * 0.55;
-LOOKS.ferry.height = 2.6;
-LOOKS.cablecar.height = 6;
 LOOKS.cablecar.scale = 1.1;
 LOOKS.metro.scale = 1;
 LOOKS.marmaray.scale = 1;
@@ -389,14 +397,17 @@ LOOKS.ferry.scale = 0.95;
 // instead of on top of each other.
 export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, view, isRouteMode, berth, stationMark } = {}) {
   const ctx = canvas.getContext('2d');
-  const state = new Map(); // trip id -> { angle, born, sx, sy, train }
+  const state = new Map(); // vehicle (keyOf) -> { angle, born, sx, sy, train }
   let leaving = []; // [{ s, until }] vehicles fading out after their trip ended
   let size = 1; // fraction of full on-screen size
   let plain = false; // zoomed out: marks instead of vehicles (PLAIN_ZOOM)
   let zoomNow = 1;
   let lineW = 5; // the lines' width on screen, px
   let lastTrains = [];
-  let selectedId = null;
+  let selectedId = null; // a trip's id or a vehicle's (fleet.js)
+  // The same vehicle on one trip and the next, where that is known.
+  const keyOf = (t) => t.unit ?? t.id;
+  const isSelected = (t) => selectedId !== null && (t.id === selectedId || t.unit === selectedId);
   let layers = []; // extra layers (setLayers, drawLayer)
   let hiddenLines = new Set();
   let byLoad = false;
@@ -404,31 +415,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
   let width = 0;
   let height = 0;
   let dpr = 1;
-  // 3D view: vehicles get their height (side walls, the roof raised towards the viewer).
-  // 0 flat … 1 tilted, eased over the stage's own tilt animation (css .stage, 0.7 s).
-  const TILT_MS = 700;
-  const TILT_LIFT = Math.tan((52 * Math.PI) / 180); // css rotateX(52deg): height h shows as h·tan on the plane
-  let tilt = { from: 0, to: 0, at: 0 };
-  let tiltNow = 0;
-  const tiltAt = (now) => {
-    const p = reducedMotion ? 1 : Math.min(1, (now - tilt.at) / TILT_MS);
-    const e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
-    return tilt.from + (tilt.to - tilt.from) * e;
-  };
-  // A darker shade of a colour for the side walls (cached; parses any CSS colour).
-  const shade = new Map();
-  const parser = document.createElement('canvas').getContext('2d');
-  function wallOf(color) {
-    let w = shade.get(color);
-    if (w) return w;
-    parser.fillStyle = '#000';
-    parser.fillStyle = color;
-    const hex = parser.fillStyle; // '#rrggbb' for opaque colours
-    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-    w = m ? `rgb(${[m[1], m[2], m[3]].map((h) => Math.round(parseInt(h, 16) * 0.62)).join(', ')})` : 'rgba(0, 0, 0, 0.5)';
-    shade.set(color, w);
-    return w;
-  }
+  let solid = null; // the 3D view, which draws the vehicles itself (setPainter)
 
   // Theme colours, re-read now and then (cheap, and follows theme switches).
   let colors = null;
@@ -453,8 +440,9 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = canvas.clientWidth;
     height = canvas.clientHeight;
-    canvas.width = Math.max(1, Math.round(width * dpr));
-    canvas.height = Math.max(1, Math.round(height * dpr));
+    // (Nothing is kept here while the 3D view draws the vehicles.)
+    canvas.width = solid ? 1 : Math.max(1, Math.round(width * dpr));
+    canvas.height = solid ? 1 : Math.max(1, Math.round(height * dpr));
     draw(lastTrains);
   }
   new ResizeObserver(resize).observe(canvas);
@@ -467,10 +455,12 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
   function drawVehicle(t, sx, sy, angle, alpha, c, now) {
     const look = lookOf(t.line);
     const k = size * look.scale;
-    const fill = byLoad ? occupancyColor(loadOf?.(t) ?? 0) : t.line.color;
+    // (İETT buses aren't coloured by crowding: who rides them isn't known.)
+    const loaded = byLoad && !t.bus;
+    const fill = loaded ? occupancyColor(loadOf?.(t) ?? 0) : t.line.color;
     // Coloured by crowding, the colour is the information: fill the whole body then.
-    const body = byLoad ? fill : c.body;
-    const selected = t.id === selectedId;
+    const body = loaded ? fill : c.body;
+    const selected = isSelected(t);
     const detail = k >= DETAIL_FROM;
     const a = (angle * Math.PI) / 180;
     const cos = Math.cos(a) * k * dpr;
@@ -478,22 +468,6 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     ctx.setTransform(cos, sin, -sin, cos, sx * dpr, sy * dpr);
     ctx.globalAlpha = alpha;
     const line = Math.max(0.75, 1.5 * Math.min(size, 1)) / k; // outline width in screen px, in shape units
-    // 3D view: how far up the roof is drawn (canvas px, straight up the plane: that is
-    // towards the viewer once the stage is tilted), and drawing at a height.
-    const lift = tiltNow * (look.height ?? 0) * k * TILT_LIFT;
-    const at = (h) => ctx.setTransform(cos, sin, -sin, cos, sx * dpr, (sy - h) * dpr);
-    // The side walls: the footprint filled again and again on the way up, darker than the
-    // roof; ends at roof height, where the rest of the vehicle is drawn.
-    const raise = (path, wall) => {
-      if (lift < 0.4) return;
-      const n = Math.min(7, Math.ceil(lift / 1.4));
-      ctx.fillStyle = wall;
-      for (let i = 0; i < n; i++) {
-        at((lift * i) / n);
-        ctx.fill(path);
-      }
-      at(lift);
-    };
 
     if (size < DOTS_BELOW) {
       ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
@@ -544,7 +518,6 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
         ctx.globalAlpha = alpha;
       }
       shadowAt(look.hull);
-      raise(look.hull, '#aab2bc');
       halo();
       ctx.fillStyle = HULL;
       ctx.fill(look.hull);
@@ -581,7 +554,6 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
 
     if (t.line.type === 'cablecar') {
       shadowAt(look.body);
-      raise(look.body, wallOf(body));
       // The cable at the cabin's roof: it hangs from it.
       ctx.strokeStyle = c.ink;
       ctx.lineWidth = line;
@@ -604,7 +576,6 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     // over the line cut it into dashes).
     if (size < CARS_FROM) {
       shadowAt(look.capsule);
-      raise(look.capsule, wallOf(fill));
       halo();
       ctx.fillStyle = fill;
       ctx.fill(look.capsule);
@@ -618,7 +589,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
       return;
     }
     if (look.doors && !byLoad) {
-      drawLivery(ctx, look, fill, selected, line, c, k, shadowAt, halo, raise);
+      drawLivery(ctx, look, fill, selected, line, c, k, shadowAt, halo);
       if (look.cars && t.doors) {
         const width = look.doorW * (reducedMotion ? 1 : t.doors);
         ctx.fillStyle = '#17202b';
@@ -627,7 +598,6 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
       return;
     }
     shadowAt(look.body);
-    raise(look.body, wallOf(body));
     halo();
     ctx.fillStyle = body;
     ctx.fill(look.body);
@@ -673,7 +643,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
   // Silver livery (consist doors): body shaded from the roof's middle to its sides,
   // windows, doors in the line colour, bellows, roof gear and the cab ends.
   const silver = new Map(); // look -> gradient across the body (user space, so reusable)
-  function drawLivery(ctx, look, color, selected, line, c, k, shadowAt, halo, raise) {
+  function drawLivery(ctx, look, color, selected, line, c, k, shadowAt = () => {}, halo = () => {}) {
     let g = silver.get(look);
     if (!g) {
       const hw = look.halfWidth;
@@ -686,7 +656,6 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
       silver.set(look, g);
     }
     shadowAt(look.body);
-    raise(look.body, '#a7aebb');
     halo();
     ctx.fillStyle = '#3a3e45';
     ctx.fill(look.bellows);
@@ -821,10 +790,10 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     if (!b) barColors.set(color, (b = textOn(color) === '#fff' ? BAR_LIGHT : BAR_DARK));
     return b;
   };
-  function drawMarks(queue, c, now) {
-    const groups = new Map(); // key -> { kind, color, width, alpha, list }
+  // Which of them are shown, each with its kind, its length (px) and how far it has come (seen).
+  function pickMarks(queue) {
+    const out = [];
     const taken = new Map(); // line -> Map(screen cell -> the mark drawn there)
-    const single = [];
     const grow = Math.min(1, 0.25 + 0.75 * size);
     const apart = BAR_APART / Math.max(1, zoomNow) ** 0.8;
     // (Standing at an interchange, a train is under its ring: a bar struck the ring through.)
@@ -835,11 +804,15 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     };
     const shownFirst = [...queue].sort((a, b) => Number((b.s.shown ?? 0) > 0.5) - Number((a.s.shown ?? 0) > 0.5));
     for (const q of shownFirst) {
-      if (q.t.id === selectedId) {
-        single.push(q);
+      if (isSelected(q.t)) {
+        q.seen = 1;
+        q.kind = null;
+        out.push(q);
         continue;
       }
-      const { type, code, color } = q.t.line;
+      if (q.own) continue; // (drawOwnBuses)
+      if (q.t.idle === 'waiting') continue; // (at the end of its line: under the station)
+      const { type, code } = q.t.line;
       const kind = q.t.bus ? 'speck' : type === 'ferry' ? 'boat' : 'bar';
       if (kind === 'bar' && q.t.state === 'dwelling' && q.t.at && !byLoad && (stationMark?.(q.t.at.id)?.r ?? 0) > lineW * 0.5) continue;
       q.len = (BAR[type] ?? BAR.metro) * grow;
@@ -862,8 +835,23 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
         if (!near) cells.set(cx * 1e5 + cy, q);
         if (!q.seen) continue;
       }
+      q.kind = kind;
+      out.push(q);
+    }
+    return out;
+  }
+  function drawMarks(queue, c, now) {
+    const groups = new Map(); // key -> { kind, color, width, alpha, list }
+    const single = [];
+    for (const q of pickMarks(queue)) {
+      const { kind } = q;
+      if (!kind) {
+        single.push(q);
+        continue;
+      }
+      const { type, color } = q.t.line;
       const alpha = q.alpha * q.seen;
-      const fill = byLoad ? occupancyColor(loadOf?.(q.t) ?? 0) : kind === 'bar' ? barColor(color) : kind === 'speck' ? color : c.boat;
+      const fill = kind === 'speck' ? color : byLoad ? occupancyColor(loadOf?.(q.t) ?? 0) : kind === 'bar' ? barColor(color) : c.boat;
       // (Funiculars, cable cars and the Metrobüs are drawn narrower: css.)
       const share = type === 'funicular' ? 0.7 : type === 'cablecar' ? 0.7 : type === 'bus' ? 0.8 : 1;
       const width = lineW * share * (byLoad ? 0.85 : BAR_WIDTH);
@@ -916,6 +904,44 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     for (const q of single) drawVehicle(q.t, q.sx, q.sy, q.angle, q.alpha, c, now);
   }
 
+  // The buses of the line in the panel, on its way drawn in the same blue: too small to be seen as
+  // themselves, a bead each with an arrow the way it goes.
+  const OWN_BUS = { r: 6.5, below: 16 }; // px: the bead's, and a bus drawn shorter gets one
+  function drawOwnBuses(queue, c, now) {
+    const look = LOOKS.cityBus;
+    if (!plain && look.length * look.scale * size >= OWN_BUS.below) return;
+    for (const q of queue) {
+      if (!q.own) continue;
+      const picked = isSelected(q.t);
+      const a = (q.angle * Math.PI) / 180;
+      const k = (picked ? 1.35 : 1) * dpr;
+      ctx.setTransform(Math.cos(a) * k, Math.sin(a) * k, -Math.sin(a) * k, Math.cos(a) * k, q.sx * dpr, q.sy * dpr);
+      ctx.globalAlpha = q.alpha;
+      if (picked) {
+        const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin((now / 1600) * 2 * Math.PI);
+        ctx.shadowColor = c.ink;
+        ctx.shadowBlur = (3 + 5 * pulse) * dpr;
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, OWN_BUS.r, 0, 2 * Math.PI);
+      ctx.fillStyle = q.t.line.color;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(3.6, 0);
+      ctx.lineTo(-2, -3);
+      ctx.lineTo(-0.8, 0);
+      ctx.lineTo(-2, 3);
+      ctx.closePath();
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // Ferry wakes: each moving ferry leaves a trail of foam where it has been (world
   // positions, so it stays on the water while panning), widening and fading with age.
   // A ferry slowing down to a pier leaves a shorter trail; stopped, it fades away.
@@ -931,24 +957,29 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     if (t.state === 'moving' && moved && (!last || now - last.t > 70)) s.trail.push({ x, y, t: now });
     while (s.trail.length && now - s.trail[0].t > WAKE_MS) s.trail.shift();
   }
-  function drawWakes(v, now) {
-    if (reducedMotion) return;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#ffffff';
+  // Each piece of them: from, to (px) and its age, 0 … 1.
+  function* wakesNow(v, now) {
     for (const s of state.values()) {
       const tr = s.trail;
       if (!tr || tr.length < 2) continue;
       for (let i = 1; i < tr.length; i++) {
         const age = (now - tr[i].t) / WAKE_MS;
-        if (age >= 1) continue;
-        ctx.globalAlpha = 0.32 * (1 - age) ** 1.4;
-        ctx.lineWidth = (2 + 14 * age) * Math.max(0.5, size) * dpr;
-        ctx.beginPath();
-        ctx.moveTo(((tr[i - 1].x - v.x) / v.upp) * dpr, ((tr[i - 1].y - v.y) / v.upp) * dpr);
-        ctx.lineTo(((tr[i].x - v.x) / v.upp) * dpr, ((tr[i].y - v.y) / v.upp) * dpr);
-        ctx.stroke();
+        if (age < 1) yield [(tr[i - 1].x - v.x) / v.upp, (tr[i - 1].y - v.y) / v.upp, (tr[i].x - v.x) / v.upp, (tr[i].y - v.y) / v.upp, age];
       }
+    }
+  }
+  function drawWakes(v, now) {
+    if (reducedMotion) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#ffffff';
+    for (const [x0, y0, x1, y1, age] of wakesNow(v, now)) {
+      ctx.globalAlpha = 0.32 * (1 - age) ** 1.4;
+      ctx.lineWidth = (2 + 14 * age) * Math.max(0.5, size) * dpr;
+      ctx.beginPath();
+      ctx.moveTo(x0 * dpr, y0 * dpr);
+      ctx.lineTo(x1 * dpr, y1 * dpr);
+      ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
@@ -963,6 +994,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
   function notePulses(trains, now) {
     if (!pulsesOn || reducedMotion) return;
     for (const t of trains) {
+      if (t.idle || t.bus) continue;
       const was = lastState.get(t.id);
       lastState.set(t.id, t.state);
       if (was === 'dwelling' && t.state === 'moving' && pulses.length < MAX_PULSES) {
@@ -974,21 +1006,25 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
       for (const id of lastState.keys()) if (!ids.has(id)) lastState.delete(id);
     }
   }
+  // Those spreading now: [x, y, radius (px), color, opacity].
+  function pulsesNow(v, now) {
+    pulses = pulses.filter((p) => now - p.start < PULSE_MS);
+    const maxR = Math.max(10, 26 * Math.min(1.4, size + 0.3));
+    return pulses.map((p) => {
+      const f = (now - p.start) / PULSE_MS;
+      return [(p.x - v.x) / v.upp, (p.y - v.y) / v.upp, maxR * (0.25 + 0.75 * f), p.color, 0.7 * (1 - f) ** 1.5];
+    });
+  }
   function drawPulses(v, now) {
     if (!pulses.length) return;
-    pulses = pulses.filter((p) => now - p.start < PULSE_MS);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const maxR = Math.max(10, 26 * Math.min(1.4, size + 0.3)) * dpr;
-    ctx.lineWidth = 2 * dpr;
-    for (const p of pulses) {
-      const f = (now - p.start) / PULSE_MS;
-      const sx = ((p.x - v.x) / v.upp) * dpr;
-      const sy = ((p.y - v.y) / v.upp) * dpr;
-      if (sx < -maxR || sy < -maxR || sx > canvas.width + maxR || sy > canvas.height + maxR) continue;
-      ctx.globalAlpha = 0.7 * (1 - f) ** 1.5;
-      ctx.strokeStyle = p.color;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineWidth = 2;
+    for (const [x, y, r, color, alpha] of pulsesNow(v, now)) {
+      if (x < -40 || y < -40 || x > width + 40 || y > height + 40) continue;
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color;
       ctx.beginPath();
-      ctx.arc(sx, sy, maxR * (0.25 + 0.75 * f), 0, Math.PI * 2);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -1108,13 +1144,17 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     if (!width || !view) return;
     const now = performance.now();
     const c = themeColors(now);
-    const v = view();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // (The 3D view sees more of the ground than the flat map: its own box of it.)
+    const v = solid ? solid.view() : view();
+    const [width_, height_] = solid ? [v.w, v.h] : [width, height];
     const baseAlpha = isRouteMode?.() ? ROUTE_ALPHA : 1;
-    const env = { ctx, dpr, size, plain, now, width, height, view: v, colors: c, alpha: baseAlpha, toScreen: (x, y) => [(x - v.x) / v.upp, (y - v.y) / v.upp] };
-    for (const l of layers) if (!l.over) drawLayer(l, env);
+    const env = { ctx, dpr, size, plain, now, width: width_, height: height_, view: v, colors: c, alpha: baseAlpha, toScreen: (x, y) => [(x - v.x) / v.upp, (y - v.y) / v.upp] };
+    if (!solid) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const l of layers) if (!l.over) drawLayer(l, env);
+    }
 
     const seen = new Set();
     let selected = null;
@@ -1125,28 +1165,31 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     const busFocus = focusCode?.startsWith('bus:') ? focusCode.slice(4) : null;
     const drawOne = (s, t, fade) => {
       const alpha = busFocus
-        ? t.bus && t.link.code === busFocus
+        ? t.bus && t.code === busFocus
           ? fade
           : baseAlpha * fade * 0.6
-        : baseAlpha * fade * (focusCode && t.line.code !== focusCode ? DIMMED_ALPHA : 1);
-      queue.push({ sx: s.sx, sy: s.sy, angle: s.angle, t, alpha, s });
+        : baseAlpha * fade * (focusCode && t.line.code !== focusCode ? DIMMED_ALPHA : 1) * (t.idle && t.idle !== 'waiting' ? EMPTY_ALPHA : 1);
+      queue.push({ sx: s.sx, sy: s.sy, angle: s.angle, t, alpha, s, own: Boolean(busFocus) && t.bus && t.code === busFocus });
     };
 
     for (const t of trains) {
-      seen.add(t.id);
-      let s = state.get(t.id);
+      const key = keyOf(t);
+      seen.add(key);
+      let s = state.get(key);
       if (!s) {
         s = { angle: t.angle, born: reducedMotion ? -Infinity : now };
-        state.set(t.id, s);
+        state.set(key, s);
       }
-      // Turn smoothly towards the track heading instead of snapping (e.g. leaving a station).
+      // Turn smoothly towards the track heading instead of snapping (e.g. leaving a station), but for a train
+      // that sets off the other way.
       const diff = ((((t.angle - s.angle) % 360) + 540) % 360) - 180;
-      s.angle = reducedMotion || Math.abs(diff) < 0.5 ? t.angle : s.angle + diff * TURN_RATE;
+      const flips = !t.bus && Math.abs(diff) > 120 && FLIPS.has(t.line.type);
+      s.angle = reducedMotion || flips || Math.abs(diff) < 0.5 ? t.angle : s.angle + diff * TURN_RATE;
       let sx = (t.x - v.x) / v.upp;
       let sy = (t.y - v.y) / v.upp;
       s.train = t;
       // Far off the canvas: no lane to work out (a lane is a few px; the margin covers it).
-      if (sx < -CULL_PX - OFF_MARGIN || sy < -CULL_PX - OFF_MARGIN || sx > width + CULL_PX + OFF_MARGIN || sy > height + CULL_PX + OFF_MARGIN) {
+      if (sx < -CULL_PX - OFF_MARGIN || sy < -CULL_PX - OFF_MARGIN || sx > width_ + CULL_PX + OFF_MARGIN || sy > height_ + CULL_PX + OFF_MARGIN) {
         s.sx = sx;
         s.sy = sy;
         s.wx = s.wy = undefined;
@@ -1154,7 +1197,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
         continue;
       }
       // Shared track: shift sideways onto this line's lane (İETT buses keep to their street).
-      const off = t.bus ? 0 : (sideOffset?.(t.line.code, t.at?.id, t.next?.id) ?? 0);
+      const off = t.bus ? 0 : (sideOffset?.(t.line.code, t.lane ? t.lane[0] : t.at?.id, t.lane ? t.lane[1] : t.next?.id) ?? 0);
       if (off) {
         const a = (t.angle * Math.PI) / 180;
         sx += Math.sin(a) * off;
@@ -1164,16 +1207,27 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
       const b = t.line.type === 'ferry' && !plain ? berth?.(t) : null;
       if (b) {
         const k = b.w * size * LOOKS.ferry.scale;
-        sx += (b.nx * b.slot * BERTH_WIDTH + b.ox * BERTH_OUT) * k;
-        sy += (b.ny * b.slot * BERTH_WIDTH + b.oy * BERTH_OUT) * k;
+        // (Waiting for another of its line to leave: behind it.)
+        const out = BERTH_OUT + (t.away ? t.away * t.slot * 36 : 0);
+        sx += (b.nx * b.slot * BERTH_WIDTH + b.ox * out) * k;
+        sy += (b.ny * b.slot * BERTH_WIDTH + b.oy * out) * k;
+      } else if (t.away) {
+        // In the sidings: beyond the terminus the way it came, beside each other.
+        const look = lookOf(t.line);
+        const k = size * look.scale;
+        const a = (t.heading * Math.PI) / 180;
+        const along = t.away * ((look.length ?? 20) * k + 4);
+        const aside = t.away * sidingSide(t.slot) * ((look.width ?? 9) * k + 3);
+        sx += Math.cos(a) * along - Math.sin(a) * aside;
+        sy += Math.sin(a) * along + Math.cos(a) * aside;
       }
       s.sx = sx;
       s.sy = sy;
       s.wx = v.x + sx * v.upp;
       s.wy = v.y + sy * v.upp;
       noteWake(s, t, now);
-      if (sx < -CULL_PX || sy < -CULL_PX || sx > width + CULL_PX || sy > height + CULL_PX) continue;
-      if (t.id === selectedId) {
+      if (sx < -CULL_PX || sy < -CULL_PX || sx > width_ + CULL_PX || sy > height_ + CULL_PX) continue;
+      if (isSelected(t)) {
         selected = s; // drawn last, on top
         continue;
       }
@@ -1197,19 +1251,29 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
 
     if (selected) drawOne(selected, selected.train, 1);
     notePulses(trains, now);
-    if (!isRouteMode?.() && !plain) {
+    const moving = !isRouteMode?.() && !plain; // (the wakes and the pulses show)
+    if (solid) {
+      const shown = plain ? pickMarks(queue) : queue;
+      if (plain) for (const q of shown) q.alpha *= q.seen;
+      solid.paint({
+        env, now, size, plain, glow, byLoad, colors: c, upp: v.upp, still: reducedMotion, layers,
+        queue: plain ? [...shown, ...queue.filter((q) => q.own)] : queue,
+        wakes: moving && !reducedMotion ? [...wakesNow(v, now)] : [],
+        pulses: moving ? pulsesNow(v, now) : [],
+        rings: stationMark && !plain ? ringsNow(queue, v, c) : [],
+        ...SOLID,
+      });
+      return;
+    }
+    if (moving) {
       drawWakes(v, now);
       drawPulses(v, now);
     }
-    tiltNow = tiltAt(now);
-    // Tilted, the far vehicles (higher up the plane) go first, so nearer ones stand in front.
-    if (tiltNow > 0) queue.sort((p, q) => p.sy - q.sy);
     drawGlows(queue);
-    // (Tilted, vehicles stand up from the map: drawn as themselves.)
-    const marks = plain && tiltNow === 0;
-    if (marks) drawMarks(queue, c, now);
+    if (plain) drawMarks(queue, c, now);
     else for (const q of queue) drawVehicle(q.t, q.sx, q.sy, q.angle, q.alpha, c, now);
-    if (stationMark && !marks) drawStationRings(queue, v, c);
+    if (busFocus) drawOwnBuses(queue, c, now);
+    if (stationMark && !plain) drawStationRings(queue, v, c);
     drawAlerts(queue, now);
     for (const l of layers) if (l.over) drawLayer(l, env);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1221,17 +1285,21 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
   // across M1A and M1B too): the station's outline is drawn again over it, a thin ring with
   // an edge in the land's colour, the train still seen inside. Rail only (ferries lie off
   // their piers, İETT buses at their own stops), as faded as the train.
-  function drawStationRings(queue, v, c) {
+  function ringsNow(queue, v, c) {
     const at = new Map(); // station id -> alpha
     for (const { t, alpha } of queue) {
-      if (t.state !== 'dwelling' || !t.at || t.bus || t.line.type === 'ferry') continue;
+      if (t.state !== 'dwelling' || !t.at || t.bus || t.away > 0.3 || t.line.type === 'ferry') continue;
       at.set(t.at.id, Math.max(at.get(t.at.id) ?? 0, alpha));
     }
-    for (const [id, alpha] of at) {
+    return [...at].map(([id, alpha]) => {
       const m = stationMark(id);
-      if (!m) continue;
+      return m && { ...m, sx: (m.x - v.x) / v.upp, sy: (m.y - v.y) / v.upp, stroke: m.stroke ?? c.transferRing, alpha };
+    }).filter(Boolean);
+  }
+  function drawStationRings(queue, v, c) {
+    for (const m of ringsNow(queue, v, c)) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.translate((m.x - v.x) / v.upp, (m.y - v.y) / v.upp);
+      ctx.translate(m.sx, m.sy);
       ctx.beginPath();
       if (m.axis) {
         ctx.rotate(Math.atan2(m.axis[0], -m.axis[1]));
@@ -1239,21 +1307,38 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
       } else {
         ctx.arc(0, 0, m.r, 0, 2 * Math.PI);
       }
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = m.alpha;
       ctx.lineWidth = 4;
       ctx.strokeStyle = c.land;
       ctx.stroke();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = m.stroke ?? c.transferRing;
+      ctx.strokeStyle = m.stroke;
       ctx.stroke();
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
   }
 
+  // What the 3D view (gl/vehicles.js) asks of the vehicles while it draws them.
+  const SOLID = {
+    lookOf, isSelected, glowWeight, dotsBelow: DOTS_BELOW, carsFrom: CARS_FROM,
+    loadColor: (t) => occupancyColor(loadOf?.(t) ?? 0),
+    carColors: (t, n) => loadsByCar?.(t, n).map((car) => occupancyColor(car.ratio)) ?? null,
+    // The livery from above, its middle at 0, 0, k px a unit; night: how lit its windows are.
+    roof(line, brush, k, night) {
+      const look = lookOf(line);
+      if (!look.doors) return;
+      const was = glow;
+      glow = night;
+      drawLivery(brush, look, line.color, false, 0.9 / k, null, k);
+      glow = was;
+    },
+  };
+
   // Extra layers drawn with the vehicles (js/render/extras.js): under them, or over them
   // with `over`. draw(env) gets { ctx, dpr, size, now, width, height, view, colors, alpha,
-  // toScreen(x, y) -> screen px } and draws in screen px (the transform is set to dpr).
+  // toScreen(x, y) -> screen px } and draws in screen px (the transform is set to dpr); for the
+  // 3D view solid(env) instead; one without it is drawn flat over that, while on() (gl/scene.js).
   function drawLayer(l, env) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
@@ -1283,7 +1368,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     let bestD = maxDist;
     const upp = view().upp;
     for (const t of lastTrains) {
-      const pose = state.get(t.id);
+      const pose = state.get(keyOf(t));
       let dx = x - (pose?.wx ?? t.x);
       let dy = y - (pose?.wy ?? t.y);
       // Select a long train along its full length, including its cab and tail.
@@ -1337,8 +1422,7 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
       const brush = image.getContext('2d');
       const k = Math.min(10, 530 / look.length);
       brush.setTransform(k, 0, 0, k, 280, 42);
-      const noop = () => {};
-      drawLivery(brush, look, line.color, false, 2 / k, null, k, noop, noop, noop);
+      drawLivery(brush, look, line.color, false, 2 / k, null, k);
       return { image, cars: look.cars };
     },
     setLayers(list) {
@@ -1360,10 +1444,11 @@ export function createTrainRenderer(canvas, { sideOffset, loadOf, loadsByCar, vi
     setGlow(level) {
       glow = level;
     },
-    // The 3D view on or off: vehicles rise to their height (or settle) with the tilt.
-    setTilt(on) {
-      const now = performance.now();
-      tilt = { from: tiltAt(now), to: on ? 1 : 0, at: now };
+    // The 3D view (gl/scene.js) draws the vehicles from now on: { view() -> { x, y, upp, w, h },
+    // paint(scene) }; null: this canvas again.
+    setPainter(painter) {
+      solid = painter;
+      resize();
     },
   };
 }

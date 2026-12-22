@@ -13,13 +13,15 @@
 // createJourneyPlayer(opts) -> { start(people, { meetAt }), stop(), tick(), layer, playing(), rides() }
 //   people: [{ plan, label, color, at }] — plan from planner.plan, or null for someone already
 //   at the meeting point (`at`, a station id); label: 'A'… or '' for the route planner's one.
-//   opts: { stations, clock, vehicles(), legRoad(leg, plan), jumpTo(t), frame(bounds), wrap (element for the HUD),
+//   opts: { stations, clock, vehicles(), legRoad(leg, plan), busAt(leg, t), jumpTo(t), frame(bounds), wrap (element for the HUD),
 //   t (i18n), lineLabel(code), viewOk() (still the panel that started it), syncClock() (the
 //   clock's buttons follow), onStop() }
 
-import { BUS } from '../sim/config.js';
 import { END, START } from '../sim/planner.js';
 import { isPoint, onOwn } from '../sim/points.js';
+import { stopOfId } from '../sim/search.js';
+import { patchHtml } from '../ui/dom.js';
+import { announce } from '../ui/keyboard.js';
 
 export const PEOPLE_COLORS = ['#e5336b', '#2f7fe0', '#ee8a1c', '#1f9d5a'];
 const PLAY_SECONDS = 16; // real seconds for the whole journey
@@ -34,14 +36,14 @@ const hhmm = (t) => {
   return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
 };
 
-// Where someone on a journey is at time t: createLocator({ stations, vehicles, legRoad }) ->
+// Where someone on a journey is at time t: createLocator({ stations, vehicles, legRoad, busAt }) ->
 // { where(person, t), posOf(plan, id), placeOf(at), placeName(at) }. where -> { x, y, state,
 // leg } (state: start | walk | bike | car (driving, then parking) | wait | ride | bus | change | arrived; riding in a vehicle
 // on the map, x and y are its own and `vehicle` is it). Used by the player and the live
-// journey guide (ui/guide.js). legRoad(leg, plan) -> a leg's way along the streets ([x, y]: a
-// bus from the stop near its first station to the one near its last, a walk or a ride by
-// bicycle from one end to the other; mapRenderer.legRoad) or null: straight.
-export function createLocator({ stations, vehicles, legRoad = () => null }) {
+// journey guide (ui/guide.js). legRoad(leg, plan) -> the way of a walk, a ride by bicycle or a bus
+// between two stations along the streets ([x, y]; mapRenderer.legRoad) or null: straight. busAt(leg, t) -> { x, y } of the İETT bus
+// of a leg (busFleet.js), or null: straight from stop to stop.
+export function createLocator({ stations, vehicles, legRoad = () => null, busAt = () => null }) {
   const posOf = (plan, id) => {
     const p = plan.points?.[id] ?? (id === START || id === END ? null : stations.get(id));
     return p ? { x: p.x, y: p.y } : null;
@@ -86,19 +88,12 @@ export function createLocator({ stations, vehicles, legRoad = () => null }) {
         if (road) return { ...alongPts(road.map(([x, y]) => ({ x, y })), f), state: leg.kind, leg };
         return { ...lerp(posOf(plan, leg.from), posOf(plan, leg.to), f), state: leg.kind, leg };
       }
-      const road = leg.kind === 'bus' ? legRoad(leg, plan) : null;
-      if (road) {
-        // Walking to the bus stop and waiting there, along the street, then walking on from
-        // the stop (BUS.access / 2 each way, planner.js).
-        const pts = road.map(([x, y]) => ({ x, y }));
-        const walk = BUS.access / 2;
-        const off = Math.max(leg.board, leg.arrive - walk);
-        if (t < leg.board) return { ...lerp(posOf(plan, leg.from), pts[0], clamp((t - leg.start) / walk, 0, 1)), state: 'wait', leg };
-        if (t > off) return { ...lerp(pts.at(-1), posOf(plan, leg.to), clamp((t - off) / walk, 0, 1)), state: 'bus', leg };
-        return { ...alongPts(pts, clamp((t - leg.board) / Math.max(1, off - leg.board), 0, 1)), state: 'bus', leg };
-      }
       if (t < leg.board) return { ...posOf(plan, leg.from), state: 'wait', leg };
+      const bus = leg.kind === 'bus' && !leg.link ? busAt(leg, t) : null;
+      if (bus) return { x: bus.x, y: bus.y, state: 'bus', leg };
       const f = clamp((t - leg.board) / Math.max(1, leg.arrive - leg.board), 0, 1);
+      const road = leg.link ? legRoad(leg, plan) : null;
+      if (road) return { ...alongPts(road.map(([x, y]) => ({ x, y })), f), state: 'bus', leg };
       if (leg.kind === 'ride') {
         // In the vehicle itself when it is on the map (a loop's next trip after the turn).
         const id = leg.then && t >= leg.then.at ? leg.then.trip : leg.trip;
@@ -112,7 +107,7 @@ export function createLocator({ stations, vehicles, legRoad = () => null }) {
   return { where, posOf, placeOf, placeName };
 }
 
-export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo, frame, wrap, t: tr, lineLabel, viewOk, syncClock, onStop }) {
+export function createJourneyPlayer({ stations, clock, vehicles, legRoad, busAt, jumpTo, frame, wrap, t: tr, lineLabel, viewOk, syncClock, onStop }) {
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   let play = null;
 
@@ -120,7 +115,8 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
   const hud = document.createElement('div');
   hud.className = 'journey-hud';
   hud.hidden = true;
-  hud.setAttribute('role', 'status');
+  hud.setAttribute('role', 'region');
+  hud.setAttribute('aria-label', tr('The journey on the map'));
   wrap.append(hud);
   hud.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
@@ -128,13 +124,13 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
     if (b.dataset.act === 'pause') {
       clock.playing = !clock.playing;
       syncClock?.();
-      renderHud(true);
+      renderHud();
     }
     else if (b.dataset.act === 'replay') restart();
     else if (b.dataset.act === 'close') stop();
   });
 
-  const { where, posOf, placeOf, placeName } = createLocator({ stations, vehicles, legRoad });
+  const { where, posOf, placeOf, placeName } = createLocator({ stations, vehicles, legRoad, busAt });
 
   // ---- Start, stop ----
   function start(people, { meetAt = null } = {}) {
@@ -148,8 +144,8 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
     play = { people, meetAt, t0, t1, speed, was, trails: people.map(() => []), done: false, partyAt: 0, confetti: [] };
     hud.hidden = false;
     wrap.classList.add('journey-play');
-    play.rides = new Set(plans.flatMap((p) => p.legs.flatMap((l) => (l.kind === 'ride' ? [l.trip, l.then?.trip].filter(Boolean) : []))));
-    renderHud(true);
+    play.rides = new Set(plans.flatMap((p) => p.legs.flatMap((l) => [l.trip, l.then?.trip].filter(Boolean))));
+    renderHud();
     // Frame everything they will pass (above the HUD, shown first).
     const pts = [];
     for (const p of people) {
@@ -164,7 +160,7 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
     clock.speed = speed;
     clock.playing = true;
     syncClock?.();
-    renderHud(true);
+    renderHud();
   }
   function restart() {
     if (!play) return;
@@ -175,6 +171,7 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
     if (!play) return;
     const { was } = play;
     play = null;
+    const had = hud.contains(document.activeElement);
     hud.hidden = true;
     hud.replaceChildren();
     wrap.classList.remove('journey-play');
@@ -184,7 +181,7 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
       clock.playing = was.playing;
       syncClock?.();
     }
-    onStop?.();
+    onStop?.(had);
   }
 
   // Every frame: trails, the end, the HUD.
@@ -211,7 +208,7 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
       syncClock?.();
       play.partyAt = performance.now();
       if (!reducedMotion) makeConfetti();
-      renderHud(true);
+      renderHud();
     }
     const now = performance.now();
     if (now - hudAt > 120) {
@@ -221,7 +218,7 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
   }
 
   // ---- HUD content ----
-  const stationName = (plan, id) => (id === START || id === END ? null : stations.get(id)?.name);
+  const stationName = (plan, id) => (id === START || id === END ? null : plan?.points?.[id]?.label ?? stations.get(id)?.name);
   function status(p, w) {
     const t = clock.time;
     // (the end a meeting place off the network: its own name)
@@ -232,7 +229,7 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
         if (p.pickup) return tr('Waiting at {name} to be picked up', { name: stations.get(p.pickup)?.name ?? '' });
         return p.plan && p.plan.depart - clock.time > 90 ? tr('Leaves at {time}', { time: hhmm(p.plan.leaveBy ?? p.plan.depart) }) : tr('Setting off');
       case 'walk':
-        return !name(w.leg.to) ? tr('Walking to the destination') : tr('Walking to {name}', { name: name(w.leg.to) });
+        return !name(w.leg.to) ? tr('Walking to the destination') : tr(stopOfId(w.leg.to) !== null ? 'Walking to the {name} bus stop' : 'Walking to {name}', { name: name(w.leg.to) });
       case 'bike':
         return !name(w.leg.to) ? tr('Cycling to the destination') : tr('Cycling to {name}', { name: name(w.leg.to) });
       case 'car':
@@ -249,14 +246,12 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
         return p.plan ? tr('There at {time} ✓', { time: hhmm(p.plan.arrive) }) : tr('Already there ✓');
     }
   }
-  function renderHud(force = false) {
+  function renderHud() {
     if (!play) return;
     const t = clock.time;
     const f = clamp((t - play.t0) / Math.max(1, play.t1 - play.t0), 0, 1);
-    const rows = play.people.map((p) => {
-      const w = where(p, t);
-      return `<li><span class="jh-tag" style="background:${p.color}">${p.label || '●'}</span><span class="jh-status">${esc(status(p, w))}</span></li>`;
-    });
+    const doing = play.people.map((p) => status(p, where(p, t)));
+    const rows = play.people.map((p, i) => `<li><span class="jh-tag" style="background:${p.color}"${p.label ? '' : ' aria-hidden="true"'}>${p.label || '●'}</span><span class="jh-status">${esc(doing[i])}</span></li>`);
     const meet = play.meetAt ? placeName(play.meetAt) : null;
     const title = play.done
       ? meet
@@ -265,12 +260,21 @@ export function createJourneyPlayer({ stations, clock, vehicles, legRoad, jumpTo
       : meet
         ? tr('On the way to {name}', { name: meet })
         : tr('On the way');
+    const button = (act, name, sign) => `<button type="button" data-act="${act}" title="${esc(name)}" aria-label="${esc(name)}">${sign}</button>`;
     const html =
       `<div class="jh-head"><strong class="jh-time">${hhmm(t)}</strong><span class="jh-title">${esc(title)}</span>` +
-      `<span class="jh-btns">${play.done ? '' : `<button type="button" data-act="pause" title="${esc(clock.playing ? tr('Pause') : tr('Play'))}">${clock.playing ? '❚❚' : '▶'}</button>`}` +
-      `<button type="button" data-act="replay" title="${esc(tr('Play again'))}">↺</button><button type="button" data-act="close" title="${esc(tr('Close'))}">✕</button></span></div>` +
+      `<span class="jh-btns">${play.done ? '' : button('pause', clock.playing ? tr('Pause') : tr('Play'), clock.playing ? '❚❚' : '▶')}` +
+      `${button('replay', tr('Play again'), '↺')}${button('close', tr('Close'), '✕')}</span></div>` +
       `<div class="jh-bar"><span style="width:${(100 * f).toFixed(1)}%"></span></div><ul class="jh-people">${rows.join('')}</ul>`;
-    if (force || hud.innerHTML !== html) hud.innerHTML = html;
+    if (html !== play.shown) {
+      play.shown = html;
+      patchHtml(hud, html); // (in place: a button that has the focus keeps it)
+    }
+    // Said when somebody does something else, and at the end; not with each minute.
+    const now = [play.done ? title : null, ...play.people.map((p, i) => (p.label ? `${p.label}: ${doing[i]}` : doing[i]))];
+    const news = now.filter((x, i) => x && x !== play.said?.[i]);
+    play.said = now;
+    if (news.length) announce(news.join('. '));
   }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 

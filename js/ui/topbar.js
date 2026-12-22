@@ -3,8 +3,9 @@
 // browser only; storage may be unavailable, so every access is guarded.
 
 import { ICONS } from './icons.js';
+import { announce, byKeys, closesByKeys } from './keyboard.js';
 import { lineLabel, uniqueByLabel } from './labels.js';
-import { t as tr } from './i18n.js';
+import { t as tr, tn } from './i18n.js';
 
 const STORE_THEME = 'metroistanbul.theme';
 const STORE_HIDDEN = 'metroistanbul.hiddenLines';
@@ -56,6 +57,7 @@ export function createThemeToggle(button) {
     current = THEMES[(i + 1) % THEMES.length].id;
     save(STORE_THEME, current);
     apply();
+    announce(button.getAttribute('aria-label'));
   });
   apply();
 }
@@ -63,7 +65,7 @@ export function createThemeToggle(button) {
 // ---------------- Lines menu ----------------
 
 // onChange(hiddenSet) is called whenever the set of hidden line codes changes.
-// onHover(code | null): preview a line while the pointer is over its row.
+// onHover(code | null): preview a line while the pointer is over its row, or the focus is on it.
 export function createLinesMenu({ toggle, panel, list, allButton }, lines, onChange, onFocus, onHover) {
   const known = new Set(lines.map((l) => l.code));
   const hidden = new Set(load(STORE_HIDDEN, []).filter((c) => known.has(c)));
@@ -116,6 +118,8 @@ export function createLinesMenu({ toggle, panel, list, allButton }, lines, onCha
     });
     li.addEventListener('pointerenter', () => onHover?.(line.code));
     li.addEventListener('pointerleave', () => onHover?.(null));
+    li.addEventListener('focusin', () => byKeys() && onHover?.(line.code));
+    li.addEventListener('focusout', () => byKeys() && onHover?.(null));
     li.append(btn, focus);
     return { code: line.code, btn };
   });
@@ -154,12 +158,7 @@ export function createLinesMenu({ toggle, panel, list, allButton }, lines, onCha
   document.addEventListener('click', (e) => {
     if (isOpen() && !panel.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
   });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isOpen()) {
-      setOpen(false);
-      toggle.focus();
-    }
-  });
+  closesByKeys({ box: panel, button: toggle, isOpen, close: () => setOpen(false) });
 
   setOpen(false);
   sync(false);
@@ -208,6 +207,7 @@ export function createConstructionMenu({ list, allButton }, projects, onChange, 
       open.type = 'button';
       open.className = `c-open${isOpen ? ' on' : ''}`;
       open.textContent = tr(isOpen ? 'Opened' : 'Open');
+      open.setAttribute('aria-label', `${open.textContent}: ${p.code} ${name.textContent}`);
       open.disabled = !can && !isOpen;
       open.setAttribute('aria-pressed', String(isOpen));
       open.title = tr(
@@ -294,9 +294,7 @@ export function createViewMenu({ toggle, panel }, options, onChange) {
   document.addEventListener('click', (e) => {
     if (isOpen() && !panel.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
   });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isOpen()) setOpen(false);
-  });
+  closesByKeys({ box: panel, button: toggle, isOpen, close: () => setOpen(false) });
   setOpen(false);
 }
 
@@ -395,18 +393,22 @@ function kindLabel(p) {
   const label = tr(KIND_LABEL[p.kind] ?? 'Place');
   return p.key.includes(fold(label)) ? null : label; // ("Kanyon AVM", "Moda Parkı", "… Hastanesi")
 }
-const matchScore = (key, words, q) => (key.startsWith(q) ? 0 : (words ?? key.split(' ')).some((w) => w.startsWith(q)) ? 1 : key.includes(q) ? 2 : -1);
+export const matchScore = (key, words, q) => (key.startsWith(q) ? 0 : (words ?? key.split(' ')).some((w) => w.startsWith(q)) ? 1 : key.includes(q) ? 2 : -1);
 
 // stations: [{ id, name, lines }]; badge(code) -> element; onPick(station)
 // options.keepValue: show the picked name in the box; options.shortcut: focus with "/";
 // options.onPlace(place): places and streets are found too ({ name, kind, lat, lng, district }).
-// buses: [{ code, name }] İETT bus lines found by their code ("19", "500T"), onBus(code) when one
-// is picked (the top search box: the bus panel).
+// buses: { findLines, findStops } (busSearch.js): bus stops are found too, places with onPlace, or
+//   onStop(stop) when one is picked (the top search box: its panel); and with onBus(code) bus lines.
 // saved: one's own places (data/saved.js): with nothing typed yet, home, work, the favourite
 // stations and the last places searched for are listed, and what is picked is noted.
+// The focus stays in the box while the arrows go through the list (aria-activedescendant); with keys
+// it stays there after a pick too where the box keeps the name.
 const QUICK_STARS = 5;
 const QUICK_RECENT = 5;
-export function createSearch({ input, results }, stations, badge, onPick, { keepValue = false, shortcut = true, onPlace = null, buses = null, onBus = null, saved = null } = {}) {
+const onTouch = window.matchMedia('(hover: none)'); // (a box with the focus: the keyboard over the page)
+let searches = 0;
+export function createSearch({ input, results }, stations, badge, onPick, { keepValue = false, shortcut = true, onPlace = null, buses = null, onBus = null, onStop = null, saved = null } = {}) {
   const match = makeStationMatcher(stations);
   const byId = saved ? new Map(stations.map((s) => [s.id, s])) : null;
   // One's own places, as matches (mine: 'home' | 'work' | 'star' | 'recent'; forget: the last row).
@@ -429,10 +431,28 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
     ].filter(Boolean);
   }
   const MINE_ICON = { home: 'home', work: 'work', star: 'star', recent: 'recent' };
-  if (buses) buses = buses.map((b) => ({ ...b, key: fold(b.code).replace(/ /g, '') }));
   let places = null; // (loaded on first use, with onPlace)
   let matches = [];
   let active = 0;
+  let was = ''; // what was in the box when it got the focus, or was picked
+  let from = null; // what had the focus before "/"
+
+  results.id ||= `results-${++searches}`;
+  results.setAttribute('role', 'listbox');
+  results.setAttribute('aria-label', tr('Suggestions'));
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', results.id);
+  input.setAttribute('aria-expanded', 'false');
+  // How many were found, once the typing pauses.
+  let counting = 0;
+  function sayCount() {
+    clearTimeout(counting);
+    counting = setTimeout(() => {
+      if (document.activeElement !== input || !input.value) return;
+      announce(matches.length ? tn(matches.length, '{n} result', '{n} results') : tr('Nothing found'));
+    }, 700);
+  }
 
   function render() {
     results.replaceChildren(
@@ -440,6 +460,7 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
         const li = document.createElement('li');
         li.className = (i === active ? 'active' : '') + (m.place ? ' r-place' : '');
         li.setAttribute('role', 'option');
+        li.id = `${results.id}-${i}`;
         li.setAttribute('aria-selected', String(i === active));
         const name = document.createElement('span');
         name.className = 'r-name';
@@ -472,10 +493,16 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
           name.textContent = m.place ? m.place.name : m.s.name;
           lines.className = m.place ? 'r-kind' : 'r-lines';
           // (one searched for before: only its name was kept)
-          if (m.place) lines.textContent = m.mine ? '' : [kindLabel(m.place), m.place.district].filter(Boolean).join(' · ');
+          if (m.stop) lines.textContent = [tr('Bus stop'), districtAt(m.place)].filter(Boolean).join(' · ');
+          else if (m.place) lines.textContent = m.mine ? '' : [kindLabel(m.place), m.place.district].filter(Boolean).join(' · ');
           else lines.append(...m.badges);
         }
         li.append(name, lines);
+        // (its parts run together in the text)
+        li.setAttribute('aria-label', [
+          m.bus ? li.title : name.textContent,
+          m.badges ? uniqueByLabel(m.s.lines).map(lineLabel).join(', ') : lines.textContent,
+        ].filter(Boolean).join(', '));
         li.addEventListener('pointerdown', (e) => {
           e.preventDefault();
           pick(i);
@@ -485,6 +512,9 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
     );
     results.hidden = matches.length === 0;
     input.setAttribute('aria-expanded', String(matches.length > 0));
+    if (matches[active]) input.setAttribute('aria-activedescendant', `${results.id}-${active}`);
+    else input.removeAttribute('aria-activedescendant');
+    results.children[active]?.scrollIntoView({ block: 'nearest' });
   }
 
   const LIMIT = 8;
@@ -506,21 +536,30 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
       }
       placesOut.sort((a, b) => a.score - b.score || KIND_RANK[a.place.kind] - KIND_RANK[b.place.kind] || a.place.name.length - b.place.name.length);
     }
-    // Stations first where they match as well as a place does; a few places in any case.
-    // Bus lines whose code starts with the query (a digit in it: "19", "500t"), the code itself first.
-    const code = q.replace(/ /g, '');
-    const busesOut =
-      buses && /\d/.test(code)
-        ? buses
-            .filter((b) => b.key.startsWith(code))
-            .sort((a, b) => (a.key === code ? 0 : 1) - (b.key === code ? 0 : 1) || a.key.length - b.key.length || a.key.localeCompare(b.key))
-            .slice(0, 4)
-            .map((b) => ({ bus: b, score: b.key === code ? -2 : -1 })) // (before streets named "500. Sokak")
-        : [];
-    const stationsOut = found.slice(0, LIMIT - Math.min(3, placesOut.length) - busesOut.length);
-    placesOut = placesOut.slice(0, LIMIT - stationsOut.length - busesOut.length);
-    matches = [...busesOut, ...stationsOut, ...placesOut].sort((a, b) => a.score - b.score || (a.place ? 1 : 0) - (b.place ? 1 : 0));
+    // Stations first where they match as well as a place does; a few places and bus stops in any
+    // case. Bus lines by their code before streets named "500. Sokak".
+    const busesOut = onBus && buses ? buses.findLines(input.value).map((b) => ({ bus: b, score: b.exact ? -2 : /\d/.test(q) ? -1 : 0 })) : [];
+    let stopsOut = onPlace && buses ? buses.findStops(input.value).map((s) => ({ place: s, stop: true, score: s.score })) : [];
+    const room = LIMIT - busesOut.length;
+    const stationsOut = found.slice(0, room - Math.min(3, placesOut.length) - Math.min(2, stopsOut.length));
+    placesOut = placesOut.slice(0, room - stationsOut.length - Math.min(2, stopsOut.length));
+    stopsOut = stopsOut.slice(0, room - stationsOut.length - placesOut.length);
+    const rank = (m) => (m.stop ? 2 : m.place ? 1 : 0);
+    matches = [...busesOut, ...stationsOut, ...placesOut, ...stopsOut].sort((a, b) => a.score - b.score || rank(a) - rank(b));
     render();
+  }
+  // The district a bus stop is in: that of the place found nearest to it (there is one every few
+  // hundred metres).
+  function districtAt({ lat, lng }) {
+    let best = Infinity;
+    let district = null;
+    for (const p of places ?? []) {
+      const dx = (p.lng - lng) * 0.755;
+      const dy = p.lat - lat;
+      const d = dx * dx + dy * dy;
+      if (d < best) [best, district] = [d, p.district];
+    }
+    return best < 0.0004 ? district : null;
   }
 
   function pick(i) {
@@ -532,11 +571,14 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
       return;
     }
     if (saved && !m.bus && (!m.mine || m.mine === 'recent')) saved.note(m.place ? { lat: m.place.lat, lng: m.place.lng, label: m.place.name } : m.s.id);
-    input.value = keepValue && !m.bus ? (m.place ? m.place.name ?? '' : m.s.name) : '';
+    input.value = was = keepValue && !m.bus ? (m.place ? m.place.name ?? '' : m.s.name) : '';
     matches = [];
     render();
-    input.blur();
+    clearTimeout(counting);
+    from = null;
+    if (!keepValue || !byKeys() || onTouch.matches) input.blur();
     if (m.bus) onBus(m.bus.code);
+    else if (m.stop && onStop) onStop(m.place.stop);
     else if (m.place) onPlace(m.place);
     else onPick(m.s);
   }
@@ -550,29 +592,45 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
     input.addEventListener('focus', load, { once: true });
     input.addEventListener('input', load, { once: true });
   }
-  input.addEventListener('input', search);
-  if (saved) input.addEventListener('focus', () => !input.value && search());
+  input.addEventListener('input', () => {
+    search();
+    sayCount();
+  });
+  input.addEventListener('focus', () => {
+    was = input.value;
+    if (saved && !input.value) search();
+  });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown') active = Math.min(active + 1, matches.length - 1);
-    else if (e.key === 'ArrowUp') active = Math.max(active - 1, 0);
+    if (e.isComposing) return;
+    if (e.key === 'ArrowDown') {
+      if (matches.length) active = Math.min(active + 1, matches.length - 1);
+      else search(); // (closed with Esc, or after a pick: open again)
+    } else if (e.key === 'ArrowUp') active = Math.max(active - 1, 0);
     else if (e.key === 'Enter') return pick(active);
     else if (e.key === 'Escape') {
-      input.value = '';
+      // The list goes, and what was typed; a box that keeps its name has it again. Out of the one on
+      // the bar at once, back to what had the focus before "/".
+      if (keepValue && !matches.length && input.value === was) return; // (nothing to undo: the panel's Esc)
+      input.value = keepValue ? was : '';
       matches = [];
-      render();
-      input.blur();
-      return;
+      clearTimeout(counting);
+      if (!keepValue) {
+        const to = from;
+        from = null;
+        if (to?.isConnected && to !== document.body) to.focus({ preventScroll: true });
+        else input.blur();
+      }
     } else return;
     e.preventDefault();
     render();
   });
   input.addEventListener('blur', () => setTimeout(() => ((matches = []), render()), 100));
   // "/" focuses the search box from anywhere.
-  document.addEventListener('keydown', (e) => {
-    if (shortcut && e.key === '/' && document.activeElement !== input && !(e.target instanceof HTMLInputElement)) {
-      e.preventDefault();
-      input.focus();
-    }
+  if (shortcut) document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    from = document.activeElement;
+    input.focus();
   });
 }
 
@@ -585,15 +643,20 @@ export function createHelp({ button, dialog, about }) {
   button.addEventListener('click', open);
   about?.addEventListener('click', () => {
     if (!dialog.open) dialog.showModal();
-    dialog.querySelector('#about').scrollIntoView({ block: 'start' });
+    const title = dialog.querySelector('#about');
+    title.focus({ preventScroll: true });
+    title.scrollIntoView({ block: 'start' });
   });
   dialog.addEventListener('click', (e) => {
     if (e.target === dialog || e.target.closest('[data-close]')) dialog.close();
   });
+  // (The other keys stay in the window: nothing is to happen behind it.)
+  dialog.addEventListener('keydown', (e) => {
+    if (e.key !== '?') e.stopPropagation();
+  });
   document.addEventListener('keydown', (e) => {
-    if (e.key === '?' && !(e.target instanceof HTMLInputElement)) {
-      e.preventDefault();
-      open();
-    }
+    if (e.key !== '?') return;
+    e.preventDefault();
+    open();
   });
 }

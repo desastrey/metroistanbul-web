@@ -4,25 +4,27 @@
 // of data/demand.json's jobs, spread inside it by the volume of non-residential buildings and
 // by the places of work mapped in OpenStreetMap).
 //
-// A cell is reached on foot from the stations around it: up to ACCESS_WALK in a straight line
-// at WALK_M_PER_MIN (as points.js), never across the Bosphorus. The time to a cell is the best,
-// over those stations, of the journey to the station and the walk on.
+// A cell is reached on foot from the stations and bus stops around it: up to ACCESS_WALK in a
+// straight line at WALK_M_PER_MIN (as points.js), never across the Bosphorus. The time to a cell
+// is the best, over those, of the journey there and the walk on.
 //
-// readAccess(buffer) -> cells { n, lat, lng, people, jobs (shares, summing to 1), totalPeople }
-//   or null when the file isn't one
-// linkCells(cells, stations) -> links { ids, start, station, seconds }: each cell's stations
-//   within walking distance (stations: Map(id -> { lat, lng })); cached per stations map
-// accessCurve(cells, links, times, { origin, from, minutes }) -> { jobs, people }:
-//   Float64Arrays of minutes + 1, jobs[m] the share of the workplaces and people[m] the residents
-//   within m minutes; times: Map(stationId -> seconds) (planner.reach), origin: the station set
-//   off from (time 0, if times leaves it out), or from: a place ({ lat, lng }) set off from, the
-//   cells around it walked to
+// readAccess(buffer) -> cells { n, lat, lng, people, jobs (shares, summing to 1), side (of the
+//   Bosphorus: crossings.js sideOf), row, col, rows, cols, west, north, w, h (a cell's size, °),
+//   at (the cell at row * cols + col, or -1), totalPeople } or null when the file isn't one
+// linkCells(cells, stations, net) -> links { of: Map(station id -> place), stops (the first bus
+//   stop's place), start, cell, seconds }: the cells within a walk of each place, a station
+//   (stations: Map(id -> { lat, lng })) or a bus stop (net: busnet.js, or null); cached
+// accessCurve(cells, links, reached, from, minutes) -> { jobs, people }: Float64Arrays of
+//   minutes + 1, jobs[m] the share of the workplaces and people[m] the residents within m
+//   minutes; reached: planner.reachAll's, from: the place set off from ({ lat, lng }), the cells
+//   around it walked to
 
-import { metresBetween, sameSide, WALK_M_PER_MIN } from './points.js';
+import { sideOf } from './crossings.js';
+import { WALK_M_PER_MIN } from './points.js';
 
 export const ACCESS_WALK = 15 * WALK_M_PER_MIN; // m in a straight line: a 15-minute walk
 export const ACCESS_MINUTES = 90; // the curves go this far
-const BUCKET = 0.01; // ° of the grid used to find the stations around a cell (~1 km)
+const KY = 110574; // m a degree of latitude
 
 export function readAccess(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -30,9 +32,10 @@ export function readAccess(buffer) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const west = dv.getFloat64(4, true);
   const north = dv.getFloat64(12, true);
-  const cw = dv.getFloat64(20, true);
-  const ch = dv.getFloat64(28, true);
+  const w = dv.getFloat64(20, true);
+  const h = dv.getFloat64(28, true);
   const cols = dv.getUint32(36, true);
+  const rows = dv.getUint32(40, true);
   const n = dv.getUint32(44, true);
   const totalPeople = dv.getFloat64(48, true);
   const totalJobs = dv.getFloat64(56, true);
@@ -52,88 +55,97 @@ export function readAccess(buffer) {
   const lng = new Float64Array(n);
   const people = new Float32Array(n);
   const jobs = new Float32Array(n);
+  const side = new Uint8Array(n);
+  const row = new Uint16Array(n);
+  const col = new Uint16Array(n);
+  const at = new Int32Array(rows * cols).fill(-1);
   let idx = 0;
   for (let i = 0; i < n; i++) {
     idx += uv();
-    const row = Math.floor(idx / cols);
-    lat[i] = north - (row + 0.5) * ch;
-    lng[i] = west + ((idx % cols) + 0.5) * cw;
+    at[idx] = i;
+    row[i] = Math.floor(idx / cols);
+    col[i] = idx % cols;
+    lat[i] = north - (row[i] + 0.5) * h;
+    lng[i] = west + (col[i] + 0.5) * w;
+    side[i] = sideOf(lat[i], lng[i]);
     people[i] = uv();
     jobs[i] = uv() / totalJobs;
   }
-  return { n, lat, lng, people, jobs, totalPeople };
+  return { n, lat, lng, people, jobs, side, row, col, rows, cols, west, north, w, h, at, totalPeople };
 }
 
-const linked = new WeakMap(); // stations map -> links (for the cells they were made for)
-
-export function linkCells(cells, stations) {
-  const had = linked.get(stations);
-  if (had?.cells === cells) return had.links;
-  const ids = [];
-  const buckets = new Map(); // "bx|by" -> [station index]
-  for (const s of stations.values()) {
-    const k = `${Math.floor(s.lng / BUCKET)}|${Math.floor(s.lat / BUCKET)}`;
-    if (!buckets.has(k)) buckets.set(k, []);
-    buckets.get(k).push(ids.length);
-    ids.push(s.id);
-  }
-  const list = ids.map((id) => stations.get(id));
-  const start = new Uint32Array(cells.n + 1);
-  const station = [];
-  const seconds = [];
-  const reachY = ACCESS_WALK / 110574 / BUCKET;
-  for (let i = 0; i < cells.n; i++) {
-    start[i] = station.length;
-    const lat = cells.lat[i];
-    const lng = cells.lng[i];
-    const kx = Math.cos((lat * Math.PI) / 180) * 111320;
-    const bx = Math.floor(lng / BUCKET);
-    const by = Math.floor(lat / BUCKET);
-    const rx = Math.ceil(ACCESS_WALK / kx / BUCKET);
-    const ry = Math.ceil(reachY);
-    const cell = { lat, lng };
-    for (let dy = -ry; dy <= ry; dy++) {
-      for (let dx = -rx; dx <= rx; dx++) {
-        const b = buckets.get(`${bx + dx}|${by + dy}`);
-        if (!b) continue;
-        for (const k of b) {
-          const s = list[k];
-          const m = Math.hypot((s.lng - lng) * kx, (s.lat - lat) * 110574);
-          if (m > ACCESS_WALK || !sameSide(cell, s)) continue;
-          station.push(k);
-          seconds.push((m / WALK_M_PER_MIN) * 60);
-        }
-      }
+// The cells within a walk of a place: each(cell, seconds on foot).
+function cellsAround(cells, lat, lng, each) {
+  const { west, north, w, h, rows, cols, at } = cells;
+  const kx = Math.cos((lat * Math.PI) / 180) * 111320;
+  const side = sideOf(lat, lng);
+  const ry = ACCESS_WALK / KY / h;
+  const rx = ACCESS_WALK / kx / w;
+  const y = (north - lat) / h - 0.5; // in cells, a cell's middle at a whole number
+  const x = (lng - west) / w - 0.5;
+  const c0 = Math.max(0, Math.ceil(x - rx));
+  const c1 = Math.min(cols - 1, Math.floor(x + rx));
+  const r1 = Math.min(rows - 1, Math.floor(y + ry));
+  for (let r = Math.max(0, Math.ceil(y - ry)); r <= r1; r++) {
+    const dy = (r - y) * h * KY;
+    for (let c = c0; c <= c1; c++) {
+      const cell = at[r * cols + c];
+      if (cell < 0 || cells.side[cell] !== side) continue;
+      const dx = (c - x) * w * kx;
+      const m = Math.sqrt(dx * dx + dy * dy);
+      if (m <= ACCESS_WALK) each(cell, (m / WALK_M_PER_MIN) * 60);
     }
   }
-  start[cells.n] = station.length;
-  const links = { ids, start, station: Int32Array.from(station), seconds: Float32Array.from(seconds) };
-  linked.set(stations, { cells, links });
+}
+
+const linked = new WeakMap(); // stations map -> { cells, net, links }
+
+export function linkCells(cells, stations, net = null) {
+  const had = linked.get(stations);
+  if (had?.cells === cells && had.net === net) return had.links;
+  const of = new Map();
+  const start = [0];
+  const cell = [];
+  const seconds = [];
+  const add = (lat, lng) => {
+    cellsAround(cells, lat, lng, (c, s) => {
+      cell.push(c);
+      seconds.push(s);
+    });
+    start.push(cell.length);
+  };
+  for (const s of stations.values()) {
+    of.set(s.id, of.size);
+    add(s.lat, s.lng);
+  }
+  if (net) for (let i = 0; i < net.stops; i++) add(net.lat[i], net.lng[i]);
+  const links = { of, stops: of.size, start: Uint32Array.from(start), cell: Int32Array.from(cell), seconds: Float32Array.from(seconds) };
+  linked.set(stations, { cells, net, links });
   return links;
 }
 
-export function accessCurve(cells, links, times, { origin = null, from = null, minutes = ACCESS_MINUTES } = {}) {
-  const at = new Float64Array(links.ids.length).fill(Infinity);
-  links.ids.forEach((id, k) => {
-    const s = id === origin ? 0 : times.get(id);
-    if (s !== undefined) at[k] = s;
-  });
+export function accessCurve(cells, links, { ids, seconds, stops = null }, from, minutes = ACCESS_MINUTES) {
+  const limit = minutes * 60;
+  const best = new Float32Array(cells.n).fill(Infinity);
+  const walkOn = (place, s) => {
+    for (let k = links.start[place], end = links.start[place + 1]; k < end; k++) {
+      const c = links.cell[k];
+      const x = s + links.seconds[k];
+      if (x < best[c]) best[c] = x;
+    }
+  };
+  ids.forEach((id, k) => seconds[k] <= limit && links.of.has(id) && walkOn(links.of.get(id), seconds[k]));
+  if (stops) for (let i = 0; i < stops.length; i++) if (stops[i] <= limit) walkOn(links.stops + i, stops[i]);
+  if (from) {
+    cellsAround(cells, from.lat, from.lng, (c, s) => {
+      if (s < best[c]) best[c] = s;
+    });
+  }
   const jobs = new Float64Array(minutes + 1);
   const people = new Float64Array(minutes + 1);
-  const limit = minutes * 60;
-  const { start, station, seconds } = links;
   for (let i = 0; i < cells.n; i++) {
-    let best = Infinity;
-    for (let k = start[i]; k < start[i + 1]; k++) {
-      const s = at[station[k]] + seconds[k];
-      if (s < best) best = s;
-    }
-    if (from) {
-      const m = metresBetween(from, { lat: cells.lat[i], lng: cells.lng[i] });
-      if (m <= ACCESS_WALK && sameSide(from, { lat: cells.lat[i], lng: cells.lng[i] })) best = Math.min(best, (m / WALK_M_PER_MIN) * 60);
-    }
-    if (best > limit) continue;
-    const m = Math.ceil(best / 60);
+    if (best[i] > limit) continue;
+    const m = Math.ceil(best[i] / 60);
     jobs[m] += cells.jobs[i];
     people[m] += cells.people[i];
   }

@@ -9,8 +9,9 @@ import { DAY, nextStart, scheduledStarts, serviceAt, weekdayOf } from '../../sim
 import { t, tn, weekdayShort } from '../i18n.js';
 import { formatCount, vehicleName, vehicleOf, vehiclesName } from '../labels.js';
 import { createMarey } from '../marey.js';
+import { chartKeys, readable } from '../chartKeys.js';
 import { underground } from '../railViews.js';
-import { SVG_NS, h, hhmm, howOften, loadColor, money, patch, pct, rankBar, serviceHoursText } from './parts.js';
+import { SVG_NS, h, hhmm, howOften, loadColor, money, patch, pct, rankBar, serviceHoursText, signed } from './parts.js';
 import { expose } from '../../share.js';
 
 export function createLineView(hub) {
@@ -34,56 +35,18 @@ export function createLineView(hub) {
 
   // ---------------- Line ----------------
 
-  function depot(line) {
-    const code = line.code;
-    const saved = ctx.fleets[code];
-    const list = (name, n) => h('select', { ariaLabel: name }, Array.from({ length: 25 }, (_, i) =>
-      h('option', { value: String(i), selected: i === n }, String(i))));
-    const total = list(t('Reserve per terminus'), saved?.total ?? 4);
-    const repair = list(t('In maintenance'), saved?.maintenance ?? 0);
-    const sync = () => {
-      for (const o of repair.options) o.disabled = +o.value > +total.value;
-      if (+repair.value > +total.value) repair.value = total.value;
-    };
-    total.onchange = sync;
-    sync();
-    return h('details', { className: 'rv-depot', open: !!saved },
-      h('summary', {}, t('Depot and fleet')),
-      h('p', { className: 'p-note' }, t('Reserves per terminus for extra trips only. Sets return empty after a round trip. Changes restart the simulation.')),
-      h('label', {}, t('Reserve per terminus'), total),
-      h('label', {}, t('In maintenance'), repair),
-      h('div', { className: 'chips' },
-        h('button', { className: 'btn fleet-apply', onclick: () => ctx.setFleet(code, { total: +total.value, maintenance: +repair.value }) }, t('Apply fleet')),
-        saved ? h('button', { className: 'btn', onclick: () => ctx.setFleet(code, null) }, t('Unlimited reserves')) : null));
-  }
-
-  function depotStatus(svc, time) {
-    const fleet = svc.dispatch?.fleet;
-    if (!fleet) return null;
-    const day = Math.floor(time / DAY);
-    const plan = svc.dispatch.plan(scheduledStarts(svc, day), day);
-    const now = time - day * DAY;
-    const busy = plan.runs.filter((r) => r.start <= now && now < r.ready);
-    const ready = fleet.total - fleet.maintenance - busy.length;
-    return h('div', { className: 'rv-pool' },
-      h('b', {}, svc.profile.stops[0].station.name),
-      h('div', {}, t('{ready} ready · {busy} assigned · {lost} declined today', { ready, busy: busy.length, lost: plan.refused })),
-      busy.length ? h('small', {}, t('Return to depot') + ' · ' + busy.map((r) => '#' + (r.unit + 1) + ' ' + hhmm(r.ready)).join(' · ')) : null);
-  }
-
   function manualControls(line, time) {
     const code = line.code;
     const ways = services.filter((s) => s.line === line);
     return h('div', { className: 'manual-service' },
       h('strong', {}, t('Control Center')),
-      h('div', { className: 'p-note muted' }, t('Next available departure in each direction. Changes restart the simulation and repeat weekly.')),
-      ways.map((svc) => depotStatus(svc, time)),
+      h('div', { className: 'p-note muted' }, t('The next departure each way that has a gap wide enough and a train in the depot to run it. Changes restart the simulation and repeat weekly.')),
       ways.map((svc) => {
         const start = nextSlot(svc, time);
         const depart = svc.profile.stops[0].depart;
         return h('button', { className: 'btn manual-add', type: 'button', disabled: start === null,
           onclick: () => ctx.changeOrder({ code, dir: svc.dir, day: weekdayOf(time), start }) },
-          '→ ' + svc.terminus.name, h('b', {}, start === null ? t('No slot today') : '+ ' + formatClock(start + depart)));
+          signed('→ ' + svc.terminus.name), h('b', {}, start === null ? t('No slot today') : '+ ' + formatClock(start + depart)));
       }),
       ctx.orders.filter((o) => o.code === code).map((o) => {
         const svc = ways.find((s) => s.dir === o.dir);
@@ -102,7 +65,8 @@ export function createLineView(hub) {
     return h('div', { className: 'dispatch-board' },
       h('strong', {}, t('{n} extra trips today · {gap} s minimum gap', { n: stats.extra, gap: stats.gap })),
       stats.held ? h('div', {}, t('{n} departures held for spacing', { n: stats.held })) : null,
-      ways.map((s) => h('div', { className: 'signal-row' }, '→ ' + s.terminus.name,
+      stats.refused ? h('div', {}, tn(stats.refused, '{n} more wanted, but no train is left in the depot', '{n} more wanted, but no train is left in the depot')) : null,
+      ways.map((s) => h('div', { className: 'signal-row' }, signed('→ ' + s.terminus.name),
         h('div', { className: 'signals' }, Array.from(signalStates(s, time), (v, i) =>
           light(v, s.profile.stops[i].station.name + ' · ' + labels[v]))))),
       h('div', { className: 'signal-key' }, labels.map((name, i) => h('span', {}, light(i, name), name))));
@@ -154,6 +118,7 @@ export function createLineView(hub) {
         stat(t('Waiting at its stations'), count(`${line.code}.waiting`, waiting)),
       ),
       h('div', { className: 'bar' }, h('div', { className: 'bar-fill', style: { width: `${Math.min(100, ratio * 100)}%`, background: loadColor(ratio) } })),
+      hub.fleetSection(line, now0),
     ];
   }
 
@@ -175,7 +140,7 @@ export function createLineView(hub) {
   function showLine(code) {
     const line = lineByCode.get(code);
     const patterns = services.filter((s) => s.line === line && s.dir === 0 && !s.part);
-    marey = createMarey({ line, services: services.filter((s) => s.line === line), stations });
+    marey = createMarey({ line, services: services.filter((s) => s.line === line), stations, fleet: ctx.fleet });
     hub.liveEl = h('div', { className: 'p-live' });
     hub.newsBox = h('section', { className: 'line-news' });
     fillLineNews(code);
@@ -191,7 +156,7 @@ export function createLineView(hub) {
         : null,
       fleetCard(line),
       ['metro', 'marmaray'].includes(line.type) ? h('button', { className: 'btn rv-underground', onclick: () => underground(line, ctx) }, t('Underground view')) : null,
-      ctx.dispatchable.has(code) ? depot(line) : null,
+      ctx.dispatchable.has(code) ? hub.repairSection(line) : null,
       ctx.dispatchable.has(code) ? h('div', { className: 'dispatch-controls' },
         h('button', { type: 'button', className: 'btn rv-dwell', ariaPressed: String(ctx.dwell.has(code)), onclick: () => ctx.toggleDwell(code) },
           ctx.dwell.has(code) ? t('Dynamic dwell · on') : t('Dynamic dwell · off')),
@@ -268,6 +233,9 @@ export function createLineView(hub) {
     updateLoad();
   }
 
+  // An hour of the columns: shown, and picked again the last hour once more.
+  const pickHour = (hr) => setLoadPeriod(loadPeriod === hr ? 'hour' : hr);
+
   function loadSection(line) {
     const n = line.stationIds.length;
     const loop = Boolean(line.loop);
@@ -293,7 +261,7 @@ export function createLineView(hub) {
       className: 'lp-strip-wrap',
       onclick: (e) => {
         const g = e.target.closest?.('[data-hour]');
-        if (g) setLoadPeriod(loadPeriod === Number(g.dataset.hour) ? 'hour' : Number(g.dataset.hour));
+        if (g) pickHour(Number(g.dataset.hour));
       },
     });
 
@@ -323,11 +291,11 @@ export function createLineView(hub) {
     });
     grid.addEventListener('click', (e) => {
       const s = e.target.closest('[data-seg]');
-      if (!s) return;
-      const j = Number(s.dataset.seg);
-      load.pinned = load.pinned === j ? null : j;
-      updateLoad();
+      if (s) pinStretch(Number(s.dataset.seg));
     });
+    // With the keyboard, from stretch to stretch (chartKeys.js): the slider lies on the one it is at.
+    const keys = h('div', { className: 'lp-keys' });
+    grid.append(keys);
 
     const scale = dirs.map(() => h('span'));
     const onMap = h('button', {
@@ -357,8 +325,13 @@ export function createLineView(hub) {
       h('div', { className: `${cols} lp-scale`, ariaHidden: 'true' }, h('span'), scale),
       h('p', { className: 'p-note muted lp-note' }),
     );
-    load = { line, n, loop, dirs, dirTo, segs, section, select, strip, grid, segEls, bars, scale, onMap, read: section.querySelector('.lp-read'), note: section.querySelector('.lp-note'), hover: null, pinned: null };
+    load = { line, n, loop, dirs, dirTo, segs, section, select, strip, grid, keys, segEls, bars, scale, onMap, read: section.querySelector('.lp-read'), note: section.querySelector('.lp-note'), hover: null, pinned: null };
     return section;
+  }
+
+  function pinStretch(j) {
+    load.pinned = load.pinned === j ? null : j;
+    updateLoad();
   }
 
   // The busiest stretch in each hour of today counted so far (≥ MIN_COUNTED of it):
@@ -394,10 +367,11 @@ export function createLineView(hub) {
       const r = Math.min(3, w / 2, base - y);
       return `M${x.toFixed(1)},${base.toFixed(1)}V${(y + r).toFixed(1)}Q${x.toFixed(1)},${y.toFixed(1)} ${(x + r).toFixed(1)},${y.toFixed(1)}H${(x + w - r).toFixed(1)}Q${(x + w).toFixed(1)},${y.toFixed(1)} ${(x + w).toFixed(1)},${(y + r).toFixed(1)}V${base.toFixed(1)}Z`;
     };
+    const tipAt = ({ hr, peak }) => t('{from}–{to}: {n} an hour on the busiest stretch', { ...hourSpan(hr), n: formatCount(roundPeople(peak)) });
     const cols = hours
       .map(({ hr, peak }) => {
         const sel = hr === loadPeriod;
-        const tip = t('{from}–{to}: {n} an hour on the busiest stretch', { ...hourSpan(hr), n: formatCount(roundPeople(peak)) });
+        const tip = tipAt({ hr, peak });
         return `<g class="lp-hr${sel ? ' sel' : ''}" data-hour="${hr}"><rect class="hit" x="${X(hr).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${base.toFixed(1)}"/><path class="hbar" d="${column(X(hr) + 1, Y(peak), bw - 2)}"${sel ? ` style="fill:${color}"` : ''}/><title>${tip}</title></g>`;
       })
       .join('');
@@ -409,7 +383,7 @@ export function createLineView(hub) {
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', t('Busiest stretch hour by hour'));
     svg.innerHTML = `${win}${cols}<line class="axis" x1="${pad.l}" x2="${W - pad.r}" y1="${base.toFixed(1)}" y2="${base.toFixed(1)}"/><line class="now-line" x1="${X(nowH).toFixed(1)}" x2="${X(nowH).toFixed(1)}" y1="${pad.t}" y2="${base.toFixed(1)}"/>${ticks}`;
-    return svg;
+    return readable(svg, { name: 'load hours', label: t('Busiest stretch hour by hour'), count: hours.length, textAt: (i) => tipAt(hours[i]), idAt: (i) => hours[i].hr, xAt: (i) => (X(hours[i].hr) + bw / 2) / W, start: hours.length - 1, onPick: (i) => pickHour(hours[i].hr) });
   }
 
   function updateLoad() {
@@ -438,6 +412,7 @@ export function createLineView(hub) {
       return f === null ? t('no {vehicles}', { vehicles: vehiclesName(vehicleOf(line)) }) : `${amount(value(j, d))} · ${t('{p}% full', { p: Math.round(f * 100) })}`;
     };
     const nameAt = (i) => stations.get(line.stationIds[i % n]).name;
+    const labelOf = (j) => `${nameAt(j)} – ${nameAt(j + 1)}${enough ? `: ${dirs.map((d) => `${dirTo(d).replace(/^[↓↑↻] /, '')}: ${reading(j, d)}`).join('; ')}` : ''}`;
 
     // Bars on one scale for both directions, up to a round number.
     let max = 0;
@@ -450,9 +425,26 @@ export function createLineView(hub) {
         if (bars[j][di].style.width !== w) bars[j][di].style.width = w;
       });
       load.segEls[j].classList.toggle('on', j === focus);
-      const label = enough ? `${nameAt(j)} – ${nameAt(j + 1)}: ${dirs.map((d) => `${dirTo(d)}: ${reading(j, d)}`).join('; ')}` : `${nameAt(j)} – ${nameAt(j + 1)}`;
+      const label = labelOf(j);
       if (load.segEls[j].getAttribute('aria-label') !== label) load.segEls[j].setAttribute('aria-label', label);
     }
+    const busiest = (d) => {
+      let best = 0;
+      for (let j = 1; j < segs; j++) if (value(j, d) > value(best, d)) best = j;
+      return best;
+    };
+    load.keys.style.gridRow = `${2 * (focus ?? busiest(dirs[0])) + 2} / span 2`;
+    patch(load.keys, [
+      chartKeys({
+        name: 'load', label: t('Load profile, stretch by stretch'), count: segs, textAt: labelOf, start: load.pinned ?? busiest(dirs[0]), onPick: pinStretch,
+        onRead: (j) => {
+          load.hover = j;
+          updateLoad();
+          if (j !== null) load.keys.scrollIntoView({ block: 'nearest' });
+        },
+      }),
+      h('p', { className: 'chart-said', ariaHidden: 'true' }, focus === null ? '' : dirs.map((d) => h('span', {}, enough ? `${dirTo(d)}: ${reading(focus, d)}` : t('Collecting data…')))),
+    ]);
     load.scale.forEach((el) => (el.textContent = top ? formatCount(top) : ''));
 
     // The same on the map: widths as a share of the busiest, and what each band carries.
@@ -479,8 +471,7 @@ export function createLineView(hub) {
       read = [h('p', { className: 'lp-stretch' }, `${nameAt(focus)} – ${nameAt(focus + 1)}`), dirs.map((d) => h('p', {}, h('span', { className: 'lp-dir' }, `${dirTo(d)}:`), ' ', reading(focus, d)))];
     } else {
       read = dirs.map((d) => {
-        let best = 0;
-        for (let j = 1; j < segs; j++) if (value(j, d) > value(best, d)) best = j;
+        const best = busiest(d);
         // (Going back up the list, a stretch runs from its lower station to its upper one.)
         const [from, to] = d === 0 ? [nameAt(best), nameAt(best + 1)] : [nameAt(best + 1), nameAt(best)];
         return h('p', {}, h('span', { className: 'lp-dir' }, `${dirTo(d)}:`), ` ${from} → ${to}`, h('br'), h('span', { className: 'muted' }, `${t('busiest stretch')} · ${reading(best, d)}`));

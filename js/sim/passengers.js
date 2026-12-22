@@ -20,6 +20,7 @@ import { createLoadRecorder } from './loads.js';
 import { createCrossingRecorder } from './crossings.js';
 import { createRidership } from './ridership.js';
 import { createTripModel } from './trips.js';
+import { createTripPairs } from './tripPairs.js';
 
 export function boardingExtension(waiting, alighting, capacity) {
   return Math.min(20, Math.max(0, Math.ceil(30 * ((waiting + alighting) / capacity - 0.15))));
@@ -181,7 +182,8 @@ export function createPassengerSim(network, services, router, options = {}) {
   }
 
   const ridership = createRidership(options.ridership, stationIds, weights);
-  const tripModel = createTripModel(network, stationIds, weights, { ...options, ridership, costOf: (o, d) => routes.cost(o, d) });
+  const pairs = ridership && createTripPairs({ zones: options.ridership.zones, network, stationIds, router, ridership: options.ridership });
+  const tripModel = createTripModel(network, stationIds, weights, { ...options, ridership, pairs, costOf: (o, d) => routes.cost(o, d) });
 
   // Trips started per station and hour of the current simulated day, to compare with the
   // real numbers (station panel).
@@ -713,12 +715,14 @@ export function createPassengerSim(network, services, router, options = {}) {
       const room = roomOf(link, hour);
       return room > 0 ? (busBoarded.get(`${busKey(link)}|${hour}`) ?? 0) / room : 0;
     },
-    // People walking between stations at time t (not those on a bus): calls fn(way ({ from, to }: station
-    // ids, the same object for all on it), fraction of the way done, trip start time) for each.
-    forEachWalker(t, fn) {
+    // People walking between stations (not those on a bus): [{ way ({ from, to }: station ids, the same
+    // object for all on it), start, at (when they arrive), p: { born: when their trip started } }].
+    walkersNow() {
+      const out = [];
       walkers.forEach((w) => {
-        if (!w.bus && w.at > w.start) fn(w.way, Math.min(1, Math.max(0, (t - w.start) / (w.at - w.start))), w.p.born);
+        if (!w.bus && w.at > w.start) out.push(w);
       });
+      return out;
     },
     // Stretches of line (each way) that people now choose around for crowding (CROWD).
     crowded: () => crowded,

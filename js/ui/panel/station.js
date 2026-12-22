@@ -5,7 +5,7 @@ import { nextArrivals } from '../../sim/scheduler.js';
 import { lang, t } from '../i18n.js';
 import { formatCount, formatEta, transferLabel, uniqueByLabel } from '../labels.js';
 import { insideStation, passengerMode, railWays } from '../railViews.js';
-import { h, hhmm, ico, loadColor, patch, shortName } from './parts.js';
+import { h, hhmm, ico, loadColor, patch, shortName, signed } from './parts.js';
 
 export function createStationView(hub) {
   // What the other parts use of this one.
@@ -46,7 +46,8 @@ export function createStationView(hub) {
         const firstLoad = first.running && first.i > 0 ? passengers.loadOf(first.tripId) / passengers.capacityOf(first.svc) : null;
         // A row as on a departure board, always two lines: the line, where its next train goes
         // and when, large on the right; under them the people waiting, the two trains after it
-        // (with where they go, if elsewhere), and one word on the next train.
+        // (with where they go, if elsewhere), and one word on the next train. (In the order it is
+        // read out in; css puts each in its place.)
         const noDot = (text) => text.replace(/^\s*·\s*/, '');
         const note = (a) => {
           const parts = [];
@@ -70,34 +71,34 @@ export function createStationView(hub) {
             ? h('span', { className: 'arr-cap arr-load', style: { color: loadColor(firstLoad) } }, full)
             : atPlatform ? h('span', { className: 'arr-cap at' }, t('at platform')) : null;
         const firstTitle = [atPlatform ? t('at platform') : null, firstNote, full].filter(Boolean).join(' · ');
+        const queue = queues.get(dirKey) ?? 0;
+        const waits = t('{n} waiting', { n: formatCount(queue) });
         rows.push(
           h(
             'li',
             { className: 'arr' },
-            h('span', { className: 'arr-line' }, badge(code), h('span', { className: 'arr-waiting muted', title: t('{n} waiting', { n: formatCount(queues.get(dirKey) ?? 0) }) }, ico('follow'), formatCount(queues.get(dirKey) ?? 0))),
-            h(
-              'div',
-              { className: 'arr-main' },
-              h('div', { className: 'arr-dir', title: firstSvc.loop ? undefined : goesTo.name }, firstSvc.loop ? t('↻ loop') : `→ ${shortName(goesTo.name)}`),
-              h(
-                'div',
-                { className: 'arr-meta' },
-                // A later train: its time, and where it goes if not where the next one does (once,
-                // before the times, if they all go there).
-                together ? h('span', { className: 'arr-other' }, `${shortName(later[0].svc.terminus.name)}:`) : null,
-                later.map((a) => {
-                  const extra = note(a);
-                  const other = end && !together && a.svc.terminus !== goesTo ? h('span', { className: 'arr-other' }, shortName(a.svc.terminus.name)) : null;
-                  return h(a.running ? 'button' : 'span', { type: a.running ? 'button' : undefined, className: `chip${a.late >= 60 ? ' late' : ''}`, title: extra || undefined, ...trip(a) }, h('span', {}, when(a)), other);
-                }),
-              ),
-            ),
+            h('span', { className: 'arr-line' }, badge(code)),
+            h('div', { className: 'arr-dir', title: firstSvc.loop ? undefined : goesTo.name }, signed(firstSvc.loop ? t('↻ loop') : `→ ${shortName(goesTo.name)}`)),
             h(
               first.running ? 'button' : 'div',
               { type: first.running ? 'button' : undefined, className: `arr-when${soon ? ' soon' : ''}${first.late >= 60 ? ' late' : ''}`, title: firstTitle || undefined, ...trip(first) },
               h('span', { className: 'arr-eta' }, atPlatform ? h('i', { className: 'arr-dot', ariaHidden: 'true' }) : null, when(first)),
+              ' ',
               first.extra && first.late < 60 ? h('span', { className: 'arr-cap' }, t('Extra trip')) : cap,
             ),
+            h(
+              'div',
+              { className: 'arr-meta' },
+              // A later train: its time, and where it goes if not where the next one does (once,
+              // before the times, if they all go there).
+              together ? h('span', { className: 'arr-other' }, `${shortName(later[0].svc.terminus.name)}:`) : null,
+              later.map((a) => {
+                const extra = note(a);
+                const other = end && !together && a.svc.terminus !== goesTo ? h('span', { className: 'arr-other' }, shortName(a.svc.terminus.name)) : null;
+                return h(a.running ? 'button' : 'span', { type: a.running ? 'button' : undefined, className: `chip${a.late >= 60 ? ' late' : ''}`, title: extra || undefined, ...trip(a) }, h('span', {}, when(a)), ' ', other);
+              }),
+            ),
+            h('span', { className: 'arr-waiting muted', title: waits }, h('span', { ariaHidden: 'true' }, ico('follow'), formatCount(queue)), h('span', { className: 'sr-only' }, waits)),
           ),
         );
       }
@@ -114,7 +115,7 @@ export function createStationView(hub) {
         status ? h('div', { className: 'p-status' }, status) : null,
       ),
       h('section', {}, h('h3', {}, t('Next trains')), h('ul', { className: 'arrivals' }, rows)),
-      hub.busesHere(station, now0),
+      hub.busesHere(station),
       facilitiesSection(station),
       hub.parkingSection(station),
       ridershipSection(station, now0),
@@ -193,7 +194,7 @@ export function createStationView(hub) {
           const arrow = '↑↗→↘↓↙←↖'[(Math.round(angle * 4 / Math.PI) + 8) % 8];
           const label = name || [t('Entrance'), ref || arrow].join(' ');
           return h('button', { type: 'button', className: 'chip', onclick: () => ctx.zoomToSite(point) },
-            label, ' · ', Math.round(metresBetween(station, point)), ' m');
+            label, ' · ', t('{n} m', { n: Math.round(metresBetween(station, point)) }));
         }),
       ),
     );

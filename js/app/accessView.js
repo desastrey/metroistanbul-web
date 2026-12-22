@@ -1,4 +1,5 @@
-// The access map: every station coloured by the workplaces within reach (sim/accessMap.js).
+// The access map: every station, and where people live, coloured by the workplaces within reach
+// (sim/accessMap.js).
 
 import { ACCESS_CUT } from '../sim/accessMap.js';
 import { t as tr } from '../ui/i18n.js';
@@ -6,6 +7,9 @@ import { expose } from '../share.js';
 
 export function createAccessView(hub) {
   // What the other parts use of this one.
+  Object.assign(hub, {
+    showHomes,
+  });
   expose(hub, {
     get accessShown() { return accessShown; },
     get accessMapCtl() { return accessMapCtl; },
@@ -14,10 +18,11 @@ export function createAccessView(hub) {
     clock, critical, crossings, estimate, map, pastYear, trains,
   } = hub;
 
-  // ---- The access map (the overview's section, sim/accessMap.js): every station coloured by the
-  // share of the workplaces within ACCESS_CUT minutes of it, leaving at the time it was made for,
-  // and the average over everyone, worked out in the estimates worker; in a what-if or a past
-  // year also on today's network, and the map can show what the change adds ----
+  // ---- The access map (the overview's section, sim/accessMap.js): every station and every place
+  // people live in coloured by the share of the workplaces within ACCESS_CUT minutes of it,
+  // leaving at the time it was made for, and the average over everyone, worked out in the
+  // estimates worker; in a what-if or a past year also on today's network, and the map can show
+  // what the change adds ----
   const ACCESS_LIMITS = [0.1, 0.2, 0.3, 0.4, 0.5]; // share of the workplaces between the bands
   const GAIN_LIMITS = [0.01, 0.02, 0.05, 0.1]; // what a what-if adds, in shares
   const accessLegend = document.getElementById('access-legend');
@@ -30,7 +35,7 @@ export function createAccessView(hub) {
     cut: ACCESS_CUT,
     shareLimits: ACCESS_LIMITS,
     gainLimits: GAIN_LIMITS,
-    ready: () => Boolean(hub.accessBuf),
+    ready: () => Boolean(hub.accessBuf) && (Boolean(hub.busBuf) || hub.noBuses),
     // { status: 'idle' | 'running' | 'done' | 'failed', progress (0–1), result: { now, base } }.
     state: () => accessRun,
     // Work it out for the time on the clock (again if asked after an earlier one); onChange(state)
@@ -39,7 +44,7 @@ export function createAccessView(hub) {
       if (accessRun.status !== 'running' && (accessRun.status === 'idle' || again)) {
         const run = { status: 'running', progress: 0, result: null, onChange: null };
         accessRun = run;
-        estimate('access', { t: clock.time, cells: hub.accessBuf }, (p) => {
+        estimate('access', { t: clock.time, cells: hub.accessBuf, buses: hub.busBuf }, (p) => {
           run.progress = p;
           run.onChange?.(run);
         }).then((r) => {
@@ -73,6 +78,7 @@ export function createAccessView(hub) {
         bands = new Map(Object.keys(r.now.stations).filter((id) => accessBase(r, id) !== undefined).map((id) => [id, bandOf(GAIN_LIMITS, gain(id))]));
       }
       map.showAccess(bands, accessShown === 'gain' ? 'gain' : 'acc');
+      showHomes();
       accessLegend.hidden = !accessShown;
       if (accessShown) {
         const gain = accessShown === 'gain';
@@ -96,6 +102,19 @@ export function createAccessView(hub) {
       return { share: r.now.stations[id], other: r.base ? (accessBase(r, id) ?? null) : null };
     },
   };
+  // The ground in the same colours, those of the theme (drawn again when it changes: main.js).
+  function showHomes() {
+    if (!accessShown) return map.showHomes(null);
+    const { now, base } = accessRun.result;
+    const [cls, limits] = accessShown === 'gain' ? ['gain', GAIN_LIMITS] : ['acc', ACCESS_LIMITS];
+    const value = accessShown === 'share' ? (i) => now.homes[i] : (i) => (pastYear ? base.homes[i] - now.homes[i] : now.homes[i] - base.homes[i]);
+    const css = getComputedStyle(document.documentElement);
+    const colors = [0, ...limits].map((_, k) => css.getPropertyValue(`--${cls}-${k}`).trim());
+    map.showHomes(hub.accessCells, (i) => {
+      const v = value(i);
+      return v >= 0 || v < 0 ? bandOf(limits, v) : -1;
+    }, colors);
+  }
   accessLegend.querySelector('.crit-off').addEventListener('click', () => {
     accessMapCtl.show(null);
     if (hub.panel.view().kind === 'overview') hub.panel.show({ kind: 'overview' });

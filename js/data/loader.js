@@ -5,6 +5,7 @@
 
 import { smoothSegs } from '../model/path.js';
 import { CHANGE_TIME } from '../sim/config.js';
+import { readZones } from '../sim/tripPairs.js';
 
 export async function loadNetwork(url = 'data/lines.json') {
   return buildNetwork(await loadLinesData(url));
@@ -28,14 +29,19 @@ export async function loadDemand(url = 'data/demand.json') {
 }
 
 // Real passenger entries per station and hour (data/ridership.json, built by
-// tools/build_ridership.py from İBB open data). Optional: null if missing.
-export async function loadRidership(url = 'data/ridership.json') {
-  try {
-    const res = await fetch(url);
-    return res.ok ? await res.json() : null;
-  } catch {
-    return null;
-  }
+// tools/build_ridership.py from İBB open data) and, as `zones`, the trips between parts of the
+// city (data/trips.bin, tools/build_trips.py; tripPairs.js). Optional: null if missing.
+export async function loadRidership(url = 'data/ridership.json', zonesUrl = 'data/trips.bin') {
+  const get = async (from, read) => {
+    try {
+      const res = await fetch(from);
+      return res.ok ? await read(res) : null;
+    } catch {
+      return null;
+    }
+  };
+  const [numbers, zones] = await Promise.all([get(url, (res) => res.json()), get(zonesUrl, async (res) => readZones(await res.arrayBuffer()))]);
+  return numbers && { ...numbers, zones };
 }
 
 // Sea polygons for the background (data/coastline.json, built by
@@ -111,9 +117,9 @@ export async function loadMeetSpots(url = 'data/meetspots.json') {
   }
 }
 
-// İETT bus lines (data/buses.json, built by tools/build_buses.py): { lines (map layer),
-// links (between rail stations, for the simulation) }. Optional: null if missing.
-export async function loadBuses(url = 'data/buses.json') {
+// Depots, the tracks between them and the lines, and how many trains the lines have (tools/build_depots.py);
+// null when it can't be read: vehicles then stay at their termini (sim/fleet.js).
+export async function loadDepots(url = 'data/depots.json') {
   try {
     const res = await fetch(url);
     return res.ok ? await res.json() : null;
@@ -122,10 +128,9 @@ export async function loadBuses(url = 'data/buses.json') {
   }
 }
 
-// The İETT links' bus stops by name (data/busstops.json, tools/build_buses.py), for the bus
-// panel: { names, links: [{ code, dir, stops (an index into names per stop of the link's path),
-// rail (the stop at each of its rail stations) }] } in buses.json's order. Optional: null.
-export async function loadBusStops(url = 'data/busstops.json') {
+// İETT bus lines (data/buses.json, built by tools/build_buses.py): { lines (map layer),
+// links (between rail stations, for the simulation) }. Optional: null if missing.
+export async function loadBuses(url = 'data/buses.json') {
   try {
     const res = await fetch(url);
     return res.ok ? await res.json() : null;

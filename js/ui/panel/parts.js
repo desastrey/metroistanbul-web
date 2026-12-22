@@ -6,8 +6,10 @@ import { lang, t, tn, weekdayShort } from '../i18n.js';
 import { dayTypeOf } from '../../sim/ridership.js';
 import { formatCount } from '../labels.js';
 import { formatClock } from '../../sim/clock.js';
+import { h, keepFocus, patch, signed } from '../dom.js';
 import { ICONS } from '../icons.js';
 
+export { h, keepFocus, patch, signed };
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 export const hhmm = (t) => formatClock(t).slice(0, 5);
 
@@ -77,18 +79,6 @@ export function howOften(svc) {
   return k === null || k === n ? t('every {n} min · {m} min trip', { n, m }) : t('every {n} min at peak, {k} at midday · {m} min trip', { n, k, m });
 }
 
-export function h(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === 'style') for (const [name, value] of Object.entries(v)) name.startsWith('--') ? node.style.setProperty(name, value) : (node.style[name] = value);
-    else if (k === 'dataset') Object.assign(node.dataset, v);
-    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
-    else if (v !== undefined && v !== null) node[k] = v;
-  }
-  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
-  return node;
-}
-
 // An icon (icons.js) in a span, for a button or a row.
 export const ico = (name, className = 'ico') => h('span', { className, innerHTML: ICONS[name] });
 
@@ -102,13 +92,6 @@ export const shortName = (name) => (name.length > 20 ? name.replace('Havalimanı
 
 // The kind of day whose passengers a time has (ridership.js).
 export const dayWords = (x) => [t('on a weekday'), t('on a Saturday'), t('on a Sunday'), t('on a religious holiday'), t('on a national holiday'), t('on the eve of a religious holiday')][dayTypeOf(x)];
-
-// Replace el's children only if the rendered HTML differs.
-export function patch(el, nodes) {
-  const tmp = document.createElement('div');
-  tmp.append(...nodes.flat().filter(Boolean));
-  if (tmp.innerHTML !== el.innerHTML) el.replaceChildren(...tmp.childNodes);
-}
 
 // "36%" (English) / "%36" (Turkish).
 export const pct = (v) => t('{p}%', { p: Math.round(v) });

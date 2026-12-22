@@ -9,6 +9,8 @@
 // (calendarState()).
 //
 //   setCalendar(monday, list?)  day 0's date, 'YYYY-MM-DD', or null for a week without dates
+//   setCalendarMonth(m)         the month (1–12) of a week without dates, or null
+//   monthOf(d)                  its month: its date's, or the one set (null: none)
 //   dateOf(d), dayOf(date)      between day numbers and dates (null without dates)
 //   holidayOf(d)                data/holidays.js holidayOn, or null
 //   runsAs(d)                   its timetable: 'weekday' | 'friday' | 'saturday' | 'sunday'
@@ -16,7 +18,8 @@
 //   dayNumber(d)                its timetable as 0 (weekday), 1 (Saturday), 2 (Sunday)
 //   trafficDay(d)               the same for the roads: a holiday is like a Sunday
 //   crowdDay(d)                 its passengers, an index of data/ridership.json's kinds of day
-//   dayKey(d)                   the same for two days that run alike (for results kept by kind of day)
+//   dayKey(d)                   the same for two days that run alike, in the same month (for results
+//                               kept by kind of day)
 
 import { addDays, daysBetween, HOLIDAYS, holidayOn } from '../data/holidays.js';
 
@@ -24,12 +27,15 @@ const DAY_KINDS = ['weekday', 'weekday', 'weekday', 'weekday', 'friday', 'saturd
 const CROWDS = { bayram: 3, national: 4, eve: 5, sunday: 2 };
 const NUMBERS = { weekday: 0, friday: 0, saturday: 1, sunday: 2 };
 
-let state = { monday: null, list: HOLIDAYS };
+let state = { monday: null, list: HOLIDAYS, month: null };
 let known = new Map(); // day -> its holiday or null
 
 export function setCalendar(monday, list = HOLIDAYS) {
-  state = { monday, list };
+  state = { ...state, monday, list };
   known = new Map();
+}
+export function setCalendarMonth(month) {
+  state = { ...state, month };
 }
 export const calendarState = () => state;
 export const hasDates = () => state.monday !== null;
@@ -39,6 +45,7 @@ const weekday = (d) => ((d % 7) + 7) % 7;
 export const mondayOf = (date) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 export const dateOf = (d) => (state.monday === null ? null : addDays(state.monday, d));
 export const dayOf = (date) => (state.monday === null ? null : daysBetween(state.monday, date));
+export const monthOf = (d) => (state.monday === null ? state.month : Number(dateOf(d).slice(5, 7)));
 
 export function holidayOf(d) {
   if (state.monday === null) return null;
@@ -56,5 +63,7 @@ export function trafficDay(d) {
 export const crowdDay = (d) => CROWDS[holidayOf(d)?.crowd] ?? NUMBERS[DAY_KINDS[weekday(d)]];
 export function dayKey(d) {
   const h = holidayOf(d);
-  return h ? `${runsAs(d)}|${nightAs(d)}|${h.crowd ?? ''}|${h.night ? 'night' : ''}` : NUMBERS[DAY_KINDS[weekday(d)]] === 0 ? 'wd' : String(weekday(d));
+  const month = monthOf(d);
+  const kind = h ? `${runsAs(d)}|${nightAs(d)}|${h.crowd ?? ''}|${h.night ? 'night' : ''}` : NUMBERS[DAY_KINDS[weekday(d)]] === 0 ? 'wd' : String(weekday(d));
+  return month === null ? kind : `${kind}|${month}`;
 }

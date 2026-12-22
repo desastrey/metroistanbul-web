@@ -2,16 +2,20 @@
 
 import { PEOPLE_COLORS } from '../../render/journeyPlayer.js';
 import { PARK_HOURS } from '../../sim/car.js';
+import { busNet } from '../../sim/busnet.js';
 import { BUS } from '../../sim/config.js';
 import { fareBack, fareOf, monthCost } from '../../sim/fares.js';
 import { fromPark, PARK } from '../../sim/parkRide.js';
 import { END, START } from '../../sim/planner.js';
 import { isPoint, onOwn, walkLinks } from '../../sim/points.js';
 import { DAY } from '../../sim/scheduler.js';
+import { busStopId, stopOfId } from '../../sim/search.js';
 import { lang, t, tn, tp } from '../i18n.js';
 import { formatTL, lineLabel } from '../labels.js';
+import { findLines, findStops } from '../busSearch.js';
+import { announce } from '../keyboard.js';
 import { createSearch } from '../topbar.js';
-import { h, hhmm, patch } from './parts.js';
+import { h, hhmm, patch, signed } from './parts.js';
 import { expose } from '../../share.js';
 
 export function createRouteView(hub) {
@@ -131,7 +135,7 @@ export function createRouteView(hub) {
       legs, vias,
       depart: first.depart, firstBoard: first.firstBoard, leaveBy: first.leaveBy, arrive: last.arrive, duration: last.arrive - first.depart,
       transfers: parts.reduce((a, { p }) => a + p.transfers, 0) + parts.length - 1,
-      points: { [START]: first.points?.[START] ?? null, [END]: last.points?.[END] ?? null },
+      points: { ...Object.assign({}, ...parts.map(({ p }) => p.points)), [START]: first.points?.[START] ?? null, [END]: last.points?.[END] ?? null },
       stepFree: first.stepFree,
     };
   }
@@ -142,10 +146,15 @@ export function createRouteView(hub) {
     return mine === 'home' ? t('Home') : mine === 'work' ? t('Work') : t(end.label ?? 'Point on the map');
   }
 
+  // The name of a place a plan's leg starts or ends at (a station, a bus stop, one of its ends), and
+  // a link to it.
+  const nameAt = (plan, id) => (id === START ? endName(route.from) : id === END ? endName(route.to) : plan.points?.[id]?.label ?? stations.get(id)?.name ?? '');
+  const placeLink = (plan, id) => (plan.points?.[id]?.stop !== undefined ? hub.stopLink(plan.points[id].stop) : stations.has(id) ? stationLink(stations.get(id)) : nameAt(plan, id));
+
   function stationField(label, key) {
     const input = h('input', { type: 'search', className: 'route-input', placeholder: t('A station or a place'), autocomplete: 'off', spellcheck: false, ariaLabel: label });
     const results = h('ul', { className: 'search-results', role: 'listbox', hidden: true });
-    createSearch({ input, results }, [...stations.values()], badge, (st) => setEndpoint(key, st.id), { keepValue: true, shortcut: false, saved: ctx.saved, onPlace: (p) => setEndpoint(key, ctx.place(p)) });
+    createSearch({ input, results }, [...stations.values()], badge, (st) => setEndpoint(key, st.id), { keepValue: true, shortcut: false, saved: ctx.saved, buses: { findLines, findStops }, onPlace: (p) => setEndpoint(key, ctx.place(p)) });
     input.value = endName(route[key]);
     const box = h('label', { className: `route-field route-${key}` }, h('span', { className: 'route-dot', ariaHidden: 'true' }), h('span', { className: 'route-label' }, label), h('div', { className: 'search' }, input, results));
     return { box, input };
@@ -271,7 +280,8 @@ export function createRouteView(hub) {
   const fareDay = (plan) => ctx.dateOf?.(plan.depart) ?? undefined;
   const fareOn = (plan) => fareOf(plan, fareCard, fareDay(plan));
 
-  function replan() {
+  // (auto: not asked for, time or the network having gone on: nothing is said)
+  function replan(auto = false) {
     // A live journey on: the same ends keep its way (a fare card changed: its fare only);
     // other ends end it.
     if (ctx.isGuiding?.()) {
@@ -344,6 +354,7 @@ export function createRouteView(hub) {
     route.withSteps = route.stepFree && route.fast && !only ? ctx.plan(route.from, route.to, arriving ? route.fast.depart : at, { bike: route.bike }) : null;
     if (hub.liveEl && hub.view.kind === 'route') patch(hub.liveEl, renderRouteLive());
     if (newEnds && route.plan) showResult();
+    if (!auto && hub.view.kind === 'route') sayRoute();
     handlers.onRouteChange?.(route.from, route.to, route.plan);
     hub.showCarWay();
   }
@@ -502,9 +513,32 @@ export function createRouteView(hub) {
 
   const mins = (s) => Math.max(1, Math.round(s / 60));
 
+  // "08:12 → 09:03 · 1 transfer"
+  function inShort(plan) {
+    const onFoot = plan.legs.every((l) => l.kind === 'walk');
+    const onBike = !onFoot && plan.legs.every((l) => l.kind === 'walk' || l.kind === 'bike') && plan.legs.length === 1;
+    const car = hub.carLeg(plan);
+    return [
+      `${hhmm(plan.depart)} → ${hhmm(plan.arrive)}`,
+      car ? t('{n} min by car', { n: mins(car.end - car.start) }) : null,
+      onFoot ? t('on foot') : onBike ? t('by bicycle') : plan.transfers === 0 ? t('no transfers') : tn(plan.transfers, '{n} transfer', '{n} transfers'),
+    ].filter(Boolean).join(' · ');
+  }
+  // Said once it is planned: how long, when, and by which lines; or why there is no way. With one
+  // end only: which it is.
+  function sayRoute() {
+    const { from, to, plan } = route;
+    if (!from || !to) return announce(from ? `${t('From')}: ${endName(from)}` : to && `${t('To')}: ${endName(to)}`);
+    if (!plan) return announce(hub.liveEl.querySelector('.route-hint')?.textContent);
+    const lines = plan.legs.filter((l) => l.kind === 'ride' || l.kind === 'bus').map((l) => (l.kind === 'bus' ? l.code : lineLabel(l.line.code)));
+    announce([t('{n} min', { n: mins(plan.duration) }), inShort(plan), lines.join(', ')].filter(Boolean).join(' · '));
+  }
+
   function renderRouteLive() {
     return [hub.flightRow(), hub.stepFreeRow(), hub.accessRow(), ...renderRouteResult()];
   }
+  // Nothing to board within a walk of a place.
+  const farOut = (end) => isPoint(end) && !walkLinks(stations, end).length && !busNet()?.near(end.lat, end.lng, 2500).length;
   function renderRouteResult() {
     if (!route.from || !route.to) {
       return [h('p', { className: 'muted route-hint' }, t('Pick a start and a destination — type a name, click a station, or click anywhere on the map (right-click or press and hold works too).'))];
@@ -512,12 +546,12 @@ export function createRouteView(hub) {
     if (route.from === route.to && !viaIds().length) return [h('p', { className: 'muted route-hint' }, t('Start and destination are the same station.'))];
     const plan = route.plan;
     if (!plan && route.when.mode === 'arrive' && route.when.at !== null) {
-      const far0 = [route.from, route.to].some((end) => isPoint(end) && !walkLinks(stations, end).length);
+      const far0 = [route.from, route.to].some(farOut);
       if (!far0) return [h('p', { className: 'muted route-hint' }, t('Nothing gets there by {time} (setting off up to 4 hours before).', { time: hub.hm(route.when.at) }))];
     }
     if (!plan) {
-      const far = [route.from, route.to].find((end) => isPoint(end) && !walkLinks(stations, end).length);
-      if (far) return [h('p', { className: 'muted route-hint' }, t(far === route.from ? 'No station within walking distance of the start.' : 'No station within walking distance of the destination.'))];
+      const far = [route.from, route.to].find(farOut);
+      if (far) return [h('p', { className: 'muted route-hint' }, t(far === route.from ? 'No station or bus stop within walking distance of the start.' : 'No station or bus stop within walking distance of the destination.'))];
       if (route.stepFree) return [h('p', { className: 'muted route-hint' }, t('No step-free route found.'))];
       return [h('p', { className: 'muted route-hint' }, t(isPoint(route.from) || isPoint(route.to) ? 'No route found.' : 'No route found between these stations.'))];
     }
@@ -540,7 +574,7 @@ export function createRouteView(hub) {
       if (leg.kind === 'bike') {
         steps.push(
           h('li', { className: 'step bike' },
-            h('div', { className: 'step-title' }, leg.to === END ? t('Cycle to your destination') : t('Cycle to {name}', { name: stations.get(leg.to).name })),
+            h('div', { className: 'step-title' }, leg.to === END ? t('Cycle to your destination') : t('Cycle to {name}', { name: nameAt(plan, leg.to) })),
             h('div', { className: 'step-meta' }, leg.from === START || leg.to === END
               ? t('about {n} min, unlocking and locking the bike included', { n: mins(leg.end - leg.start) })
               : t('about {n} min', { n: mins(leg.end - leg.start) })),
@@ -551,25 +585,29 @@ export function createRouteView(hub) {
       if (leg.kind === 'walk') {
         steps.push(
           h('li', { className: 'step walk' },
-            h('div', { className: 'step-title' }, leg.to === END ? t('Walk to your destination') : t('Walk to {name}', { name: stations.get(leg.to).name })),
+            h('div', { className: 'step-title' }, leg.to === END ? t('Walk to your destination') : t(stopOfId(leg.to) !== null ? 'Walk to the {name} bus stop' : 'Walk to {name}', { name: nameAt(plan, leg.to) })),
             h('div', { className: 'step-meta' }, t('about {n} min', { n: mins(leg.end - leg.start) })),
           ),
         );
         return;
       }
       if (leg.kind === 'bus') {
+        // (link: a bus from station to station, a closure's or before the bus stops are loaded)
+        const between = Boolean(leg.link);
         steps.push(
           h('li', { className: 'step bus' },
-            h('div', { className: 'step-title' }, busBadge(leg.code), h('span', {}, ` ${t('İETT bus')}`), fareChip(paidAt.get(index))),
+            h('div', { className: 'step-title' }, busBadge(leg.code), h('span', {}, ` ${leg.head ? t('toward {to}', { to: leg.head }) : t('İETT bus')}`), fareChip(paidAt.get(index))),
             h('div', { className: 'step-row' },
-              h('span', {}, ...tp('Get on near {station}', { station: stationLink(stations.get(leg.from)) })),
+              h('span', {}, ...tp(between ? 'Get on near {station}' : 'Board at {station}', { station: placeLink(plan, leg.from) })),
               h('span', { className: 'num' }, `~${hhmm(leg.board)}`),
             ),
             h('div', { className: 'step-meta' },
-              t('{m} min on the bus · one about every {n} min', { m: mins(leg.ride), n: mins(leg.every) }) + (leg.wait >= 60 ? t(' · wait {n} min', { n: mins(leg.wait) }) : ''),
+              between ? t('{m} min on the bus · one about every {n} min', { m: mins(leg.ride), n: mins(leg.every) })
+                : `${tn(leg.stops.length - 1, '{n} stop · {m} min', '{n} stops · {m} min', { m: mins(leg.ride) })} · ${t('one about every {n} min', { n: mins(leg.every) })}`,
+              leg.wait >= 60 ? t(' · wait {n} min', { n: mins(leg.wait) }) : '',
             ),
             h('div', { className: 'step-row' },
-              h('span', {}, ...tp('Get off near {station}', { station: stationLink(stations.get(leg.to)) })),
+              h('span', {}, ...tp(between ? 'Get off near {station}' : 'Get off at {station}', { station: placeLink(plan, leg.to) })),
               h('span', { className: 'num' }, `~${hhmm(leg.arrive)}`),
             ),
           ),
@@ -589,7 +627,7 @@ export function createRouteView(hub) {
             tn(leg.stops.length - 1, '{n} stop · {m} min', '{n} stops · {m} min', { m: mins(leg.arrive - leg.board) }) + (leg.wait >= 60 ? t(' · wait {n} min', { n: mins(leg.wait) }) : ''),
             crowd ? h('span', { className: `crowd-chip ${crowd[1]}`, title: t('How full it has been over the last half hour') }, t(crowd[2])) : null,
           ),
-          leg.late >= 60 ? h('div', { className: 'step-late' }, t('⚠ {n} min late (breakdown on the line)', { n: mins(leg.late) })) : null,
+          leg.late >= 60 ? h('div', { className: 'step-late' }, signed(t('⚠ {n} min late (breakdown on the line)', { n: mins(leg.late) }))) : null,
           h('div', { className: 'step-row' },
             h('span', {}, ...tp('Get off at {station}', { station: stationLink(stations.get(leg.to)) })),
             h('span', { className: 'num' }, hhmm(leg.arrive)),
@@ -599,13 +637,11 @@ export function createRouteView(hub) {
       );
     });
     steps.push(h('li', { className: 'step arrive' }, h('div', { className: 'step-title' }, t('Arrive at {name}', { name: endName(route.to) })), h('div', { className: 'step-meta num' }, hhmm(plan.arrive))));
-    const onFoot = plan.legs.every((l) => l.kind === 'walk');
-    const onBike = !onFoot && plan.legs.every((l) => l.kind === 'walk' || l.kind === 'bike') && plan.legs.length === 1;
 
     return [
       h('div', { className: 'route-summary' },
-        h('div', { className: 'route-total' }, t('{n} min', { n: mins(plan.duration) })),
-        h('div', { className: 'muted' }, `${hhmm(plan.depart)} → ${hhmm(plan.arrive)} · ${hub.carLeg(plan) ? `${t('{n} min by car', { n: mins(hub.carLeg(plan).end - hub.carLeg(plan).start) })} · ` : ''}${onFoot ? t('on foot') : onBike ? t('by bicycle') : plan.transfers === 0 ? t('no transfers') : tn(plan.transfers, '{n} transfer', '{n} transfers')}`),
+        h('div', { className: 'route-total', role: 'heading', ariaLevel: '3' }, t('{n} min', { n: mins(plan.duration) })),
+        h('div', { className: 'muted' }, inShort(plan)),
         hub.whenNote(plan),
         hub.stepFreeNote(plan),
         hub.compareNote(plan, route.base),
@@ -623,7 +659,7 @@ export function createRouteView(hub) {
       hub.stepFreeAbout(plan),
       hub.otherWays(plan),
       plan.legs.some((l) => l.kind === 'bus')
-        ? h('p', { className: 'p-note muted' }, t('İETT bus times are from İETT’s schedule (GTFS): the next bus, and its running time stretched by İBB’s traffic for the hour it sets off (April 2024, as for the car). A bus counts as {n} minutes slower when choosing, so it is shown only where it clearly saves time.', { n: Math.round(BUS.penalty / 60) }))
+        ? h('p', { className: 'p-note muted' }, t('İETT bus times are from İETT’s schedule (GTFS): the next bus, and its running time stretched by İBB’s traffic for the hour it sets off (April 2024, as for the car). Buses keep to their schedule less well than trains: you are at the stop {k} min early, and each bus counts as {n} minutes slower when choosing.', { n: Math.round(BUS.late / 60), k: Math.round(BUS.early / 60) }))
         : null,
     ];
   }
@@ -639,7 +675,9 @@ export function createRouteView(hub) {
       if (lot && endKey(origin) === endKey(lot)) return fromPark(ctx.plan(origin, route.to, t0, { ...opts, bike: false }));
       if (endKey(origin) === endKey(route.from)) return ctx.parkRide(origin, route.to, t0, opts);
     }
-    return vias.length ? chainPlan([origin, ...vias, route.to], t0, opts) : ctx.plan(origin, route.to, t0, opts);
+    const plan = vias.length ? chainPlan([origin, ...vias, route.to], t0, opts) : ctx.plan(origin, route.to, t0, opts);
+    // (from a bus stop on the way: by its own id, the start is still where one set off)
+    return origin?.stop !== undefined && endKey(origin) !== endKey(route.from) ? fromPark(plan, busStopId(origin.stop)) : plan;
   }
   const LEAVE_KEY = 'route:leave';
   const routeKey = () => `${endKey(route.from)}>${endKey(route.to)}|${viaIds().join(',')}|${route.bike}|${route.stepFree}|${route.stepFree && route.avoidLifts}|${route.park}`;
@@ -647,14 +685,14 @@ export function createRouteView(hub) {
   function routeActions(plan) {
     const guiding = ctx.isGuiding?.();
     const buttons = h('div', { className: 'route-actions' },
-      ctx.playJourney && !guiding ? h('button', { type: 'button', className: 'btn play-journey', onclick: () => playRoute(plan) }, t('▶ Play the journey')) : null,
+      ctx.playJourney && !guiding ? h('button', { type: 'button', className: 'btn play-journey', onclick: () => playRoute(plan) }, signed(t('▶ Play the journey'))) : null,
       ctx.startGuide
         ? guiding
           ? h('button', { type: 'button', className: 'btn guide-start on', onclick: () => ctx.stopGuide() }, t('End the live journey'))
           : h('button', { type: 'button', className: 'btn guide-start', onclick: () => {
               guideKey = routeKey();
               ctx.startGuide(plan, guideReplan);
-            } }, t('🧭 Start the journey'))
+            } }, signed(t('🧭 Start the journey')))
         : null);
     // Be reminded a few minutes before setting off (when that is still to come).
     let remind = null;
@@ -663,17 +701,17 @@ export function createRouteView(hub) {
       const set = ctx.reminder(LEAVE_KEY);
       const redraw = () => patch(hub.liveEl, renderRouteLive());
       if (set) {
-        remind = h('div', { className: 'route-remind on' }, h('span', {}, `🔔 ${t('Reminder at {time}', { time: hhmm(set.at) })}`),
+        remind = h('div', { className: 'route-remind on' }, h('span', {}, signed(`🔔 ${t('Reminder at {time}', { time: hhmm(set.at) })}`)),
           h('button', { type: 'button', className: 'link-button', onclick: () => { ctx.unremind(LEAVE_KEY); redraw(); } }, t('Cancel')));
       } else {
         const lead = [5, 10, 15].filter((m) => leave - m * 60 > ctx.now() + 30);
         const first = plan.legs.find((l) => l.kind === 'ride' || l.kind === 'bus');
         const body = first
-          ? t('{line} from {name} at {time}', { line: first.kind === 'bus' ? first.code : lineLabel(first.line.code), name: endName(first.from === START ? route.from : first.from), time: hhmm(first.board) })
+          ? t('{line} from {name} at {time}', { line: first.kind === 'bus' ? first.code : lineLabel(first.line.code), name: nameAt(plan, first.from), time: hhmm(first.board) })
           : t('To {name}', { name: endName(route.to) });
         if (lead.length) {
-          remind = h('div', { className: 'route-remind' }, h('span', {}, `🔔 ${t('Remind me before leaving:')}`),
-            h('div', { className: 'event-picker' }, lead.map((m) => h('button', {
+          remind = h('div', { className: 'route-remind' }, h('span', {}, signed(`🔔 ${t('Remind me before leaving:')}`)),
+            h('div', { className: 'event-picker', role: 'group', ariaLabel: t('Remind me before leaving:') }, lead.map((m) => h('button', {
               type: 'button', className: 'btn',
               onclick: () => {
                 ctx.remind({ key: LEAVE_KEY, at: leave - m * 60, title: t('Leave in {n} min', { n: m }), body });
@@ -743,7 +781,7 @@ export function createRouteView(hub) {
     }
     show();
     whenShow = show;
-    return h('div', { className: 'route-when' }, h('div', { className: 'event-picker' }, buttons), input);
+    return h('div', { className: 'route-when' }, h('div', { className: 'event-picker', role: 'group', ariaLabel: t('When') }, buttons), input);
   }
   let whenShow = null; // (the when row's refresh, when a flight time sets it)
 
@@ -775,7 +813,7 @@ export function createRouteView(hub) {
           route.vias.push(null);
           showRoute({});
           setTimeout(() => document.querySelector('.route-via:last-of-type .route-input')?.focus(), 50);
-        } }, t('+ Pick up a friend on the way'))
+        } }, signed(t('+ Pick up a friend on the way')))
       : null;
     const swap = h('button', {
       type: 'button', className: 'route-swap', title: t('Swap start and destination'), ariaLabel: t('Swap start and destination'),
@@ -808,7 +846,7 @@ export function createRouteView(hub) {
       ? h('div', { className: 'route-airports' },
           airports.map((id) =>
             h('button', { type: 'button', className: 'link-button', onclick: () => setEndpoint('to', id) },
-              t('✈ To {name}', { name: stations.get(id).name }))))
+              signed(t('✈ To {name}', { name: stations.get(id).name })))))
       : null;
         swap.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M21 16l-4 4-4-4"/></svg>';
     hub.liveEl = h('div', { className: 'p-live' });

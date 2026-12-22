@@ -2,7 +2,7 @@
 
 import { seasonFor } from '../render/city.js';
 import { createWeather } from '../render/weather.js';
-import { busTitle } from '../ui/busPanel.js';
+import { findLines, findStops } from '../ui/busSearch.js';
 import { t as tr } from '../ui/i18n.js';
 import { lineLabel, textOn } from '../ui/labels.js';
 import { createLineLegend } from '../ui/lineLegend.js';
@@ -27,8 +27,8 @@ export function createMenus(hub) {
   });
   const {
     basemap, basemapView, clock, colorOf, columns, drawCity, extras, freeMiddle, incidents, incidentsChanged, linkState, map, nearMe, network,
-    openedCodes, openMenuAt, pastYear, placePoint, saved, scenario, selectBus, selectLine, selectStation, setScenario, showFocus, showToast, trains,
-    updateDaylight, updateWeatherLook, vehicles,
+    openedCodes, openMenuAt, pastYear, placePoint, saved, scenario, selectBus, selectLine, selectStation, setScenario, showFocus, trains,
+    updateDaylight, updateWeatherLook,
   } = hub;
 
   // ---- Top bar: view options, search, help ----
@@ -52,14 +52,6 @@ export function createMenus(hub) {
     },
     linkState.style,
   );
-  // Bus routes layer: data/buses.json (tools/build_buses.py), fetched the first time it's shown.
-  function showBusRoutes(on) {
-    hub.showBusVehicles = on;
-    trains.update(vehicles());
-    if (!on) return map.showBuses(null);
-    if (!hub.buses?.lines?.length) showToast(tr('Bus routes couldn’t be loaded.'));
-    else map.showBuses(hub.buses.lines);
-  }
   createViewMenu(
     { toggle: document.getElementById('view-toggle'), panel: document.getElementById('view-panel') },
     [
@@ -79,7 +71,8 @@ export function createMenus(hub) {
       { id: 'flow', label: 'Passenger flow', hint: 'Close up, dots running along the busy stretches each way, closer together and quicker the more people ride there', on: extras.flow },
       { id: 'walkers', label: 'People changing on foot', hint: 'Close up, a dot for each passenger walking from one station to another', on: true },
       { id: 'ships', label: 'Ships and gulls', hint: 'Close up, tankers and cargo ships passing through the Bosphorus, and gulls over the ferries', on: true },
-      { id: 'buses', label: 'Bus routes', hint: 'The 80 busiest İETT lines (İBB open data), and the buses passengers take between stations, moving by İETT’s schedule', on: false },
+      { id: 'busStops', label: 'Bus stops', hint: 'İETT’s bus stops, close up; click one for its next buses', on: true },
+      { id: 'buses', label: 'Bus routes', hint: 'Every street İETT’s buses take, stronger the more of them go there, and the buses on their way now, by its schedule', on: false },
       { id: 'incidents', label: 'Breakdowns', hint: 'A few vehicles break down each day; the ones behind them wait and the delays spread', on: true },
     ],
     (id, on) => {
@@ -105,7 +98,8 @@ export function createMenus(hub) {
       else if (id === 'landmarks') map.setLandmarksVisible(on);
       else if (id === 'pulses') trains.setPulses(on);
       else if (id === 'columns') columns?.setVisible(on);
-      else if (id === 'buses') showBusRoutes(on);
+      else if (id === 'buses') hub.showBusRoutes(on);
+      else if (id === 'busStops') hub.showBusStops(on);
       else if (id === 'flow' || id === 'walkers' || id === 'ships') {
         extras[id] = on;
         trains.redraw();
@@ -190,9 +184,13 @@ export function createMenus(hub) {
     // A place or street: the map goes there and asks whether to go from or to it (in the route
     // planner it fills the end being chosen: panel.routeEndFor).
     {
-      // İETT bus lines by their code (their panel).
-      buses: [...new Set(network.buses.map((l) => l.code))].map((code) => ({ code, name: busTitle(hub.buses?.names?.[code]) ?? '' })),
+      // İETT's bus lines and stops: their panels (while a route is planned, a stop is a place).
+      buses: { findLines, findStops },
       onBus: (code) => selectBus(code),
+      onStop: (stop) => {
+        if (hub.panel.view().kind === 'route') hub.panel.setRouteEnd(hub.panel.routeEndFor(null), hub.stopPoint(stop));
+        else hub.selectStop(stop);
+      },
       saved,
       onPlace: (place) => {
         const point = placePoint(place);

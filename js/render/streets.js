@@ -2,9 +2,10 @@
 // tiles drawn by a worker (streets.worker.js) from data/streets.bin (tools/build_streets.py,
 // OpenStreetMap), in the colours of the map's theme (css: --street-*).
 //
-// createStreets(svg) -> { render(z, x, y, part, size) -> Promise<object URL | null>,
+// createStreets(svg) -> { render(z, x, y, part, size, { bitmap }) -> Promise<object URL | null>,
 //   cancel(z, x, y, part), available }: null where the tile has no streets; the caller revokes
 //   the URL when it drops the tile. part: 'ground' (under the sea) or 'bridges' (over it).
+//   bitmap: an ImageBitmap instead of a URL (the 3D view, gl/tiles.js).
 //   available: false where workers can't draw (no OffscreenCanvas): no streets then.
 
 const URL_DATA = new URL('../../data/streets.bin', import.meta.url).href;
@@ -26,7 +27,7 @@ export function createStreets(svg) {
     worker.addEventListener('message', ({ data }) => {
       const done = pending.get(data.id);
       pending.delete(data.id);
-      done?.(data.blob ? URL.createObjectURL(data.blob) : null);
+      done?.(data.bitmap ?? (data.blob ? URL.createObjectURL(data.blob) : null));
     });
     worker.addEventListener('error', (e) => {
       e.preventDefault?.();
@@ -46,7 +47,7 @@ export function createStreets(svg) {
     });
   }
 
-  function render(z, x, y, part, size) {
+  function render(z, x, y, part, size, { bitmap = false } = {}) {
     if (!start()) return Promise.resolve(null);
     const id = next++;
     const key = `${z}/${x}/${y}/${part}`;
@@ -56,7 +57,7 @@ export function createStreets(svg) {
         if (ids.get(key) === id) ids.delete(key);
         resolve(url);
       });
-      worker.postMessage({ id, z, x, y, size, part, palette: palette(), url: URL_DATA });
+      worker.postMessage({ id, z, x, y, size, part, bitmap, palette: palette(), url: URL_DATA });
     });
   }
 

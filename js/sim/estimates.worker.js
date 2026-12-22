@@ -1,7 +1,7 @@
 // Web Worker for the estimates in estimates.js: gets the page's data once ("setup"), then
 // runs each estimate asked for and posts back its result (and progress, for suggestions).
 
-import { setCalendar } from './calendar.js';
+import { setCalendar, setCalendarMonth } from './calendar.js';
 import { createEstimateState, runEstimate, SAMPLES } from './estimates.js';
 
 let state = null;
@@ -13,7 +13,8 @@ self.addEventListener('message', async ({ data: m }) => {
     return;
   }
   if (m.type !== 'run') return;
-  setCalendar(m.calendar.monday, m.calendar.list); // (which days are holidays)
+  setCalendar(m.calendar.monday, m.calendar.list); // (which days are holidays, and the month)
+  setCalendarMonth(m.calendar.month);
   try {
     let posted = 0;
     const result = await runEstimate(state, m.kind, m.args, {

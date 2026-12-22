@@ -42,6 +42,25 @@ export function sideOf(lat, lng) {
   return lng > 28.98 ? ASIA : EUROPE;
 }
 
+// The middle of the Golden Horn, from the strait to its head: a straight walk between two places
+// near it can't cross it ([lat, lng]; from data/coastline.json).
+const HORN = [
+  [41.0185, 28.9978], [41.02, 28.976], [41.021, 28.9735], [41.0245, 28.965], [41.028, 28.9619], [41.031, 28.9586], [41.034, 28.9522],
+  [41.037, 28.9493], [41.04, 28.9474], [41.043, 28.9432], [41.046, 28.9399], [41.049, 28.9377], [41.052, 28.9391], [41.055, 28.943],
+  [41.058, 28.9476], [41.061, 28.9467], [41.064, 28.9449],
+];
+export function acrossHorn(a, b) {
+  if (Math.max(a.lat, b.lat) < 41.0185 || Math.min(a.lat, b.lat) > 41.064 || Math.max(a.lng, b.lng) < 28.9377 || Math.min(a.lng, b.lng) > 28.9978) return false;
+  const side = (p, q, r) => Math.sign((q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]));
+  const p = [a.lat, a.lng];
+  const q = [b.lat, b.lng];
+  for (let k = 0; k < HORN.length - 1; k++) {
+    const [r, s] = [HORN[k], HORN[k + 1]];
+    if (side(p, q, r) !== side(p, q, s) && side(r, s, p) !== side(r, s, q)) return true;
+  }
+  return false;
+}
+
 const km = (a, b) => Math.hypot((b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180) * 111.32, (b.lat - a.lat) * 110.57);
 
 const modeOf = (line) =>

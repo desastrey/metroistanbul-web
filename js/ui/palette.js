@@ -1,6 +1,6 @@
 // The command palette (⌘K, Ctrl+K, or Commands in the "⋯" menu): one box for everything. With
 // nothing typed it lists the app's commands, each with its key; typing finds commands, lines,
-// stations and İETT bus lines (by their code), and its last row hands the words to the top
+// stations, İETT's bus lines and stops (busSearch.js), and its last row hands the words to the top
 // search box, which also finds places and streets. Arrow keys and Enter or the pointer; Esc or a
 // click outside closes it.
 //
@@ -8,14 +8,16 @@
 // (labels already translated, asked again each time it opens: the theme's and the language's
 // labels change); lines: [{ code, label, name }]; stations: as createSearch's.
 
+import { findLines, findStops } from './busSearch.js';
 import { fold, makeStationMatcher } from './topbar.js';
-import { uniqueByLabel } from './labels.js';
-import { t as tr } from './i18n.js';
+import { announce } from './keyboard.js';
+import { lineLabel, uniqueByLabel } from './labels.js';
+import { t as tr, tn } from './i18n.js';
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const PALETTE_KEYS = MAC ? '⌘K' : 'Ctrl K';
 
-export function createPalette({ commands, lines, stations, buses = [], badge, onLine, onStation, onBus, onSearch }) {
+export function createPalette({ commands, lines, stations, badge, onLine, onStation, onBus, onStop, onSearch }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'palette';
   dialog.setAttribute('aria-label', tr('Commands'));
@@ -29,6 +31,7 @@ export function createPalette({ commands, lines, stations, buses = [], badge, on
   const input = document.createElement('input');
   Object.assign(input, { type: 'text', placeholder: tr('Type a command, a line or a station'), autocomplete: 'off', spellcheck: false });
   input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
   input.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-controls', 'palette-list');
   input.setAttribute('aria-label', tr('Type a command, a line or a station'));
@@ -43,6 +46,7 @@ export function createPalette({ commands, lines, stations, buses = [], badge, on
   list.id = 'palette-list';
   list.className = 'palette-list';
   list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', tr('Suggestions'));
   const foot = document.createElement('div');
   foot.className = 'palette-foot';
   for (const [k, label] of [['↑↓', tr('to choose')], ['↵', tr('to open')], ['esc', tr('to close')]]) {
@@ -56,7 +60,6 @@ export function createPalette({ commands, lines, stations, buses = [], badge, on
   document.body.append(dialog);
 
   const match = makeStationMatcher(stations);
-  const busKeys = buses.map((b) => ({ ...b, key: fold(b.code).replace(/ /g, '') }));
   const lineKeys = lines.map((l) => ({ ...l, key: fold(`${l.label} ${l.code} ${l.name}`), labelKey: fold(l.label) }));
   let rows = [];
   let active = 0;
@@ -82,16 +85,10 @@ export function createPalette({ commands, lines, stations, buses = [], badge, on
         const row = { kind: 'line', label: l.name, badges: [badge(l.code)], sub: tr('Line'), run: () => onLine(l.code) };
         (l.labelKey === ws.join(' ') ? exact : lineRows).push(row);
       }
-      const stationRows = match(q, 6).map((s) => ({ kind: 'station', label: s.name, trail: uniqueByLabel(s.lines).slice(0, 4).map(badge), run: () => onStation(s) }));
-      const code = ws.join('');
-      const busRows = /\d/.test(code)
-        ? busKeys
-            .filter((b) => b.key.startsWith(code))
-            .sort((a, b) => a.key.length - b.key.length || a.key.localeCompare(b.key))
-            .slice(0, 3)
-            .map((b) => ({ kind: 'bus', label: b.name || b.code, busCode: b.code, sub: tr('İETT bus'), run: () => onBus(b.code) }))
-        : [];
-      rows = [...exact, ...first, ...stationRows.slice(0, 2), ...lineRows.slice(0, 4), ...out, ...stationRows.slice(2), ...busRows].slice(0, 11);
+      const stationRows = match(q, 6).map((s) => ({ kind: 'station', label: s.name, trail: uniqueByLabel(s.lines).slice(0, 4).map(badge), says: uniqueByLabel(s.lines).map(lineLabel).join(', '), run: () => onStation(s) }));
+      const busRows = findLines(q, 3).map((b) => ({ kind: 'bus', label: b.name || b.code, busCode: b.code, sub: tr('İETT bus'), run: () => onBus(b.code) }));
+      const stopRows = findStops(q, 2).map((x) => ({ kind: 'stop', label: x.name, busCode: 'İETT', sub: tr('Bus stop'), run: () => onStop(x.stop) }));
+      rows = [...exact, ...first, ...stationRows.slice(0, 2), ...lineRows.slice(0, 4), ...out, ...stationRows.slice(2), ...busRows, ...stopRows].slice(0, 11);
       if (q.length >= 2) rows.push({ kind: 'search', label: tr('Find “{q}” on the map', { q }), sub: tr('Places and streets'), run: () => onSearch(q) });
     } else rows = out;
     active = 0;
@@ -106,6 +103,8 @@ export function createPalette({ commands, lines, stations, buses = [], badge, on
         li.id = `pl-${i}`;
         li.setAttribute('role', 'option');
         li.setAttribute('aria-selected', String(i === active));
+        // (its parts run together in the text; a key's sign says little)
+        li.setAttribute('aria-label', [r.badges?.map((b) => b.textContent).join(' ') ?? r.busCode, r.label, r.says ?? r.sub].filter(Boolean).join(', '));
         const lead = document.createElement('span');
         lead.className = 'pl-lead';
         if (r.badges) lead.append(...r.badges);
@@ -150,6 +149,7 @@ export function createPalette({ commands, lines, stations, buses = [], badge, on
     if (!rows.length) {
       const li = document.createElement('li');
       li.className = 'pl-empty';
+      li.setAttribute('role', 'presentation');
       li.textContent = tr('Nothing found');
       list.append(li);
     }
@@ -183,7 +183,12 @@ export function createPalette({ commands, lines, stations, buses = [], badge, on
     if (dialog.open) dialog.close();
   }
 
-  input.addEventListener('input', find);
+  let counting = 0;
+  input.addEventListener('input', () => {
+    find();
+    clearTimeout(counting);
+    counting = setTimeout(() => dialog.open && announce(rows.length ? tn(rows.length, '{n} result', '{n} results') : tr('Nothing found')), 700);
+  });
   input.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     if (e.key === 'ArrowDown') active = Math.min(active + 1, rows.length - 1);
@@ -196,10 +201,8 @@ export function createPalette({ commands, lines, stations, buses = [], badge, on
   dialog.addEventListener('click', (e) => {
     if (e.target === dialog) close(); // the backdrop
   });
-  // Esc closes only this (the dialog's own), not also the panel behind (main.js's Esc handlers).
-  dialog.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') e.stopPropagation();
-  });
+  // Esc closes only this (the dialog's own), not also the panel behind; no key does anything there.
+  dialog.addEventListener('keydown', (e) => e.stopPropagation());
   window.addEventListener(
     'keydown',
     (e) => {

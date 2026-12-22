@@ -209,9 +209,11 @@ export function transitCO2(plan, stations) {
     if (leg.kind === 'car') kg += leg.co2; // (to the car park: parkRide.js)
     if (onOwn(leg)) continue;
     let metres = 0;
-    for (let k = 1; k < leg.stops.length; k++) metres += metresBetween(stations.get(leg.stops[k - 1]), stations.get(leg.stops[k]));
+    const at = (id) => plan.points?.[id] ?? stations.get(id);
+    for (let k = 1; k < leg.stops.length; k++) metres += metresBetween(at(leg.stops[k - 1]), at(leg.stops[k]));
     const type = leg.kind === 'bus' ? 'iett' : leg.line.type;
-    kg += ((metres * (leg.kind === 'bus' ? ROAD_FACTOR : 1.1)) / 1000) * (CO2_PER_KM[type] ?? 0.05);
+    // (link: a bus from station to station, planner.js; the others stop every few hundred metres)
+    kg += ((metres * (leg.link ? ROAD_FACTOR : 1.1)) / 1000) * (CO2_PER_KM[type] ?? 0.05);
   }
   return kg;
 }

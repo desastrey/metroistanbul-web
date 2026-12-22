@@ -1,22 +1,30 @@
 // Side panel (bottom sheet on narrow screens) with these views:
 //   overview  — network-wide passenger statistics, busiest stations, fullest trains
 //   station   — waiting passengers, next train arrivals, lines and neighbors
-//   train     — line, direction, occupancy, next station
+//   train     — a vehicle: line, direction, occupancy, next station, its day
+//   depot     — how many vehicles are in it, the next ones out and in
 //   line      — a line's trains, service and stations
-//   bus       — an İETT bus line between rail stations (busPanel.js), and a bus of it
+//   bus       — an İETT bus line (busPanel.js), and a bus of it
+//   stop      — an İETT bus stop: its next buses
 //   route     — journey planner
 //   reach     — travel times from a station (and, in a what-if scenario, time saved)
 //   meet      — the fairest station for 2–4 people to meet
 //
 // Each view has a static part (built once) and a live part that refresh() re-renders
-// a few times per second. The live part is only replaced when its content changed,
-// so links in it stay clickable.
+// a few times per second, changing only what is different (dom.js patch): links in it stay
+// clickable, and the focus and a screen reader stay where they are.
+//
+// The focus (keyboard, screen readers) goes with the views: to a new one's title, back to the
+// link another was opened from, and out of the panel to where it had been before.
 
 import { onOwn } from '../sim/points.js';
+import { findSign, signOf } from './dom.js';
 import { t } from './i18n.js';
+import { byKeys, lastTarget, typing } from './keyboard.js';
 import { formatCount } from './labels.js';
 import { createNotices } from './panel/notices.js';
 import { createOverview } from './panel/overview.js';
+import { createFleetView } from './panel/fleet.js';
 import { createLineView } from './panel/line.js';
 import { createDrawView } from './panel/draw.js';
 import { createStationView } from './panel/station.js';
@@ -27,19 +35,20 @@ import { createRouteWays } from './panel/routeWays.js';
 import { createReachView } from './panel/reach.js';
 import { createMeetView } from './panel/meet.js';
 import { createNearView } from './panel/near.js';
-import { h, patch } from './panel/parts.js';
+import { h, keepFocus, patch } from './panel/parts.js';
 
 /**
  * ctx: {
  *   network, services, passengers,
  *   now(): sim time, trains(): current train list (from simulation.trainsAt)
  * }
- * handlers: { onSelectStation(station) (brought into view), onSelectTrain(tripId), onOverview(), onClose() }
+ * handlers: { onSelectStation(station) (brought into view), onSelectTrain(id: of a trip or a
+ * vehicle), onSelectDepot(id), onSelectBus(code, busId), onSelectStop(stop: busnet.js), onOverview(), onClose() }
  */
 export function createSidePanel(root, ctx, handlers) {
   // What the parts in js/ui/panel/ share: each takes this, and adds what the others use of it.
   const hub = {
-    ctx, handlers, refresh, root, show, smooth,
+    ctx, handlers, refresh, root, show, smooth, stayIn,
     get network() { return network; },
     get services() { return services; },
     get passengers() { return passengers; },
@@ -68,7 +77,12 @@ export function createSidePanel(root, ctx, handlers) {
   // (replaceChildren would turn a null child into the text "null".)
   // (first, the grip a phone's bottom sheet is dragged by: sheet.js; hidden on wide screens)
   const grip = h('div', { className: 'sheet-grip', role: 'button', tabIndex: 0, ariaLabel: t('Resize panel') });
-  const setRoot = (...nodes) => root.replaceChildren(grip, ...nodes.filter(Boolean));
+  const setRoot = (...nodes) => {
+    const had = root.contains(document.activeElement) && document.activeElement !== grip ? signOf(root, document.activeElement) : null;
+    root.replaceChildren(grip, ...nodes.filter(Boolean));
+    // (The same view again: the focus back on the control that had it, once all of it is there.)
+    if (had) queueMicrotask(() => document.activeElement === document.body && !arriving && (findSign(root, had) ?? titleEl())?.focus({ preventScroll: true }));
+  };
 
   let view = { kind: 'overview' };
   let liveEl = null;
@@ -96,10 +110,14 @@ export function createSidePanel(root, ctx, handlers) {
     if (st) return handlers.onSelectStation?.(stations.get(st.dataset.station));
     const tr = e.target.closest('[data-trip]');
     if (tr) return handlers.onSelectTrain?.(tr.dataset.trip);
+    const depot = e.target.closest('[data-depot]');
+    if (depot) return handlers.onSelectDepot?.(depot.dataset.depot);
     const ln = e.target.closest('[data-line]');
     if (ln) return handlers.onSelectLine?.(ln.dataset.line);
     const bus = e.target.closest('[data-bus]');
     if (bus) return handlers.onSelectBus?.(bus.dataset.bus);
+    const stop = e.target.closest('[data-stop]');
+    if (stop) return handlers.onSelectStop?.(Number(stop.dataset.stop));
     // Breakdown buttons in the train view (live content).
     const brk = e.target.closest('[data-breakdown]');
     if (brk) return ctx.breakDown?.(brk.dataset.trip2, Number(brk.dataset.breakdown));
@@ -114,6 +132,8 @@ export function createSidePanel(root, ctx, handlers) {
   });
 
   createNotices(hub); // js/ui/panel/notices.js
+
+  createFleetView(hub); // js/ui/panel/fleet.js
 
   createOverview(hub); // js/ui/panel/overview.js
 
@@ -145,8 +165,8 @@ export function createSidePanel(root, ctx, handlers) {
   // drawn again, a closed panel or reduced motion. Done here, at once, and not with
   // document.startViewTransition, which changes the page a frame later (main.js reads the panel
   // right after show()) and would also freeze the map under it.
-  const DEPTH = { overview: 0, line: 1, bus: 1, route: 1, meet: 1, near: 1, draw: 1, rider: 1, station: 2, reach: 3, train: 3 };
-  const viewKey = (v) => `${v.kind}:${v.station?.id ?? v.code ?? v.tripId ?? ''}`;
+  const DEPTH = { overview: 0, line: 1, bus: 1, route: 1, meet: 1, near: 1, draw: 1, rider: 1, station: 2, depot: 2, stop: 2, reach: 3, train: 3 };
+  const viewKey = (v) => `${v.kind}:${v.station?.id ?? v.code ?? v.vehicle ?? v.depot ?? v.stop ?? ''}`;
   function ghostOf(next) {
     if (!root.classList.contains('open') || root.children.length < 2 || reducedMotion() || viewKey(view) === viewKey(next)) return null;
     const back = (DEPTH[next.kind] ?? 1) < (DEPTH[view.kind] ?? 1);
@@ -176,7 +196,57 @@ export function createSidePanel(root, ctx, handlers) {
     return ghost;
   }
 
+  // ---- The focus ----
+  const titleEl = () => root.querySelector('.p-name');
+  let cameFrom = null; // the control outside the panel that opened it, or a view in it
+  const leftAt = new Map(); // view -> the control in it that opened another (dom.js signOf)
+  let arriving = null; // { back }: a view just opened, until the focus is in it
+  // Before the view changes: does the focus go along? Yes where someone moves about in the panel or
+  // with keys (a screen reader too); not out of a field in use elsewhere, nor because the map was
+  // clicked, or time went on.
+  function leave(next) {
+    const at = document.activeElement;
+    const from = lastTarget();
+    if (!from) return;
+    const inside = root.contains(at) || root.contains(from);
+    // (The view that is open already: only when it was picked again elsewhere, with keys.)
+    if (viewKey(view) === viewKey(next) && (next === view || inside || !byKeys())) return;
+    // (Nothing has the focus where a button was clicked in Safari, or a field was left: that one.)
+    const control = at !== document.body ? at : from.closest?.('button, a[href], input, select, summary, [tabindex]');
+    if (!inside && (next.kind === 'overview' || (next.kind === 'reach' && view.kind === 'reach') || typing(at) || at.matches('input') || (!byKeys() && from.closest?.('.stage')))) return;
+    if (root.contains(control)) leftAt.set(viewKey(view), signOf(root, control));
+    else if (control) cameFrom = control;
+    arriving = { back: byKeys() && (DEPTH[next.kind] ?? 1) < (DEPTH[view.kind] ?? 1) };
+  }
+  function arrive() {
+    if (!arriving || root.inert) return;
+    const sign = arriving.back ? leftAt.get(viewKey(view)) : null;
+    arriving = null;
+    const link = sign && findSign(root, sign);
+    if (link) link.focus();
+    else titleEl()?.focus({ preventScroll: true });
+  }
+  // Out of the panel again: to the control it was opened from, else the map.
+  function giveBack() {
+    const to = cameFrom;
+    cameFrom = arriving = null;
+    if (to?.isConnected && to.getClientRects().length && !to.closest('[inert]')) to.focus({ preventScroll: true });
+    else ctx.focusMap?.();
+  }
+  // Back to the overview with its button: to go on in the panel.
+  function stayIn() {
+    cameFrom = null;
+  }
+  // Esc: to the overview, and out of the panel if the view was opened from outside it.
+  function escape() {
+    const inside = root.contains(document.activeElement);
+    const deep = view.kind !== 'overview';
+    if (deep) handlers.onOverview?.();
+    if (inside && (cameFrom || !deep)) giveBack();
+  }
+
   function show(next) {
+    leave(next);
     const ghost = ghostOf(next);
     if (view.kind === 'draw' && next.kind !== 'draw') handlers.onDrawEnd?.();
     if (view.kind === 'bus' && (next.kind !== 'bus' || next.code !== view.code)) ctx.leaveBus?.(); // (its way and buses on the map)
@@ -193,9 +263,11 @@ export function createSidePanel(root, ctx, handlers) {
     view = next;
     if (view.kind === 'draw') hub.showDraw();
     else if (view.kind === 'station') hub.showStation(view.station);
-    else if (view.kind === 'train') hub.showTrain(view.tripId);
+    else if (view.kind === 'train') hub.showTrain(view.vehicle);
+    else if (view.kind === 'depot') hub.showDepot(view.depot);
     else if (view.kind === 'line') hub.showLine(view.code);
     else if (view.kind === 'bus') hub.showBus(view);
+    else if (view.kind === 'stop') hub.showBusStop(view);
     else if (view.kind === 'route') hub.showRoute(view);
     else if (view.kind === 'reach') hub.showReach(view.station);
     else if (view.kind === 'meet') hub.showMeet(view);
@@ -214,6 +286,7 @@ export function createSidePanel(root, ctx, handlers) {
       ghost.addEventListener('animationend', done, { once: true });
       setTimeout(done, 500);
     }
+    arrive();
   }
 
   function refresh() {
@@ -221,23 +294,23 @@ export function createSidePanel(root, ctx, handlers) {
     if (!root.classList.contains('open') || !liveEl) return;
     if (view.kind === 'overview' && hub.seaBox) patch(hub.seaBox, hub.seaContent());
     if (view.kind === 'station') patch(liveEl, hub.renderStationLive(view.station));
-    else if (view.kind === 'train') patch(liveEl, hub.renderTrainLive(view.tripId));
+    else if (view.kind === 'train') hub.updateTrain(view.vehicle);
+    else if (view.kind === 'depot') patch(liveEl, hub.renderDepotLive(view.depot));
     else if (view.kind === 'line') {
       patch(liveEl, hub.renderLineLive(lineByCode.get(view.code)));
       hub.updateMarey(lineByCode.get(view.code));
       hub.updateLoad();
-    } else if (view.kind === 'bus') {
-      patch(liveEl, hub.busV().live(view));
-      if (hub.busCharts?.isConnected) patch(hub.busCharts, hub.busV().charts(view));
-    } else if (view.kind === 'reach') patch(liveEl, hub.renderReachLive(view.station));
+    } else if (view.kind === 'bus') hub.updateBus(view);
+    else if (view.kind === 'stop') patch(liveEl, hub.busViews().stop.live(view));
+    else if (view.kind === 'reach') patch(liveEl, hub.renderReachLive(view.station));
     else if (view.kind === 'draw') hub.updateDraw();
     else if (view.kind === 'near') patch(liveEl, hub.renderNearLive(view));
     else if (view.kind === 'rider') patch(liveEl, hub.renderRiderLive());
     else if (view.kind === 'route') {
       // Missed the planned train? Plan again from now (not while it is being played).
-      if (!ctx.isPlaying?.() && !ctx.isGuiding?.() && hub.route.when.mode === 'now' && hub.route.plan && ctx.now() > hub.route.plan.leaveBy) hub.replan();
+      if (!ctx.isPlaying?.() && !ctx.isGuiding?.() && hub.route.when.mode === 'now' && hub.route.plan && ctx.now() > hub.route.plan.leaveBy) hub.replan(true);
     } else if (view.kind === 'meet') {
-      if (!ctx.isPlaying?.() && hub.meet.minute !== Math.floor(ctx.now() / 60)) hub.recomputeMeet();
+      if (!ctx.isPlaying?.() && hub.meet.minute !== Math.floor(ctx.now() / 60)) hub.recomputeMeet(true);
     }
     else {
       hub.patchOverview();
@@ -258,8 +331,8 @@ export function createSidePanel(root, ctx, handlers) {
       hub.crossMapAt = null;
       if (ctx.isPlaying?.() && (view.kind === 'route' || view.kind === 'meet')) return; // (the clock is the journey being played)
       if (ctx.isGuiding?.() && view.kind === 'route') return; // (the live journey keeps its own)
-      if (view.kind === 'route') hub.replan();
-      else if (view.kind === 'meet') hub.recomputeMeet();
+      if (view.kind === 'route') hub.replan(true);
+      else if (view.kind === 'meet') hub.recomputeMeet(true);
       else refresh();
     },
     view: () => view,
@@ -276,7 +349,7 @@ export function createSidePanel(root, ctx, handlers) {
       else if (view.kind === 'station') patch(liveEl, hub.renderStationLive(view.station));
       else if (view.kind === 'route') {
         // (round the lifts out of order: they may be other ones now)
-        if (hub.route.stepFree && hub.route.avoidLifts && !ctx.isGuiding?.() && !ctx.isPlaying?.() && hub.route.avoidAt !== (hub.equipment()?.at ?? null)) hub.replan();
+        if (hub.route.stepFree && hub.route.avoidLifts && !ctx.isGuiding?.() && !ctx.isPlaying?.() && hub.route.avoidAt !== (hub.equipment()?.at ?? null)) hub.replan(true);
         else patch(liveEl, hub.renderRouteLive());
       }
     },
@@ -294,7 +367,7 @@ export function createSidePanel(root, ctx, handlers) {
     },
     savedChanged() {
       if (view.kind === 'overview') { hub.myPlaces?.changed(); hub.syncTiles(); }
-      else if (view.kind === 'station') root.querySelector('.p-star')?.replaceWith(hub.starButton(view.station));
+      else if (view.kind === 'station') keepFocus(root, () => root.querySelector('.p-star')?.replaceWith(hub.starButton(view.station)));
       else if (view.kind === 'route' && hub.route.inputs) {
         for (const key of ['from', 'to']) if (document.activeElement !== hub.route.inputs[key]) hub.route.inputs[key].value = hub.endName(hub.route[key]);
       }
@@ -303,7 +376,7 @@ export function createSidePanel(root, ctx, handlers) {
     goTo: (kind) => hub.goTo(kind),
     // The car parks are in (main.js, data/parks.js), or how full they are right now.
     parksReady() {
-      if (view.kind === 'route' && !ctx.isGuiding?.() && !ctx.isPlaying?.()) hub.replan();
+      if (view.kind === 'route' && !ctx.isGuiding?.() && !ctx.isPlaying?.()) hub.replan(true);
       else this.parksChanged();
     },
     parksChanged() {
@@ -321,19 +394,26 @@ export function createSidePanel(root, ctx, handlers) {
       if (liveEl && view.kind === 'route') patch(liveEl, hub.renderRouteLive());
     },
     guideEnded() {
-      if (view.kind === 'route') hub.replan();
+      if (view.kind === 'route') hub.replan(true);
     },
     // The streets to walk along are in (main.js, sim/walkgraph.js): plan again along them.
     streetsReady() {
       hub.meet.cache?.clear();
-      if (view.kind === 'route') hub.replan();
+      if (view.kind === 'route') hub.replan(true);
       else if (view.kind === 'meet' && liveEl) patch(liveEl, hub.renderMeetLive());
+    },
+    // İETT's bus lines are in (main.js, sim/busnet.js): plan again with them.
+    busesReady() {
+      hub.meet.cache?.clear();
+      if (view.kind === 'route') hub.replan(true);
+      else if (view.kind === 'meet') hub.recomputeMeet(true);
+      else refresh();
     },
     // The roads to drive along are in (main.js, sim/roadgraph.js): the car's way along them.
     roadsReady() {
       if (view.kind !== 'route' || !liveEl) return;
       // (park and ride drives along them too: plan it again)
-      if ((hub.route.park || hub.route.parkWay) && !ctx.isGuiding?.() && !ctx.isPlaying?.()) return hub.replan();
+      if ((hub.route.park || hub.route.parkWay) && !ctx.isGuiding?.() && !ctx.isPlaying?.()) return hub.replan(true);
       patch(liveEl, hub.renderRouteLive());
       hub.showCarWay();
     },
@@ -359,6 +439,8 @@ export function createSidePanel(root, ctx, handlers) {
       hub.setEndpoint(hub.routeEndFor(focused), id);
     },
     isOpen: () => root.classList.contains('open'),
+    focus: () => titleEl()?.focus({ preventScroll: true }),
+    escape,
     // The crossings' arrows were taken off the map (its legend's ×, or critical stretches shown).
     crossMapOff() {
       hub.crossOnMap = false;
@@ -377,14 +459,21 @@ export function createSidePanel(root, ctx, handlers) {
       hub.updateLoad();
     },
     open() {
+      if (root.inert && !arriving && lastTarget() && byKeys() && !typing(document.activeElement)) {
+        cameFrom = document.activeElement;
+        arriving = { back: false };
+      }
       root.classList.add('open');
       root.inert = false;
       refresh();
+      arrive();
     },
     close() {
+      const had = root.contains(document.activeElement);
       ctx.showLoad?.(null);
       root.classList.remove('open');
       root.inert = true; // not focusable or clickable while slid away
+      if (had && byKeys()) giveBack();
     },
   };
 }

@@ -2,7 +2,9 @@
 
 import { REACH_BANDS, reachBand, SAVED_BANDS, savedBand } from '../../render/mapRenderer.js';
 import { lang, t, tn } from '../i18n.js';
+import { announce } from '../keyboard.js';
 import { formatCount } from '../labels.js';
+import { readable } from '../chartKeys.js';
 import { SVG_NS, h, hhmm, patch } from './parts.js';
 import { expose } from '../../share.js';
 
@@ -99,7 +101,7 @@ export function createReachView(hub) {
         ),
       ),
       accessChart(now.jobs, base?.jobs ?? null, name),
-      h('p', { className: 'p-note muted' }, t('The share of the area’s workplaces, and the people living there, reached by the fastest journey leaving now and a walk of up to 15 minutes from a station. Workplaces are an estimate: each district’s share, spread by the volume of its non-residential buildings (satellite data, GHSL 2020) and by the places of work mapped in OpenStreetMap. People: GHSL’s population grid, scaled to TÜİK’s district figures.')),
+      h('p', { className: 'p-note muted' }, t('The share of the area’s workplaces, and the people living there, reached by the fastest journey leaving now and a walk of up to 15 minutes from a station or bus stop. Workplaces are an estimate: each district’s share, spread by the volume of its non-residential buildings (satellite data, GHSL 2020) and by the places of work mapped in OpenStreetMap. People: GHSL’s population grid, scaled to TÜİK’s district figures.')),
     );
   }
 
@@ -133,7 +135,12 @@ export function createReachView(hub) {
     const legend = base
       ? h('div', { className: 'access-legend' }, h('span', {}, h('i', { className: 'sw' }), name), h('span', {}, h('i', { className: 'sw base' }), t('today')))
       : null;
-    return h('div', { className: 'chart access-chart-wrap' }, h('div', { className: 'chart-title' }, t('Workplaces reached, by minutes from here')), svg, legend, h('div', { className: 'chart-tip', hidden: true }));
+    const title = t('Workplaces reached, by minutes from here');
+    const readout = readable(svg, {
+      name: 'access', label: title, count: jobs.length, xAt: (m) => X(m) / W, start: 45,
+      textAt: (m) => t('{n} min', { n: m }) + ' · ' + share(jobs[m]) + (base ? ' · ' + t('today {p}', { p: share(base[m]) }) : ''),
+    });
+    return h('div', { className: 'chart access-chart-wrap' }, h('div', { className: 'chart-title' }, title), readout, legend, h('div', { className: 'chart-tip', hidden: true }));
   }
 
   function renderReachLive(station) {
@@ -161,6 +168,7 @@ export function createReachView(hub) {
     ];
   }
 
+  let saidFrom = null; // the station last said (the map, clicked, starts from another)
   function showReach(station) {
     hub.liveEl = h('div', { className: 'p-live' });
     let modes = null;
@@ -196,5 +204,7 @@ export function createReachView(hub) {
     }
     setRoot(header({ title: t('Travel times'), sub: t('From {name}', { name: station.name }), back: true }), shapeSeg, modes, hub.liveEl);
     patch(hub.liveEl, renderReachLive(station));
+    if (station !== saidFrom) announce(t('From {name}', { name: station.name }));
+    saidFrom = station;
   }
 }

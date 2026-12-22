@@ -4,9 +4,10 @@ import { encodeClosures } from '../data/closures.js';
 import { encodeDrawn } from '../data/drawn.js';
 import { dateOf, hasDates } from '../sim/calendar.js';
 import { WEEKDAYS } from '../sim/config.js';
+import { busNet } from '../sim/busnet.js';
 import { formatPoint, isPoint, parsePoint } from '../sim/points.js';
-import { busTitle } from '../ui/busPanel.js';
 import { t as tr } from '../ui/i18n.js';
+import { pressable } from '../ui/keyboard.js';
 import { lineLabel } from '../ui/labels.js';
 import { createPalette, PALETTE_KEYS } from '../ui/palette.js';
 import { DAY, wrap } from './page.js';
@@ -17,7 +18,7 @@ export function createLink(hub) {
     toggleSchematic, writeLink,
   });
   const {
-    badgeEl, bounds, clock, closedNowAll, dispatch, drawCtx, drawMode, drawn, drawnRun, dwell, fleets, frameLine, freeMiddle, geometry, linkState,
+    badgeEl, bounds, clock, closedNowAll, dispatch, drawCtx, drawMode, drawn, drawnRun, dwell, repairs, frameLine, freeMiddle, geometry, linkState,
     makePoint, nearMe, network, openedCodes, openMeet, openRoute, pastYear, prepareSchematic, saved, sea, selectBus, selectLine, selectStation,
     setSchematic, showOverview, showReach, showToast, startDraw, visibleFraction,
   } = hub;
@@ -44,6 +45,7 @@ export function createLink(hub) {
     if (view.kind === 'station') p.set('station', view.station.id);
     else if (view.kind === 'line') p.set('line', view.code);
     else if (view.kind === 'bus') p.set('bus', view.code);
+    else if (view.kind === 'stop') p.set('stop', busNet().code[view.stop]); // (İETT's number of it)
     else if (view.kind === 'reach') p.set('reach', view.station.id);
     else if (view.kind === 'route') {
       const r = hub.panel.route();
@@ -58,8 +60,8 @@ export function createLink(hub) {
       const ids = hub.panel.meetIds().map((x) => (isPoint(x) ? formatPoint(x).replace(',', ':') : x));
       if (ids.length) p.set('meet', ids.join(','));
     }
-    const fleetSpecs = Object.entries(fleets).map(([code, f]) => [code, f.total, f.maintenance].join('-'));
-    if (fleetSpecs.length) p.set('fleet', fleetSpecs.join(','));
+    const inRepair = Object.entries(repairs).map((x) => x.join('-'));
+    if (inRepair.length) p.set('repair', inRepair.join(','));
     if (hub.orders.length) p.set('orders', hub.orders.map((o) => [o.code, o.dir, o.day, o.start].join('-')).join(','));
     if (dispatch.size) p.set('dispatch', [...dispatch].join(','));
     if (openedCodes.size) p.set('open', [...openedCodes].join(','));
@@ -99,7 +101,7 @@ export function createLink(hub) {
       hub.initialView();
     }
   }
-  else if (linkState.bus && network.buses.some((l) => l.code === linkState.bus)) selectBus(linkState.bus, null, { frame: !linkState.map });
+  else if (linkState.bus && !pastYear) selectBus(linkState.bus, null, { frame: !linkState.map }); // (a bus stop: busLine.js loadBusNet)
   else if (linkState.reach && network.stations.has(linkState.reach)) showReach(network.stations.get(linkState.reach));
   else if (linkState.meet?.length) {
     const person = (id) => {
@@ -161,7 +163,7 @@ export function createLink(hub) {
       if (drawMode.active()) showOverview();
       else startDraw(drawn);
     }
-    if (e.key === 'Enter' && drawMode.active() && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLButtonElement)) drawCtx.run();
+    if (e.key === 'Enter' && drawMode.active() && !pressable(e.target)) drawCtx.run();
     if ((e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) {
       e.preventDefault();
       toggleSchematic();
@@ -205,7 +207,6 @@ export function createLink(hub) {
       ],
       lines: network.lines.map((l) => ({ code: l.code, label: lineLabel(l.code), name: l.name })),
       stations: [...network.stations.values()],
-      buses: [...new Set(network.buses.map((l) => l.code))].map((code) => ({ code, name: busTitle(hub.buses?.names?.[code]) ?? '' })),
       badge: badgeEl,
       onLine: (code) => selectLine(code),
       onStation: (station) => {
@@ -213,6 +214,7 @@ export function createLink(hub) {
         hub.viewport.flyTo(station.x, station.y, 8, ...freeMiddle());
       },
       onBus: (code) => selectBus(code),
+      onStop: (stop) => hub.selectStop(stop),
       onSearch: (q) => {
         const input = document.getElementById('search');
         input.value = q;

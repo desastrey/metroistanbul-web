@@ -145,7 +145,10 @@ export const CROWD = { every: 1800, window: 1800, from: 0.5, max: 0.6 };
 // a train. A bus holds `vehicle` people (a 12 m İETT bus); of that, `spare` is room for
 // people who leave the rail network for it (the rest are its own riders): closure
 // estimates fill buses only that far (closureImpact.js). Rough, not from data.
-export const BUS = { access: 150, penalty: 420, vehicle: 100, spare: 0.4 };
+// The route planner takes any İETT bus from stop to stop by its timetable (busnet.js, search.js):
+// one is at the stop `early` before it (it may be too), and a bus counts as `late` slower than a
+// train when journeys are compared: it keeps to its timetable less well.
+export const BUS = { access: 150, penalty: 420, vehicle: 100, spare: 0.4, early: 60, late: 180 };
 
 // Station crowding = waiting passengers for a direction ÷ one train's capacity
 // (the busiest direction counts). Tint starts at CROWD_TINT_FROM; fully red at 1,
@@ -171,7 +174,7 @@ export const WARMUP_SECONDS = 30 * 60;
 
 // ---- Real passenger numbers (data/ridership.json, ridership.js) ----
 export const RIDERSHIP = {
-  // Real first boardings for each simulated passenger: one for one (~3.9 million trips on a
+  // Real first boardings for each simulated passenger: one for one (~3.5 million trips on a
   // weekday), so every number shown is in people. Vehicle capacities (TRAIN_CAPACITY) are
   // divided by it too.
   scale: 1,
@@ -190,16 +193,29 @@ export const COMMUTE_SHARE = 0.8;
 // exp(-d / TRIP_LENGTH_KM) (with retries, so far-away trips still happen).
 export const TRIP_LENGTH_KM = 14;
 
-// ---- How far trips go on the network (trips.js) ----
-// A destination drawn for a trip is kept with probability exp(-cost / timeScale), cost =
-// travel time on the fastest route + changeCost per change of line (people mostly ride
-// one line: in İBB's data a weekday has ~4.3 million first boardings and only ~0.4
-// million transfer validations). After MAX_TRIES draws the cheapest one is taken.
-// changeCost is large because it stands for where people choose to go (mostly somewhere
-// on their own line), not for the time a change takes. Fitted on a weekday so each line
-// carries about what its validations say (sim/calibration.js against ridership.json
-// "lines"): 1.2 lines ridden per trip (1.85 with distance alone); with the share of the entries that
-// begin a trip (tools/fit_ridership.py) mean error ~10%, Marmaray ~1.15×, Metrobüs ~1.08×.
+// ---- Which stations people travel between (tripPairs.js) ----
+// The gates of every line can be matched with very different trips. These are the values that ask the
+// least of the gates' factors (numbers and network of 2025) among those with about 0.3 changes of line
+// a trip (İBB's model has 1.2 vehicles to a trip by public transport) and 17-18% of the trips crossing
+// the Bosphorus. That share is a judgment, as nobody publishes a count: it makes some 620,000 crossings
+// a weekday, 290,000 on the Marmaray (at most 150,000 in 2016, when it had only the five stations by
+// the strait), 185,000 on the Metrobüs (136,000 board it in Asia) and 160,000 on the ferries (178,000
+// board at the piers).
+export const TRIP_PAIRS = {
+  // A zone's people go to a station d km away with weight exp(-d / near), against `none` for not going
+  // to any, up to `reach` km.
+  walk: { near: 0.7, none: 1.5, reach: 5 },
+  evenly: 0.02, // this much of the average pair's trips go between any two stations
+  change: 0.09, // of the trips that would need another change of line, this share is made
+  // The bus along the same way: `start` seconds and the straight line at `kmh`, over the Bosphorus
+  // `strait` seconds more. Half take the train where it is as quick, a change counting `change`
+  // seconds; `spread`: how much quicker (s) it is where three in four do, roughly.
+  bus: { start: 900, kmh: 13, strait: 5400, change: 600, spread: 500 },
+  strait: 3, // trips across the Bosphorus, times the ones İBB's model and the above would give
+};
+
+// Without data/trips.bin (trips.js): a destination drawn for a trip is kept with probability
+// exp(-cost / timeScale), cost = travel time on the fastest route + changeCost per change of line.
 export const TRIP_CHOICE = { timeScale: 600, changeCost: 3000 };
 
 // ---- Breakdowns and delays (incidents.js) ----
@@ -223,4 +239,24 @@ export const INCIDENTS = {
   gapMax: 120,
   queueWindow: 4 * 3600, // look this far after the incident for trains that are held up
   maxQueue: 300,
+};
+
+// Vehicles between their trips (fleet.js), in seconds, by type of line.
+export const FLEET = {
+  // From the end of a trip to the start of the next one of the same vehicle, at least: the driver walks
+  // to the other end. Judgments; with them each line needs about as many trains as it has.
+  turn: { metro: 150, marmaray: 300, tram: 150, bus: 240, ferry: 300, funicular: 20, cablecar: 20 },
+  layover: 900, // one that would wait longer than this for its next trip goes to the depot,
+  away: 2400, // if another comes in time for that trip, or else for a wait of this long
+  spur: 7, // m/s along a depot's own tracks
+  ready: 60, // out of the depot, it stands at the terminus this long before its trip
+  rest: 300, // back in the depot, it can leave again after this
+  // A departure whose vehicle is late waits for it this long; later than that, a train standing in
+  // reserve in the depot is called (it sets off `call` after the fault), while the line has any. One that
+  // would leave later than that, and than halfway to the next one, doesn't run.
+  patience: 240,
+  call: 180,
+  hurry: 0.6, // a vehicle that is late turns round in this much of `turn`
+  gap: 90, // the least time between two leaving a terminus, where the timetable has that much
+  day: 4 * 3600, // the hour a day's vehicles change over to the next day's: the quietest one
 };

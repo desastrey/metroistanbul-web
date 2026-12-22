@@ -23,9 +23,9 @@ export function createHolidayPanel({ h, rowSummary, holidays }) {
   };
   const RUNS = { saturday: 'Trains, trams and ferries run to the Saturday schedule.', sunday: 'Trains, trams and ferries run to the Sunday schedule.' };
   const CROWDS = {
-    bayram: 'As many passengers as on the religious holiday of April 2024: no morning rush, the fullest hours in the afternoon and evening.',
-    national: 'As many passengers as on the national holiday of April 2024 (the 23rd).',
-    eve: 'As many passengers as on the eve of the religious holiday of April 2024: far fewer than on a weekday.',
+    bayram: 'As many passengers as on the religious holidays of 2025: no morning rush, the fullest hours in the afternoon and evening.',
+    national: 'As many passengers as on the national holidays of 2025.',
+    eve: 'As many passengers as on the eves of the religious holidays of 2025: far fewer than on a weekday.',
     sunday: 'As many passengers as on a Sunday.',
   };
 

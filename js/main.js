@@ -1,6 +1,7 @@
 import { createCity, seasonFor } from './render/city.js';
 import { createStationSites } from './render/stationSites.js';
-import { attachTracks, buildNetwork, loadBuses, loadBusStops, loadCoastline, loadConstruction, loadDemand, loadLandmarks, loadLinesData, loadPlaces, loadRidership, loadMeetSpots, loadTracks, loadTraffic } from './data/loader.js';
+import { createDepots } from './render/depots.js';
+import { attachTracks, buildNetwork, loadBuses, loadCoastline, loadConstruction, loadDemand, loadDepots, loadLandmarks, loadLinesData, loadPlaces, loadRidership, loadMeetSpots, loadTracks, loadTraffic } from './data/loader.js';
 import { carTrip } from './sim/car.js';
 import { SLOT } from './sim/loads.js';
 import { openProjects } from './data/scenario.js';
@@ -21,20 +22,21 @@ import { createViewport } from './render/viewport.js';
 import { PEOPLE_COLORS, createJourneyPlayer } from './render/journeyPlayer.js';
 import { createGuide } from './ui/guide.js';
 import { createReminders } from './ui/reminders.js';
-import { busesAt } from './sim/busFleet.js';
+import { busById, busesAt } from './sim/busFleet.js';
+import { busNet } from './sim/busnet.js';
 import { loadWalkGraph } from './sim/walkgraph.js';
 import { loadRoadGraph } from './sim/roadgraph.js';
 import { configureDispatch } from './sim/dispatch.js';
 import { signalLayer, flowLayer, gullLayer, shipLayer, walkerLayer } from './render/extras.js';
 import { createSimulation } from './sim/simulation.js';
 import { buildServices, insideWindow, nightMetroAfter } from './sim/scheduler.js';
-import { dateOf, dayKey, dayOf, hasDates, holidayOf, mondayOf, setCalendar } from './sim/calendar.js';
+import { dateOf, dayKey, dayOf, hasDates, holidayOf, mondayOf, setCalendar, setCalendarMonth } from './sim/calendar.js';
 import { holidayOn, holidaysFrom } from './data/holidays.js';
 import { createClock } from './sim/clock.js';
 import { BASE_SPAWN_RATE, SERVICE_HOURS, SPEEDS, WARMUP_SECONDS, WEEKDAYS } from './sim/config.js';
 import { useDemandCurve } from './sim/demand.js';
 import { createRouter } from './sim/routing.js';
-import { createPlanner } from './sim/planner.js';
+import { createPlanner, timesOf } from './sim/planner.js';
 import { readAccess } from './sim/access.js';
 import { distanceFare, todayInIstanbul } from './sim/fares.js';
 import { isPoint } from './sim/points.js';
@@ -66,6 +68,7 @@ import { createDrawing } from './app/drawing.js';
 import { createCritical } from './app/critical.js';
 import { createAccessView } from './app/accessView.js';
 import { createFollow } from './app/follow.js';
+import { createView3d } from './app/view3d.js';
 import { createRecording } from './app/recording.js';
 import { createTour } from './app/tour.js';
 import { createNearMe } from './app/nearMe.js';
@@ -73,14 +76,15 @@ import { createLiveFaults } from './app/liveFaults.js';
 import { createClosuresMap } from './app/closuresMap.js';
 import { createLink } from './app/link.js';
 import { createTimelineView } from './app/timeline.js';
+import { createMapKeys } from './app/mapKeys.js';
 import { DAY, hideTooltip, keepForOffline, LOW, NARROW, PANEL_REFRESH_MS, PANEL_WIDTH, panelEl, panelToggle, readLink, showError, showTooltip, svg, TRAIN_HIT_PX, wrap } from './app/page.js';
 
 async function main() {
   // What the parts in js/app/ share: each takes this, and adds what the others use of it.
   const hub = {
-    berthOf, clearFocus, closureName, draw, drawCity, frame, frameBox, frameLine, freeMiddle, goRealTime, incidentsChanged, isRealTime, jumpTo,
-    plannerFor, revealPoint, selectLine, setClosures, setFollow, setPanelOpen, setScenario, setTilt, showFocus, showToast, updateCrowding,
-    updateDaylight, updateWeatherLook, vehicles, visibleFraction, warmUp,
+    berthOf, clearFocus, closureName, coveredEdges, draw, drawCity, frame, frameBox, frameLine, freeMiddle, goRealTime, incidentsChanged, isRealTime, jumpTo,
+    drawInView, plannerFor, revealPoint, selectLine, setClosures, setFollow, setPanelOpen, setScenario, showFocus, showToast, updateCrowding,
+    updateDaylight, updateWeatherLook, vehicles, visibleFraction, warmUp, zoomToDepot,
     get linkState() { return linkState; },
     get coastline() { return coastline; },
     get construction() { return construction; },
@@ -124,7 +128,7 @@ async function main() {
     get goHome() { return goHome; },
     get stillFitted() { return stillFitted; },
     get sim() { return sim; },
-    get fleets() { return fleets; },
+    get repairs() { return repairs; },
     get orders() { return orders; },
     get dwell() { return dwell; },
     get dispatch() { return dispatch; },
@@ -150,7 +154,9 @@ async function main() {
     get focusedLine() { return focusedLine; },
     get LINE_MIN_SPAN() { return LINE_MIN_SPAN; },
     get columns() { return columns; },
-    get tiltOn() { return tiltOn; },
+    get landmarks() { return landmarks; },
+    get mapStreets() { return mapStreets; },
+    get city() { return city; },
     get lineLegend() { return lineLegend; }, set lineLegend(v) { lineLegend = v; },
     get banner() { return banner; },
     get vehicleById() { return vehicleById; },
@@ -169,8 +175,9 @@ async function main() {
   let traffic;
   let meetSpotsData;
   let timetables;
+  let depots;
   try {
-    [raw, coastline, tracks, construction, places, demand, landmarks, ridership, buses, traffic, meetSpotsData, timetables] = await Promise.all([loadLinesData(), loadCoastline(), loadTracks(), loadConstruction(), loadPlaces(), loadDemand(), loadLandmarks(), loadRidership(), loadBuses(), loadTraffic(), loadMeetSpots(), loadTimetables()]);
+    [raw, coastline, tracks, construction, places, demand, landmarks, ridership, buses, traffic, meetSpotsData, timetables, depots] = await Promise.all([loadLinesData(), loadCoastline(), loadTracks(), loadConstruction(), loadPlaces(), loadDemand(), loadLandmarks(), loadRidership(), loadBuses(), loadTraffic(), loadMeetSpots(), loadTimetables(), loadDepots()]);
   } catch (err) {
     console.error(err);
     showError(err);
@@ -275,12 +282,35 @@ async function main() {
   let viewport;
   let hiddenNow = new Set(); // lines hidden in the lines menu
   let sites = null;
+  let yards = null; // the depots
   let city = null;
   function drawCity() {
-    city?.update(viewport.visibleBox(0.15), viewport.unitsPerPixel(), wrap.classList.contains('tilt'));
+    city?.update(viewport.visibleBox(0.15), viewport.unitsPerPixel());
+  }
+  // What is drawn for the part of the map in view only.
+  function drawInView() {
+    drawSites();
+    drawCity();
   }
   function drawSites() {
     sites?.draw(viewport.visibleBox(0.1), viewport.unitsPerPixel(), hiddenNow);
+    yards?.draw(viewport.visibleBox(0.1), viewport.unitsPerPixel(), hiddenNow);
+    hub.drawBusStops?.();
+    updateDepots();
+  }
+  // How many vehicles are in each depot now.
+  function updateDepots() {
+    if (!yards?.inView() || svg.classList.contains('schematic')) return;
+    yards.choose(panel.view().depot ?? null);
+    yards.update(sim.fleet.stockAt(clock.time));
+  }
+  function zoomToDepot(id) {
+    const at = yards?.at(id);
+    if (!at) return;
+    hub.schematicWait = false;
+    hub.setSchematic(false, { animate: false });
+    const metresPerPx = viewport.unitsPerPixel() * bounds.metresPerUnit;
+    viewport.flyTo(at.x, at.y, viewport.getView().zoom * Math.max(1, metresPerPx / 2.5), ...freeMiddle());
   }
   function zoomToSite(point) {
     const { lng, lat } = point;
@@ -315,6 +345,7 @@ async function main() {
   svg.addEventListener('pointerdown', () => (pressedEnd = panel?.routeFocusedEnd() ?? null), true);
 
   const map = renderMap(svg, network, {
+    linkRoad: (leg) => hub.busLinkRoad(leg),
     coastline,
     construction: construction.filter((c) => !openedCodes.has(c.code)),
     places,
@@ -343,8 +374,9 @@ async function main() {
   // Map tiles under the network, loaded for the view each time the map settles (below,
   // onChange): terrain and satellite from the web, the standard and clean maps' streets
   // drawn by the app (render/streets.js), again in the new colours when the theme changes.
+  const mapStreets = createStreets(svg);
   const basemap = createBasemap({
-    streets: createStreets(svg),
+    streets: mapStreets,
     svg,
     ...map.tileLayers,
     project: bounds.project,
@@ -358,7 +390,10 @@ async function main() {
   // pan-and-zoom profile).
   const basemapView = () => ({ ...viewport.origin(), ...viewport.size() });
   // (the theme picked, or the system's when it is on Auto)
-  const redrawStreets = () => requestAnimationFrame(() => basemap.redraw());
+  const redrawStreets = () => requestAnimationFrame(() => {
+    basemap.redraw();
+    hub.showHomes?.();
+  });
   new MutationObserver(redrawStreets).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', redrawStreets);
   // Map tiles: when the map settles, and every TILE_EVERY ms while it only pans (following a
@@ -448,16 +483,21 @@ async function main() {
     // While a gesture runs (settled false) the map is only moved and scaled as a picture;
     // stations, names and line offsets are laid out again once it settles. Vehicles are
     // drawn on their own canvas every frame anyway, so they follow at once.
-    onChange: (upp, zoom, settled, ended) => {
+    // (step: 'near' or 'far' from the last one, on the way: for the 3D view, which draws the map itself.)
+    onChange: (upp, zoom, settled, ended, step) => {
       hub.trains.setScale(upp, zoom);
       hub.updateScaleBar(upp);
       // (Tiles of a closer zoom level once the gesture ends; of a farther one at once, or
       // hundreds of fine tiles would be drawn tiny meanwhile.)
       updateTiles(ended || (settled && settledUpp !== null && upp > settledUpp));
+      if (step) {
+        map.setScale(upp, zoom, true);
+        if (step === 'far') drawInView();
+        else drawCity();
+      }
       if (!settled) return;
       map.setScale(upp, zoom);
-      drawSites();
-      drawCity();
+      drawInView();
       scheduleUrlUpdate();
     },
     onHome: () => goHome(true),
@@ -512,16 +552,18 @@ async function main() {
   for (const ev of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, () => (userMoved = true), { once: true, capture: true, passive: true });
 
   // ---- Simulation ----
-  const sim = createSimulation(network, timedClosures);
+  const { repairs } = linkState; // trains in maintenance, by line
+  // (Where the trains of a past year were kept, and how many there were, isn't known.)
+  if (pastYear) depots = null;
+  const sim = createSimulation(network, timedClosures, depots, repairs);
   const simRidership = closure ? moveRidership(ridership, closure.substitutes) : ridership;
   const requestedDispatch = new Set(linkState.dispatch);
   const curtailed = new Set([
     ...serviceChanges.filter((c) => c.stretch).map((c) => c.line),
     ...(closure?.applied ?? []).map((c) => c.line).filter(Boolean),
   ]);
-  const fleets = linkState.fleets;
   let orders = linkState.orders ?? [];
-  const dispatchable = pastYear ? new Set() : configureDispatch(sim.services, simRidership, requestedDispatch, curtailed, orders, fleets);
+  const dispatchable = pastYear ? new Set() : configureDispatch(sim.services, simRidership, requestedDispatch, curtailed, orders, repairs, sim.fleet);
   orders = orders.filter((o) => dispatchable.has(o.code));
   const dwell = new Set(linkState.dwell.filter((code) => dispatchable.has(code)));
   for (const svc of sim.services) if (dwell.has(svc.line.code)) svc.boarding = new Map();
@@ -530,7 +572,9 @@ async function main() {
   for (const s of timed.skipped) console.warn(`Closure ${closureKey(s.closure)} ignored — ${s.reason}`);
   const closedNowAll = [...(closure?.applied ?? []), ...timed.applied]; // every closure in effect, all day or not
   const router = createRouter(network, sim.services); // passengers' route choice
-  const planner = createPlanner(network, sim.services, { closed: timed }); // timetable journeys: route planner, travel times
+  // Timetable journeys: route planner, travel times.
+  const planOptions = { closed: timed, place: (p) => hub.stopPoint(p.stop) };
+  const planner = createPlanner(network, sim.services, planOptions);
   // Other ways that may cost less (sim/fares.js), for the route planner: fewer changes, and
   // without the distance-priced Marmaray and Metrobüs; made the first time they're asked for
   // (step-free ones for a step-free journey).
@@ -540,9 +584,9 @@ async function main() {
     if (!cheapPlanners.has(stepFree)) {
       const flat = sim.services.filter((s) => !distanceFare(s.line));
       cheapPlanners.set(stepFree, [
-        createPlanner(network, sim.services, { transferWeight: 1200, stepFree, closed: timed }),
-        createPlanner(network, flat, { stepFree, closed: timed }),
-        createPlanner(network, flat, { transferWeight: 1200, stepFree, closed: timed }),
+        createPlanner(network, sim.services, { ...planOptions, transferWeight: 1200, stepFree }),
+        createPlanner(network, flat, { ...planOptions, stepFree }),
+        createPlanner(network, flat, { ...planOptions, transferWeight: 1200, stepFree }),
       ]);
     }
     return cheapPlanners.get(stepFree).map((p) => p.plan(from, to, t, opts)).filter(Boolean);
@@ -553,7 +597,7 @@ async function main() {
   const planners = new Map([['0|0', planner]]);
   function plannerFor(opts) {
     const key = `${opts?.fewChanges ? 1 : 0}|${opts?.stepFree ? 1 : 0}`;
-    if (!planners.has(key)) planners.set(key, createPlanner(network, sim.services, { transferWeight: opts?.fewChanges ? 1200 : undefined, stepFree: Boolean(opts?.stepFree), closed: timed }));
+    if (!planners.has(key)) planners.set(key, createPlanner(network, sim.services, { ...planOptions, transferWeight: opts?.fewChanges ? 1200 : undefined, stepFree: Boolean(opts?.stepFree) }));
     return planners.get(key);
   }
   // (Passengers of a closed station board at the open one they walk to.)
@@ -598,14 +642,15 @@ async function main() {
   // still while it's paused (the vehicles follow the clock itself).
   let motionMs = 0;
   const geoMap = () => !svg.classList.contains('schematic') && !svg.classList.contains('morphing');
+  sim.fleet.showOn(bounds.project, geoMap); // (the way to a depot, where it is)
   // Journeys played on the map (created with the clock, below): its layer over the vehicles.
   let player = null;
   let playClosedPanel = false; // on a phone the panel (a bottom sheet) makes room while it plays
-  const playerLayer = { over: true, draw: (env) => player?.layer.draw(env) };
+  const playerLayer = { over: true, on: () => Boolean(player?.playing()), draw: (env) => player?.layer.draw(env) };
   // The live journey (ui/guide.js, made with the clock): you on the map, over the vehicles.
   let guide = null;
   let guideClosedPanel = false;
-  const guideLayer = { over: true, draw: (env) => guide?.layer.draw(env) };
+  const guideLayer = { over: true, on: () => Boolean(guide?.active()), draw: (env) => guide?.layer.draw(env) };
   city = createCity(svg, bounds, traffic, extras, () => ({
     time: clock.time, motion: hub.reducedMotionOn ? 0 : motionMs, night: Math.max(0, hub.lastNight),
     visible: geoMap() && !player?.playing() && !pastYear,
@@ -623,11 +668,11 @@ async function main() {
     guideLayer,
   ]);
   // Real boardings set how many trips start when (the clock's demand curve, overview).
-  if (passengers.ridership) useDemandCurve((t) => passengers.ridership.rate(t) / BASE_SPAWN_RATE);
+  if (passengers.ridership) useDemandCurve((t) => passengers.ridership.rate(t) / BASE_SPAWN_RATE, passengers.ridership.peakRate() / BASE_SPAWN_RATE);
   // Estimates that route thousands of trips (a new line's riders, what closures cost,
   // suggested lines) run in a worker on copies of these networks (sim/estimates.js).
   const estimator = createEstimator({
-    current: { data: closure?.data ?? scenario.data, tracks, ridership: simRidership, dispatch: [...dispatch], orders, fleets },
+    current: { data: closure?.data ?? scenario.data, tracks, ridership: simRidership, dispatch: [...dispatch], orders, repairs, depots },
     before: closedNowAll.length ? { data: scenario.data, tracks: scenario.tracks, ridership } : null,
     closures: timedClosures,
     today: scenario.opened.length || pastYear ? { data: live.data, tracks: baseTracks } : null,
@@ -645,7 +690,8 @@ async function main() {
   // the same minute of the week).
   const minuteNow = () => `${dayKey(Math.floor(clock.time / DAY))}|${Math.floor(clock.time / 60)}`;
   // Breakdowns and the delays behind them (random ones each day, or set off from a train panel).
-  const incidents = createIncidents(sim.services, { random: true });
+  // One reaches the next trips of the vehicles it delays (sim/fleet.js).
+  const incidents = createIncidents(sim.services, { random: true, fleet: sim.fleet });
 
   createSchematicMap(hub); // js/app/schematicMap.js
 
@@ -657,17 +703,21 @@ async function main() {
     const baseNetwork = buildNetwork(live.data);
     attachTracks(baseNetwork, baseTracks); // running times along the track, as in the main network
     const baseServices = buildServices(baseNetwork);
-    const basePlanner = createPlanner(baseNetwork, baseServices);
+    const baseOptions = { ...planOptions, closed: null };
+    const basePlanner = createPlanner(baseNetwork, baseServices, baseOptions);
     let baseFreePlanner = null; // (step-free journeys, made when first asked for)
-    const basePlannerFor = (opts) => (opts?.stepFree ? (baseFreePlanner ??= createPlanner(baseNetwork, baseServices, { stepFree: true })) : basePlanner);
+    const basePlannerFor = (opts) => (opts?.stepFree ? (baseFreePlanner ??= createPlanner(baseNetwork, baseServices, { ...baseOptions, stepFree: true })) : basePlanner);
     const impacts = new Map(); // line code -> estimate (a promise) for the day type it was made for
     const has = (id) => baseNetwork.stations.has(id);
-    let baseReach = null; // { id, minute, times }
-    let basePointReach = null; // the same from a station's place, for one today's network hasn't got
-    const baseTimes = (id) => {
+    // Today's from a station (planner.reachAll); one today's network hasn't got: from its place,
+    // walking to today's stations.
+    let baseReach = null; // { id, minute, all, times }
+    const baseFrom = (id) => {
       const minute = minuteNow();
-      if (!baseReach || baseReach.id !== id || baseReach.minute !== minute) baseReach = { id, minute, times: has(id) ? basePlanner.reach(id, clock.time) : new Map() };
-      return baseReach.times;
+      if (baseReach?.id === id && baseReach.minute === minute && baseReach.all.net === busNet()) return baseReach;
+      const { lat, lng } = network.stations.get(id);
+      const all = basePlanner.reachAll(has(id) ? id : { lat, lng }, clock.time);
+      return (baseReach = { id, minute, all, times: has(id) ? timesOf(all) : new Map() });
     };
     whatIf = {
       names: scenario.opened.map((o) => (drawnIndex(o.code) >= 0 ? o.name : o.code)).join(' + '),
@@ -682,16 +732,8 @@ async function main() {
         return impacts.get(key);
       },
       past: pastYear, // timeline: today's network is the faster one
-      // Today's travel times from a station (planner.reach), and its stations (sim/access.js); a
-      // station today's network hasn't got: from its place, walking to today's stations.
-      reachBase(id) {
-        if (has(id)) return baseTimes(id);
-        const minute = minuteNow();
-        const st = network.stations.get(id);
-        if (!st) return new Map();
-        if (!basePointReach || basePointReach.id !== id || basePointReach.minute !== minute) basePointReach = { id, minute, times: basePlanner.reach({ lat: st.lat, lng: st.lng }, clock.time) };
-        return basePointReach.times;
-      },
+      // Today's travel times from a station (planner.reachAll), and its stations (sim/access.js).
+      reachBase: (id) => baseFrom(id).all,
       baseStations: baseNetwork.stations,
       // Today's journey ({ duration }) or null when it isn't possible today.
       plan: (from, to, t = clock.time, opts = {}) => ((isPoint(from) || has(from)) && (isPoint(to) || has(to)) ? basePlannerFor(opts).plan(from, to, t, opts) : null),
@@ -699,7 +741,7 @@ async function main() {
       // In a past year: Map(stationId -> seconds faster today; Infinity: out of reach then).
       reachSaved(id) {
         const now = hub.reachTimes(id);
-        const base = baseTimes(id);
+        const base = baseFrom(id).times;
         const saved = new Map();
         if (pastYear) {
           for (const [sid, s] of base) if (network.stations.has(sid)) saved.set(sid, now.has(sid) ? Math.max(0, now.get(sid) - s) : Infinity);
@@ -716,6 +758,9 @@ async function main() {
   const opening = istanbulNow();
   const startDate = pastYear ? null : (linkState.date ?? (linkState.weekday === undefined ? opening.date : null));
   setCalendar(startDate && mondayOf(startDate));
+  // Month of the year: the light (sunrise and sunset) and how many people travel depend on it.
+  let month = startDate ? Number(startDate.slice(5, 7)) : (linkState.month ?? new Date().getMonth() + 1);
+  setCalendarMonth(month);
   const weekday = startDate ? dayOf(startDate) : (linkState.weekday ?? opening.wd);
   const start = weekday * DAY + (linkState.t ?? opening.tod);
   const clock = createClock({ start, speed: 1, playing: true });
@@ -725,6 +770,8 @@ async function main() {
     clock,
     vehicles: () => hub.trainList,
     legRoad: (leg, plan) => map.legRoad(leg, plan),
+    busAt: (leg, t) => hub.busLegAt(leg, t),
+    busAt: hub.busLegAt,
     jumpTo: (t) => jumpTo(t, true),
     // (in the part of the map nothing floats over: the panels, and the player's own box)
     frame: (b) => {
@@ -740,10 +787,12 @@ async function main() {
     lineLabel,
     viewOk: () => ['route', 'meet'].includes(panel?.view().kind),
     syncClock: () => controls.sync(),
-    onStop: () => {
+    // (had: the focus was in its display, which has gone)
+    onStop: (had) => {
       if (playClosedPanel) setPanelOpen(true);
       playClosedPanel = false;
       panel?.refresh();
+      if (had) hub.restFocus();
     },
   });
   // Reminders on the simulation clock (ui/reminders.js), and the live journey that sets them.
@@ -753,6 +802,8 @@ async function main() {
     clock,
     vehicles: () => hub.trainList,
     legRoad: (leg, plan) => map.legRoad(leg, plan),
+    busAt: (leg, t) => hub.busLegAt(leg, t),
+    stopPoint: (id) => hub.stopPoint(id),
     wrap,
     t: tr,
     lineLabel,
@@ -770,10 +821,11 @@ async function main() {
       hub.trains.redraw();
       panel?.guidePlan(plan);
     },
-    onStop: () => {
+    onStop: (had) => {
       if (guideClosedPanel) setPanelOpen(true);
       guideClosedPanel = false;
       panel?.guideEnded();
+      if (had) hub.restFocus();
     },
     onTrip: (id) => {
       if (!hub.trainList.some((x) => x.id === id)) return;
@@ -788,8 +840,6 @@ async function main() {
 
   // Night hours without metro, shaded on the time slider (none after a night-metro night).
   const metroOpen = Number(SERVICE_HOURS.metro[0].slice(0, 2)) * 60 + Number(SERVICE_HOURS.metro[0].slice(3));
-  // Month of the year: only the light (sunrise and sunset) depends on it.
-  let month = startDate ? Number(startDate.slice(5, 7)) : (linkState.month ?? new Date().getMonth() + 1);
   let sun = sunTimes(midMonthDay(month));
   const controls = createControls(document.getElementById('sim-controls'), {
     clock,
@@ -816,6 +866,7 @@ async function main() {
 
   function setMonth(m) {
     month = m;
+    setCalendarMonth(m);
     if (extras.seasons) svg.dataset.season = seasonFor(m);
     controls.setMonth(m);
     hub.sea.setMonth(m); // the month's chances of fog and gales
@@ -829,6 +880,7 @@ async function main() {
   // Other dates for the days of the simulation (a Monday's, or null: none).
   function useCalendar(monday) {
     setCalendar(monday);
+    incidents.newDays();
     controls.redrawDay();
     hub.sea.restart();
     hub.reach = null;
@@ -868,7 +920,7 @@ async function main() {
   const WARM_STEP = 5; // s simulated at a time
   function warmUp(t) {
     incidents.ensure(t);
-    if (hub.sea.ensure(t)) passengers.weatherChanged();
+    if (hub.sea.ensure(t)) hub.boatsChanged();
     paxTime = t - WARMUP_SECONDS;
     warmSince = performance.now();
   }
@@ -1026,33 +1078,6 @@ async function main() {
 
   createAccessView(hub); // js/app/accessView.js
 
-  // The bus stops of each link by name (data/busstops.json), fetched the first time a bus panel
-  // asks: link -> { names (per stop of its path), secs (seconds from its first station), rail:
-  // Map(station id -> its stop) } or null (not loaded yet, or none).
-  let busStops = null; // "code/dir" -> that
-  let busStopsAsked = false;
-  function busStopsOf(link) {
-    if (!busStopsAsked && buses?.links) {
-      busStopsAsked = true;
-      loadBusStops().then((data) => {
-        if (!data?.links) return;
-        busStops = new Map();
-        buses.links.forEach((l, k) => {
-          const d = data.links[k];
-          if (!d || d.code !== l.code || d.dir !== l.dir || d.stops.length !== l.path?.length) return; // (built apart from buses.json)
-          let s = 0;
-          busStops.set(`${l.code}/${l.dir}`, {
-            names: d.stops.map((n) => data.names[n]),
-            secs: Int32Array.from(l.path, (p) => (s += p[2])),
-            rail: new Map(l.stops.map(([id], i) => [id, d.rail[i]])),
-          });
-        });
-        if (panel.view().kind === 'bus') panel.refresh();
-      });
-    }
-    return busStops?.get(`${link.code}/${link.dir}`) ?? null;
-  }
-
   panel = createSidePanel(
     panelEl,
     {
@@ -1062,8 +1087,13 @@ async function main() {
       passengers,
       now: () => clock.time,
       trains: () => hub.trainList,
+      // Between two trips, or on their way from or to the depot (sim/fleet.js).
+      idle: () => hub.idleList,
+      vehicle: (id) => hub.trainList.find((x) => x.unit === id || x.id === id) ?? hub.idleList.find((x) => x.id === id) ?? null,
+      fleet: sim.fleet,
+      depots,
       preview: hub.trains.preview,
-      dispatchable, dispatch, orders, fleets, dwell,
+      dispatchable, dispatch, orders, repairs, dwell,
       toggleDwell(code) {
         if (dwell.has(code)) dwell.delete(code);
         else dwell.add(code);
@@ -1076,9 +1106,9 @@ async function main() {
         return { night: hour < sun.sunrise || hour >= sun.sunset,
           weather: fog === 'true' ? 'fog' : rain === 'true' ? 'rain' : 'clear' };
       },
-      setFleet(code, fleet) {
-        if (fleet) fleets[code] = fleet;
-        else delete fleets[code];
+      setRepair(code, trains) {
+        if (trains) repairs[code] = trains;
+        else delete repairs[code];
         hub.writeLink();
         location.reload();
       },
@@ -1102,12 +1132,12 @@ async function main() {
         hub.writeLink();
         location.reload();
       },
-      // İETT buses (ui/busPanel.js): one line's on the way now (ids as on the map), the lines'
-      // names, and the panel left (its way and buses off the map).
-      busesOf: (code) => busesAt(network, clock.time, null, null, (l) => l.code === code),
-      busNames: () => buses?.names ?? {},
-      busStopsOf,
+      // İETT buses (ui/busPanel.js): one line's on the way now (ids as on the map), another way of it
+      // on the map, and the panel left (its way and buses off the map); a stop as a point.
+      busesOf: (code) => busesAt(busNet(), clock.time, bounds.project, { code }),
+      showBusWay: hub.showBusWay,
       leaveBus: () => hub.leaveBus(),
+      stopPoint: hub.stopPoint,
       history: () => hub.statsHistory,
       // Setting off at t (simulation time; now when left out).
       plan: (from, to, t = clock.time, opts = {}) => plannerFor(opts).plan(from, to, t, { ...opts, crowd: opts.calm ? calmPenalty : null }),
@@ -1234,6 +1264,7 @@ async function main() {
         goTo: (t) => jumpTo(t, true),
       },
       critical: hub.critical,
+      focusMap: () => hub.focusMap(),
       // Following a passenger: start (pick someone), the one followed, their vehicle now,
       // whether the map keeps them in view.
       rider: {
@@ -1299,12 +1330,14 @@ async function main() {
       },
       onSelectLine: selectLine,
       onSelectBus: hub.selectBus,
+      onSelectStop: (stop) => hub.selectStop(stop),
       onSelectStation: hub.selectStation,
       onSelectTrain: (id) => {
         hub.selectTrain(id);
-        const t = hub.trainList.find((x) => x.id === id);
+        const t = vehicleById(id);
         if (t) centerOn(t.x, t.y);
       },
+      onSelectDepot: (id) => hub.selectDepot(id, { reveal: true }),
       onOverview: hub.showOverview,
       onDrawEnd: () => {
         hub.drawMode.stop();
@@ -1339,7 +1372,7 @@ async function main() {
   svg.addEventListener(
     'click',
     (e) => {
-      if (viewport.didMove() || hub.drawMode?.active() || e.target.closest('.site-gate')) return;
+      if (viewport.didMove() || hub.drawMode?.active() || e.target.closest('.site-gate, .depot-mark')) return;
       // In the travel-time view vehicles are faded and clicks pick stations; in the route
       // planner with an end to choose, a click picks the point.
       if (svg.classList.contains('reach-mode') || hub.routePicking() || hub.meetPicking()) return;
@@ -1347,7 +1380,7 @@ async function main() {
       const hit = hub.trains.hitTest(p.x, p.y, TRAIN_HIT_PX * viewport.unitsPerPixel());
       if (hit) {
         e.stopPropagation();
-        if (hit.bus) hub.selectBus(hit.link.code, hit.id, { frame: false });
+        if (hit.bus) hub.selectBus(hit.code, hit.id, { frame: false });
         else hub.selectTrain(hit.id);
       }
     },
@@ -1368,18 +1401,20 @@ async function main() {
 
   createFollow(hub); // js/app/follow.js
   function setFollow(id) {
+    const had = hub.followBanner.contains(document.activeElement);
     hub.following = id;
     hub.followAt = null;
     hub.followBanner.hidden = !id;
     if (!id) {
       if (panel.view().kind === 'train' || panel.view().kind === 'bus') panel.show(panel.view()); // update its Follow button
+      if (had) hub.restFocus();
       return;
     }
     const t = vehicleById(id);
     if (t) {
       const [fx, fy] = hub.followFraction();
       viewport.flyTo(t.x, t.y, Math.max(viewport.getView().zoom, 7), fx, fy);
-      hub.followParts.badge.replaceChildren(t.bus ? hub.busBadgeEl(t.link.code) : hub.badgeEl(t.line.code));
+      hub.followParts.badge.replaceChildren(t.bus ? hub.busBadgeEl(t.code) : hub.badgeEl(t.line.code));
     }
     hub.placeFollowBanner();
   }
@@ -1387,27 +1422,13 @@ async function main() {
   createRecording(hub); // js/app/recording.js
 
   // ---- Crowd columns over the stations (3D view only) ----
-  const columns = createColumns(document.getElementById('columns'), {
-    view: viewport,
+  const columns = createColumns({
     stations: network.stations,
     counts: () => passengers.waitingCount,
     level: (id) => passengers.crowdLevel(id),
   });
 
-  // ---- 3D view: the map tilted away with a sky behind (button, 3 key) ----
-  const tiltButton = document.getElementById('tilt');
-  let tiltOn = false;
-  function setTilt(on) {
-    tiltOn = on;
-    wrap.classList.toggle('tilt', on);
-    drawCity();
-    tiltButton.setAttribute('aria-pressed', String(on));
-    hub.trains.setTilt(on); // vehicles rise to their height with the tilt
-    hideTooltip();
-    setTimeout(() => viewport.remeasure(), 800); // after the tilt animation (also without one)
-  }
-  tiltButton.addEventListener('click', () => setTilt(!tiltOn));
-
+  createView3d(hub); // js/app/view3d.js
   createTour(hub); // js/app/tour.js
 
   // ---- Near me: the stations closest to where you are and their next trains ----
@@ -1465,6 +1486,7 @@ async function main() {
   );
 
   createMenus(hub); // js/app/menus.js
+  createMapKeys(hub); // js/app/mapKeys.js
   function updateWeatherLook() {
     const now = hub.sea.at(clock.time);
     const spell = now?.kind.look ?? null;
@@ -1583,14 +1605,16 @@ async function main() {
     clock.jump(t);
     watchDay();
     incidents.ensure(t);
-    if (hub.sea.ensure(t)) passengers.weatherChanged();
+    if (hub.sea.ensure(t)) hub.boatsChanged();
     passengers.reset();
     paxTime = t;
     warmSince = null;
     if (final) warmUp(t);
     hub.statsHistory.length = 0;
     hub.sampleHistory();
-    if (panel.view().kind === 'train') hub.showOverview();
+    // (A vehicle's view goes with it through its day.)
+    const day = panel.view().kind === 'train' ? sim.fleet.day(panel.view().vehicle) : null;
+    if (panel.view().kind === 'train' && !(day && t >= day.from && t < day.to)) hub.showOverview();
     else if (panel.view().kind === 'bus' && panel.view().busId) hub.selectBus(panel.view().code, null, { frame: false }); // (that bus isn't on the way now)
     draw();
     updateCrowding();
@@ -1619,28 +1643,20 @@ async function main() {
     map.setCrowding(passengers.waitingCount, levels);
   }
 
-  // The trains, and with the bus layer on the İETT buses between stations (busFleet.js); with
-  // it off, the buses of the line in the bus panel.
+  // The trains, and the İETT buses to draw with them (app/busLine.js).
   function vehicles() {
-    const only = hub.showBusVehicles ? null : hub.busShown;
-    if (!hub.showBusVehicles && !only) {
-      hub.shownBuses = [];
-      return hub.trainList;
-    }
-    // On their streets on the real map; station to station on the schematic one (and morphing).
-    const geo = !svg.classList.contains('schematic') && !svg.classList.contains('morphing');
-    // (Only the links passing through the view, with a margin; all of them in the 3D view,
-    // which shows more than the flat rectangle.)
-    hub.shownBuses = busesAt(network, clock.time, geo ? bounds.project : null, geo && !tiltOn ? viewport.visibleBox(0.15) : null, only ? (l) => l.code === only : null);
-    return hub.trainList.concat(hub.shownBuses);
+    return hub.trainList.concat(hub.idleList, hub.busesNow(viewport.visibleBox(0.15)));
   }
-  const vehicleById = (id) => hub.trainList.find((x) => x.id === id) ?? hub.shownBuses.find((x) => x.id === id);
+  // By its trip, or by itself (fleet.js), on a trip or between two.
+  const vehicleById = (id) => hub.trainList.find((x) => x.id === id || x.unit === id) ?? hub.idleList.find((x) => x.id === id)
+    ?? (svg.classList.contains('schematic') ? null : busById(busNet(), id, clock.time, bounds.project));
 
   function draw() {
     hub.trainList = sim.trainsAt(clock.time);
+    hub.idleList = sim.idleAt(clock.time, hub.trainList);
     // A journey playing: only the vehicles its people ride.
     const rides = player?.playing() ? player.rides() : null;
-    hub.trains.update(rides ? hub.trainList.filter((v) => rides.has(v.id)) : vehicles());
+    hub.trains.update(rides ? [...rides].map(vehicleById).filter(Boolean) : vehicles());
     controls.render(hub.trainList.length);
   }
 
@@ -1666,16 +1682,19 @@ async function main() {
   function frameGap(now) {
     if (now - lastInput < INPUT_HOLD_MS || warmSince !== null) return 0;
     if (viewport.isAnimating() || hub.following || (hub.riderFollow && hub.riderShown()) || hub.tour || hub.rec || player?.playing()) return 0;
-    if (svg.classList.contains('morphing')) return 0;
+    if (svg.classList.contains('morphing') || hub.scene?.moving()) return 0;
     if (!clock.playing) return 1000 / PAUSED_FPS;
     return clock.speed >= 10 ? 0 : 1000 / CALM_FPS;
   }
   function frame(now) {
     // (A few ms early still counts: frames don't come exactly on time.)
-    if (now - last < frameGap(now) - 4) {
+    const gap = frameGap(now);
+    if (now - last < gap - 4) {
       requestAnimationFrame(frame);
       return;
     }
+    hub.scene?.setSteady(gap === 0);
+    if (hub.scene) viewport.flush();
     const before = clock.time;
     // The first rAF timestamp can precede `last`; never run the clock backwards.
     const dt = Math.max(0, now - last);
@@ -1697,12 +1716,12 @@ async function main() {
     player?.tick();
     guide?.tick();
     reminders.tick();
-    columns?.draw();
     hub.weather.draw(now);
     // Station colors, labels and the panel don't need 60 fps.
     if (now - lastSlowUpdate > PANEL_REFRESH_MS) {
       lastSlowUpdate = now;
       updateCrowding();
+      updateDepots();
       hub.sampleHistory();
       updateDaylight();
       watchDay();
@@ -1714,6 +1733,8 @@ async function main() {
       hub.updateTimeMap();
       if (board.isOpen()) board.refresh();
     }
+    hub.placeMapKeys();
+    hub.scene?.draw(now);
     requestAnimationFrame(frame);
   }
 
@@ -1757,6 +1778,8 @@ async function main() {
       panel.streetsReady();
     })
     .catch((err) => console.warn('No streets to walk along:', err));
+  // İETT's bus lines (sim/busnet.js), stop by stop: journeys by bus, their panels, the bus stops.
+  const busLines = hub.loadBusNet();
   // Where people live and work (sim/access.js): the travel-time view's workplaces and people
   // within reach.
   const people = fetch('data/access.bin')
@@ -1778,6 +1801,15 @@ async function main() {
       panel.roadsReady();
     })
     .catch((err) => console.warn('No roads to drive along:', err));
+  if (depots) {
+    yards = createDepots(svg, depots, {
+      linesOf: sim.fleet.linesOf, colorOf: (code) => colorOf.get(code), bounds,
+      select: (id, e) => {
+        if (!viewport.didMove() && !hub.fillRouteAt(e)) hub.selectDepot(id);
+      },
+    });
+    drawSites();
+  }
   // What the stations have, and the car parks near them.
   if (!pastYear) {
     fetch('data/station-sites.json')
@@ -1803,7 +1835,7 @@ async function main() {
 
   // The schematic map, laid out in the background once the map has been up a moment.
   setTimeout(hub.prepareSchematic, 2000);
-  Promise.all([streets, people, roads]).then(() => setTimeout(keepForOffline, 4000));
+  Promise.all([streets, busLines, people, roads]).then(() => setTimeout(keepForOffline, 4000));
 }
 
 main().catch(showError);

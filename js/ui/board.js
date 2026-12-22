@@ -4,42 +4,26 @@
 
 import { nextArrivals } from '../sim/scheduler.js';
 import { formatClock } from '../sim/clock.js';
+import { h, patch } from './dom.js';
 import { lineLabel, textOn } from './labels.js';
-import { t } from './i18n.js';
+import { t, tn } from './i18n.js';
 
 const ROWS = 10;
 const FONT_URL = 'https://fonts.googleapis.com/css2?family=VT323&display=swap';
 
-function el(tag, className, text) {
-  const n = document.createElement(tag);
-  if (className) n.className = className;
-  if (text !== undefined) n.textContent = text;
-  return n;
-}
-
 // ctx: { services, passengers, now() }
 export function createBoard(ctx) {
   let station = null;
-  let lastHtml = '';
-  const root = el('div', 'board');
-  root.hidden = true;
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  const head = el('header', 'board-head');
-  const title = el('h2', 'board-title');
-  const clock = el('div', 'board-clock');
-  const close = el('button', 'board-close', '×');
-  close.type = 'button';
-  close.title = t('Close the board (Esc)');
-  close.setAttribute('aria-label', close.title);
-  close.addEventListener('click', () => api.close());
-  head.append(title, clock, close);
-  const table = el('div', 'board-rows');
-  root.append(head, table);
+  const title = h('h2', { className: 'board-title', id: 'board-title' });
+  const clock = h('div', { className: 'board-clock' });
+  const close = h('button', { type: 'button', className: 'board-close', title: t('Close the board (Esc)'), ariaLabel: t('Close the board (Esc)'), onclick: () => root.close() }, '×');
+  const table = h('div', { className: 'board-rows', role: 'table', 'aria-labelledby': 'board-title' });
+  // A window of its own: the focus stays in it, Esc closes it, and the button that opened it has the
+  // focus again.
+  const root = h('dialog', { className: 'board', 'aria-labelledby': 'board-title' }, h('header', { className: 'board-head' }, title, clock, close), table);
+  root.addEventListener('close', () => (station = null));
+  root.addEventListener('keydown', (e) => e.stopPropagation()); // (nothing happens behind it)
   document.body.append(root);
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && station) api.close();
-  });
 
   function rows() {
     const now = ctx.now();
@@ -66,32 +50,29 @@ export function createBoard(ctx) {
     if (r.departIn < 3600) return t('{n} min', { n: Math.ceil(r.departIn / 60) });
     return formatClock(r.at).slice(0, 5);
   };
-  // Load as four bars (empty → full).
-  const bars = (load) => (load === null ? '' : '▮'.repeat(1 + Math.min(3, Math.floor(load * 4))).padEnd(4, '▯'));
+  // Load as four bars (empty → full), and in words.
+  const bars = (load) => '▮'.repeat(1 + Math.min(3, Math.floor(load * 4))).padEnd(4, '▯');
+  const cell = (className, ...of) => h('span', { className, role: 'cell' }, ...of);
+  const COLUMNS = ['Line', 'Toward', 'Departs', 'Load'];
 
   function render() {
     if (!station) return;
     clock.textContent = formatClock(ctx.now()).slice(0, 5);
     const list = rows();
-    const html = list
-      .map((r) => {
+    patch(table, [
+      h('div', { className: 'board-row board-cols', role: 'row' }, COLUMNS.map((c) => h('span', { role: 'columnheader' }, t(c)))),
+      list.map((r) => {
         const color = r.svc.line.color;
-        const to = r.svc.loop ? '↻' : r.svc.terminus.name;
-        return `<div class="board-row${r.departIn < 60 ? ' soon' : ''}">
-          <span class="board-line" style="background:${color};color:${textOn(color)}">${lineLabel(r.svc.line.code)}</span>
-          <span class="board-to">${to.replace(/</g, '&lt;')}</span>
-          <span class="board-when">${when(r)}${r.late >= 60 ? ` <span class="board-late">+${Math.round(r.late / 60)}</span>` : ''}</span>
-          <span class="board-load" title="${r.load === null ? '' : Math.round(r.load * 100) + '%'}">${bars(r.load)}</span>
-        </div>`;
-      })
-      .join('');
-    const full = `<div class="board-row board-cols"><span>${t('Line')}</span><span>${t('Toward')}</span><span>${t('Departs')}</span><span>${t('Load')}</span></div>${
-      html || `<div class="board-empty">${t('No departures in the next hours.')}</div>`
-    }`;
-    if (full !== lastHtml) {
-      lastHtml = full;
-      table.innerHTML = full;
-    }
+        const late = Math.round(r.late / 60);
+        const p = r.load === null ? null : Math.round(r.load * 100);
+        return h('div', { className: `board-row${r.departIn < 60 ? ' soon' : ''}`, role: 'row', key: r.id },
+          h('span', { role: 'cell', className: 'board-line', style: { background: color, color: textOn(color) } }, lineLabel(r.svc.line.code)),
+          cell('board-to', r.svc.loop ? h('span', { role: 'img', ariaLabel: t('Loop') }, '↻') : r.svc.terminus.name),
+          cell('board-when', when(r), r.late >= 60 ? [' ', h('span', { className: 'board-late', role: 'img', ariaLabel: tn(late, '{n} minute late', '{n} minutes late') }, `+${late}`)] : null),
+          cell('board-load', p === null ? null : h('span', { role: 'img', title: `${p}%`, ariaLabel: t('{p}% full', { p }) }, bars(r.load))));
+      }),
+      list.length ? null : h('p', { className: 'board-empty' }, t('No departures in the next hours.')),
+    ]);
   }
 
   const api = {
@@ -103,16 +84,11 @@ export function createBoard(ctx) {
         document.head.append(link);
       }
       station = st;
-      lastHtml = '';
       title.textContent = st.name;
-      root.hidden = false;
       render();
-      close.focus();
+      root.showModal();
     },
-    close() {
-      station = null;
-      root.hidden = true;
-    },
+    close: () => root.close(),
     isOpen: () => Boolean(station),
     refresh: render,
   };

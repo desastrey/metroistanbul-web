@@ -240,7 +240,7 @@ export function applyClosures(data, tracks, closures, speeds = new Map()) {
 }
 
 // Ridership (data/ridership.json) with each closed station's passengers added to its
-// substitute's, so they still travel (from the station they walk to).
+// substitute's (then `moved`), so they still travel (from the station they walk to).
 export function moveRidership(raw, substitutes) {
   if (!raw?.stations || !substitutes.size) return raw;
   const stations = { ...raw.stations };
@@ -250,13 +250,18 @@ export function moveRidership(raw, substitutes) {
     const [n, m] = [a, b].map((s) => s.origins[0].reduce((x, y) => x + y, 0));
     return n + m > 0 ? ((a.starts ?? 1) * n + (b.starts ?? 1) * m) / (n + m) : 1;
   };
+  // Its seasons too (% of the year's), by how many go in at each.
+  const monthsOfBoth = (a, b) => a.months?.map((of, d) => of.map((v, m) => {
+    const [n, k] = [a.entries[d], b.entries[d]];
+    return n + k > 0 ? (v * n + (b.months?.[d][m] ?? 100) * k) / (n + k) : v;
+  }));
   for (const [id, sub] of substitutes) {
     const from = stations[id];
     if (!from) continue;
     const to = stations[sub.id];
     stations[sub.id] = to
-      ? { ...to, entries: add(to.entries, from.entries), origins: to.origins.map((o, d) => add(o, from.origins[d])), starts: startsOfBoth(to, from) }
-      : { ...from };
+      ? { ...to, entries: add(to.entries, from.entries), origins: to.origins.map((o, d) => add(o, from.origins[d])), starts: startsOfBoth(to, from), months: monthsOfBoth(to, from), moved: true }
+      : { ...from, moved: true };
     delete stations[id];
   }
   return { ...raw, stations };

@@ -1,35 +1,64 @@
-// The views of a train, an İETT bus (busPanel.js) and a passenger followed.
+// The views of a train, an İETT bus line, a bus stop (busPanel.js) and a passenger followed.
 
 import { carLoads } from '../../model/train.js';
 import { carCount } from '../../render/trainRenderer.js';
-import { busBoard } from '../../sim/buses.js';
-import { createBusView } from '../busPanel.js';
+import { busNet } from '../../sim/busnet.js';
+import { boardAt, RAIL_NEAR } from '../../sim/busTimes.js';
+import { createBusViews } from '../busPanel.js';
 import { t, tp } from '../i18n.js';
 import { formatCount, formatEta, incidentLabel, lineLabel, uniqueByLabel, vehicleName, vehicleOf } from '../labels.js';
 import { driveTrain } from '../railViews.js';
-import { h, hhmm, loadColor, patch, pct } from './parts.js';
+import { h, hhmm, ico, loadColor, patch, pct, signed } from './parts.js';
 import { expose } from '../../share.js';
 
 export function createVehicleViews(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
-    busesHere, renderRiderLive, renderTrainLive, showBus, showRider, showTrain,
+    busesHere, busesNear, renderRiderLive, showBus, showBusStop, showRider, showTrain, stopLink, updateBus, updateTrain,
   });
   expose(hub, {
-    get busCharts() { return busCharts; },
-    get busV() { return busV; },
+    get busViews() { return busViews; },
   });
   const {
-    badge, busBadge, count, ctx, fleetCard, handlers, header, network, passengers, refresh, setRoot, stat, stationLink, stations, svcById,
+    badge, busBadge, count, ctx, fleetCard, handlers, header, passengers, refresh, setRoot, stat, stationLink, stations, svcById,
   } = hub;
 
   // ---------------- Train ----------------
+  // A vehicle by its key (sim/fleet.js), or by its trip where it has none: on a trip, or between two of them.
 
-  function renderTrainLive(tripId) {
-    const tr = ctx.trains().find((x) => x.id === tripId);
-    if (!tr) {
-      return [h('p', { className: 'muted' }, t('This vehicle has finished its trip.'))];
+  // What its head and buttons show changes with this.
+  const stateOf = (tr) => (tr ? (tr.idle ? `${tr.idle} ${tr.service.id}` : tr.id) : '');
+  let shownState = '';
+
+  // Between two trips, on its way from or to the depot, or in it.
+  function renderIdle(id, tr, now0) {
+    const day = ctx.fleet.day(id);
+    if (!day) return [h('p', { className: 'muted' }, t('This vehicle has finished its trip.'))];
+    const next = day.trips.find((x) => x.start > now0);
+    const first = next && next.svc.profile.stops[0].station;
+    const leaving = next ? h('div', { className: 'p-next' }, signed(`→ ${next.svc.terminus.name}`), h('span', { className: 'muted' }, ` · ${hhmm(next.start)} · ${formatEta(next.start - now0)}`)) : null;
+    let state;
+    if (tr?.idle === 'waiting') {
+      state = [h('h3', {}, t('Between two trips')), h('div', {}, tp('At {station}, nobody on board', { station: stationLink(tr.at) })),
+        tr.away >= 1 ? h('div', { className: 'p-meta' }, t('Stands aside until the one before it has left.')) : null, leaving];
+    } else if (tr?.idle === 'out') {
+      state = [h('h3', {}, t('Running empty')), h('div', {}, ...tp('From {depot} to {station}', { depot: hub.depotLink(tr.depot), station: stationLink(first) })), leaving];
+    } else if (tr) {
+      const back = day.spans.find((x) => x.to > now0);
+      state = [h('h3', {}, t('Running empty')), h('div', {}, ...tp('To {depot}', { depot: hub.depotLink(tr.depot) })),
+        back ? h('div', { className: 'p-meta' }, t('In it at {time}', { time: hhmm(back.to) })) : null];
+    } else {
+      const out = day.spans.find((x) => x.from > now0);
+      const depot = out?.depot ?? day.spans.at(-1).depotIn;
+      state = [h('h3', {}, t('In the depot')), depot ? h('div', {}, hub.depotLink(depot)) : null,
+        h('div', { className: 'p-meta' }, out ? t('Out again at {time}', { time: hhmm(out.from) }) : t('It has done its trips for the day.'))];
     }
+    return [h('section', { className: 'p-first' }, state), hub.daySection(id, now0)];
+  }
+
+  function renderTrainLive(id) {
+    const tr = ctx.vehicle(id);
+    if (!tr || tr.idle) return renderIdle(id, tr, ctx.now());
     const cap = passengers.capacityOf(tr.service);
     const load = passengers.loadOf(tr.id);
     const ratio = load / cap;
@@ -42,7 +71,7 @@ export function createVehicleViews(hub) {
     let alert = null;
     if (inc) {
       alert = h('div', { className: 'p-alert broken' },
-        h('strong', {}, `⚠ ${incidentLabel(inc.kind)}`),
+        h('strong', {}, signed(`⚠ ${incidentLabel(inc.kind)}`)),
         h('div', {}, t('Stopped {place} · moves on in {eta}', { place: inc.next ? t('between {a} and {b}', { a: inc.at.name, b: inc.next.name }) : t('at {station}', { station: inc.at.name }), eta: formatEta(tr.resumesIn) })),
         h('button', { type: 'button', className: 'btn', dataset: { resolve: String(inc.id) } }, t('Clear the fault now')),
       );
@@ -75,7 +104,7 @@ export function createVehicleViews(hub) {
         h('h3', {}, t('Occupancy')),
         cars ? h('div', { className: 'car-list' },
           h('div', { className: 'p-meta' }, t('Estimated by car · rear → front')),
-          h('div', { className: 'car-strip' }, carLoads(load, cap, cars).map((car, i) =>
+          h('div', { className: 'car-strip', role: 'img', ariaLabel: carLoads(load, cap, cars).map((car, i) => `${cars - i}: ${pct(car.ratio * 100)}`).join(', ') }, carLoads(load, cap, cars).map((car, i) =>
             h('div', { title: car.load + ' / ' + car.capacity, style: { borderColor: loadColor(car.ratio) } },
               h('small', {}, String(cars - i)), h('b', {}, pct(car.ratio * 100))))),
           h('div', { className: 'p-meta' }, Math.round((tr.speed ?? 0) * 3.6) + ' km/h · ', tr.doors > 0 ? t('Doors open') : t('Doors closed'))) : null,
@@ -96,6 +125,7 @@ export function createVehicleViews(hub) {
         h('div', {}, status),
         h('div', { className: 'p-meta' }, t('Stop {i} of {n}', { i: tr.stopIndex + 1, n: stops.length })),
       ),
+      hub.daySection(tr.unit, now0, tr.id),
       // Make it break down, to see the delays spread behind it.
       tr.held || !tr.next
         ? null
@@ -109,117 +139,112 @@ export function createVehicleViews(hub) {
     ];
   }
 
-  function showTrain(tripId) {
-    const tr = ctx.trains().find((x) => x.id === tripId);
-    const svc = tr?.service ?? svcById.get(tripId.slice(0, tripId.lastIndexOf('-')));
+  // The same view as time goes on: again from its head when its vehicle has begun another trip.
+  function updateTrain(id) {
+    if (stateOf(ctx.vehicle(id)) !== shownState) showTrain(id);
+    else patch(hub.liveEl, renderTrainLive(id));
+  }
+
+  function showTrain(id) {
+    const tr = ctx.vehicle(id);
+    const day = ctx.fleet.day(id);
+    const svc = tr?.service ?? day?.trips[0].svc ?? svcById.get(id.slice(0, id.lastIndexOf('-')));
+    const { line } = svc;
+    const n = tr?.number ?? day?.n;
+    const riding = tr && !tr.idle;
+    const following = ctx.following?.() === id;
+    shownState = stateOf(tr);
     hub.liveEl = h('div', { className: 'p-live' });
     setRoot(
       header({
-        title: `${lineLabel(svc.line.code)} ${vehicleName(vehicleOf(svc.line))}`,
-        color: svc.line.color,
-        badges: [badge(svc.line.code)],
+        title: n ? hub.vehicleTitle(line, n) : `${lineLabel(line.code)} ${vehicleName(vehicleOf(line))}`,
+        color: line.color,
+        badges: [badge(line.code)],
         sub: svc.loop
-          ? svc.line.name + t(' · one-way loop')
-          : t('{name} · toward {to}', { name: svc.pattern && svc.pattern !== svc.line.name ? svc.pattern : svc.line.name, to: svc.terminus.name }),
+          ? line.name + t(' · one-way loop')
+          : riding ? t('{name} · toward {to}', { name: svc.pattern && svc.pattern !== line.name ? svc.pattern : line.name, to: svc.terminus.name }) : line.name,
         back: true,
       }),
-      fleetCard(svc.line),
-      tr && svc.profile.stops[tr.stopIndex].meters > 0 ? h('button', { type: 'button', className: 'btn rv-drive',
+      fleetCard(line),
+      riding && svc.profile.stops[tr.stopIndex].meters > 0 ? h('button', { type: 'button', className: 'btn rv-drive',
         onclick: () => driveTrain(svc, tr.stopIndex, ctx) }, t('Driver mode') + ' · ' + tr.at.name) : null,
-      h(
+      tr ? h(
         'div',
         { className: 'p-actions' },
         h(
           'button',
           {
             type: 'button',
-            className: `btn${ctx.following?.() === tripId ? ' on' : ''}`,
-            ariaPressed: String(ctx.following?.() === tripId),
+            className: `btn${following ? ' on' : ''}`,
+            ariaPressed: String(following),
             onclick: () => {
-              handlers.onFollow?.(ctx.following?.() === tripId ? null : tripId);
-              showTrain(tripId);
+              handlers.onFollow?.(following ? null : id);
+              showTrain(id);
             },
           },
-          t(ctx.following?.() === tripId ? 'Stop following' : 'Follow this vehicle'),
+          t(following ? 'Stop following' : 'Follow this vehicle'),
         ),
-      ),
+      ) : null,
       hub.liveEl,
     );
-    patch(hub.liveEl, renderTrainLive(tripId));
+    patch(hub.liveEl, renderTrainLive(id));
   }
 
-  // ---------------- İETT bus (busPanel.js) ----------------
+  // ---------------- İETT bus lines and stops (busPanel.js) ----------------
 
-  let busView = null;
-  let busCharts = null;
-  const busV = () =>
-    (busView ??= createBusView({
-      h,
-      header,
-      stat,
-      stationLink,
+  let busV = null;
+  let busParts = null; // { pick, way, charts }: a line's parts besides liveEl
+  const busViews = () =>
+    (busV ??= createBusViews({
+      h, header, stat, stationLink, stopLink, busBadge, count, ico, ctx, handlers,
       stationBadges: (st) => uniqueByLabel(st.lines).map(badge),
-      busBadge,
-      count,
-      pct,
-      loadColor,
-      ctx,
-      handlers,
       refresh: () => refresh(),
     }));
-
-  function showBus(v) {
-    const b = busV();
-    hub.liveEl = h('div', { className: 'p-live' });
-    busCharts = h('div', { className: 'bus-charts' });
-    setRoot(b.head(v), b.actions(v), hub.liveEl, busCharts, b.notes());
-    patch(hub.liveEl, b.live(v));
-    patch(busCharts, b.charts(v));
+  // A bus stop by its name (or other words): its panel.
+  function stopLink(stop, text = null) {
+    const net = busNet();
+    return h('button', { type: 'button', className: 'link', dataset: { stop: String(stop) } }, text ?? net.title(net.name[stop]));
   }
 
-  // The İETT buses at a station (station panel): each way of each line, the next bus there
-  // and the one after, as on the departure board above.
-  function busesHere(station, now0) {
-    const rows = [];
-    for (const link of network.buses ?? []) {
-      const i = link.stops.findIndex(([id]) => id === station.id);
-      if (i < 0 || i === link.stops.length - 1) continue;
-      const next = busBoard(link, i, now0, 3 * 3600);
-      const after = next ? busBoard(link, i, next.time + 1, 3 * 3600) : null;
-      rows.push({ link, next, after });
+  function showBus(v) {
+    const b = busViews().line;
+    hub.liveEl = h('div', { className: 'p-live' });
+    busParts = { pick: h('div', { className: 'bs-pick' }), way: h('div'), charts: h('div', { className: 'bus-charts' }) };
+    setRoot(b.head(v), b.actions(v), hub.liveEl, h('section', {}, busParts.pick, busParts.way), busParts.charts, b.notes());
+    updateBus(v);
+  }
+  function updateBus(v) {
+    const b = busViews().line;
+    patch(hub.liveEl, b.live(v));
+    for (const [part, el] of Object.entries(busParts)) patch(el, b[part](v));
+  }
+  function showBusStop(v) {
+    const b = busViews().stop;
+    hub.liveEl = h('div', { className: 'p-live' });
+    setRoot(b.head(v), b.actions(v), hub.liveEl, b.notes(v));
+    patch(hub.liveEl, b.live(v));
+  }
+
+  // The next İETT buses at the stops around a place, each way of each line at the nearest of them:
+  // rows as on the departure board, or null: none. Worked out again as the clock moves on.
+  let board = { key: null };
+  function busesNear(place, metres, opts = {}) {
+    const net = busNet();
+    if (!net) return null;
+    const now0 = ctx.now();
+    const key = `${place.lat},${place.lng},${Math.floor(now0 / 10)}`;
+    if (board.key !== key || board.net !== net) {
+      const stops = net.near(place.lat, place.lng, metres).map((x) => x.stop);
+      board = { key, net, stops, list: stops.length ? boardAt(net, stops, now0, { n: 2 }) : [] };
     }
-    if (!rows.length) return null;
-    rows.sort((a, b) => (a.next?.time ?? Infinity) - (b.next?.time ?? Infinity) || a.link.code.localeCompare(b.link.code, 'tr'));
-    const when = (b) => (b.time - now0 > 3600 ? hhmm(b.time) : formatEta(b.time - now0));
-    // The soonest few; the other lines as their badges.
-    const SHOWN = 8;
-    const shownCodes = new Set(rows.slice(0, SHOWN).map((r) => r.link.code));
-    const more = [...new Set(rows.slice(SHOWN).map((r) => r.link.code))].filter((c) => !shownCodes.has(c)).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
-    return h(
-      'section',
-      {},
-      h('h3', {}, t('İETT buses')),
-      h(
-        'ul',
-        { className: 'arrivals' },
-        rows.slice(0, SHOWN).map(({ link, next, after }) =>
-          h(
-            'li',
-            { className: 'arr' },
-            h('span', { className: 'arr-line' }, busBadge(link.code)),
-            h(
-              'div',
-              { className: 'arr-main' },
-              h('div', { className: 'arr-dir' }, `→ ${stations.get(link.stops.at(-1)[0]).name}`),
-              after ? h('div', { className: 'arr-meta' }, h('span', { className: 'chip' }, when(after))) : null,
-            ),
-            h('div', { className: `arr-when${next && next.time - now0 < 90 ? ' soon' : ''}` }, h('span', { className: 'arr-eta' }, next ? when(next) : '—')),
-          ),
-        ),
-      ),
-      more.length ? h('p', { className: 'p-meta bus-more' }, t('Also:'), ' ', h('span', { className: 'bus-badges' }, more.map((c) => busBadge(c)))) : null,
-      h('p', { className: 'p-note muted' }, t('Buses that pass within 300 m of the station on their way to another one (İETT’s schedule, in traffic).')),
-    );
+    return board.list.length ? busViews().rows(board.list, now0, opts) : null;
+  }
+  // The station panel's.
+  function busesHere(station) {
+    const rows = busesNear(station, RAIL_NEAR, { from: true });
+    if (!rows) return null;
+    return h('section', {}, h('h3', {}, t('İETT buses')), rows,
+      h('p', { className: 'p-note muted' }, t('From the bus stops within 300 m of the station (İETT’s schedule, in traffic).')));
   }
 
   // ---------------- Following a passenger ----------------
@@ -336,7 +361,7 @@ export function createVehicleViews(hub) {
               ? h('span', {}, l.bus ? [busBadge(l.bus), ' ', t('İETT bus to near {station}', { station: stationName(l.to) })] : t('Walk to {name}', { name: stationName(l.to) }))
               : h('span', {}, badge(l.line), ' ', t('to {station}', { station: stationName(l.to) }))))))
         : null,
-      h('p', { className: 'p-note muted' }, t('One of the simulated people: where they go comes from real boardings by hour (İBB), their way from the fastest journey at the time, crowding and breakdowns included.')),
+      h('p', { className: 'p-note muted' }, t('One of the simulated people: where they set off comes from real boardings by hour and where they go from İBB’s transport model, their way from the fastest journey at the time, crowding and breakdowns included.')),
     ];
   }
 }

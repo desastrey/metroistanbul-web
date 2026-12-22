@@ -8,13 +8,15 @@
 //   kind: 'ok'
 //       | 'missed'                  at the stop leg k was to be boarded at, the train gone
 //       | 'late', late (s)          in leg k's vehicle, behind its times
-//       | 'passed', id (a station)  ridden on past the stop to get off at
+//       | 'passed', id (a station, or a bus stop: search.js)  ridden on past the stop to get off at
 //       | 'off'                     away from the way altogether
 // Below ground a phone knows its place roughly or not at all: a fix worse than ACCURACY isn't
 // judged, and the distances allowed grow with how rough it is.
 
+import { busNet } from './busnet.js';
 import { END, START } from './planner.js';
 import { metresBetween, onOwn } from './points.js';
+import { busStopId } from './search.js';
 
 export const ACCURACY = 200; // m
 const AT_STOP = 180; // m: at the station (its entrances are this far from its middle)
@@ -43,8 +45,8 @@ export function wayOf(plan, { stations, shiftOf = () => ({ board: 0, arrive: 0 }
     const s = shiftOf(leg);
     const start = leg.board + s.board;
     const end = leg.arrive + s.arrive;
-    // Its stops with the time it is at each: the timetable's, stretched by the delay known; else (a bus,
-    // a loop's two trips) by the distance.
+    // Its stops with the time it is at each: the timetable's, stretched by the delay known; else (a
+    // loop's two trips, a bus between stations) by the distance.
     const stops = leg.stops.map((id) => ({ id, ...place(id) })).filter((x) => Number.isFinite(x.lat));
     const profile = leg.kind === 'ride' && !leg.then ? leg.svc.profile.stops : null;
     const i = profile ? leg.svc.stopIndex.get(leg.from) : undefined;
@@ -56,6 +58,11 @@ export function wayOf(plan, { stations, shiftOf = () => ({ board: 0, arrive: 0 }
       const whole = profile[j].arrive - profile[i].depart;
       at = (x, n) => (n === stops.length - 1 ? 1 : (nominal.get(x.id) ?? 0) / whole);
       onward = profile.slice(j + 1).map((x) => ({ id: x.station.id, lat: x.station.lat, lng: x.station.lng }));
+    } else if (leg.times) {
+      at = (_, n) => (leg.times[n] - leg.board) / (leg.arrive - leg.board || 1);
+      const net = busNet();
+      const { pStart, seqStop } = net;
+      for (let s = pStart[leg.pattern] + leg.j + 1; s < pStart[leg.pattern + 1]; s++) onward.push({ id: busStopId(seqStop[s]), lat: net.lat[seqStop[s]], lng: net.lng[seqStop[s]] });
     } else {
       const along = [0];
       for (let n = 1; n < stops.length; n++) along.push(along[n - 1] + metresBetween(stops[n - 1], stops[n]));

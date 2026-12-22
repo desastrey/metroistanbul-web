@@ -4,8 +4,8 @@
 // HOLIDAYS: [{ from: 'YYYY-MM-DD', days (1), name, run, crowd, free, … }]
 //   run: the timetable of its days, 'saturday' | 'sunday', or one for each day; none: as the day of
 //     the week has it. The night metro still goes by the day of the week (calendar.js).
-//   crowd: how many people travel and where to (data/ridership.json, April 2024): 'bayram' (the days of
-//     a religious holiday), 'national' (23 April, a Tuesday), 'eve' (the day before a religious
+//   crowd: how many people travel and where to (data/ridership.json, as in 2025): 'bayram' (the days of
+//     a religious holiday), 'national' (the national days), 'eve' (the day before a religious
 //     holiday), 'sunday'.
 //   free: 'usual' where travel has been free on it, with nothing said for this one yet; fares are
 //     counted in full, with a note. true: the fare is 0 (fares.js).

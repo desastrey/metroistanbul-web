@@ -3,6 +3,8 @@
 import { SAVED_BANDS, savedBand } from '../render/mapRenderer.js';
 import { accessCurve, linkCells } from '../sim/access.js';
 import { ACCESS_CUT } from '../sim/accessMap.js';
+import { busNet } from '../sim/busnet.js';
+import { timesOf } from '../sim/planner.js';
 import { t as tr } from '../ui/i18n.js';
 import { expose } from '../share.js';
 
@@ -21,11 +23,16 @@ export function createReachMap(hub) {
   } = hub;
 
   // ---- Travel-time map from a station (recomputed each simulated minute) ----
-  let reach = null; // { id, minute, times: Map(stationId -> seconds) }
-  function reachTimes(id) {
+  let reach = null; // { id, minute, all (planner.reachAll), times: Map(stationId -> seconds) }
+  function reachFrom(id) {
     const minute = minuteNow();
-    if (!reach || reach.id !== id || reach.minute !== minute) reach = { id, minute, times: planner.reach(id, clock.time) };
-    return reach.times;
+    // (made again once the buses are in)
+    if (reach?.id === id && reach.minute === minute && reach.all.net === busNet()) return reach;
+    const all = planner.reachAll(id, clock.time);
+    return (reach = { id, minute, all, times: timesOf(all) });
+  }
+  function reachTimes(id) {
+    return reachFrom(id).times;
   }
   function reachNote(station) {
     if (hub.panel?.view().kind !== 'reach' || !reach) return null;
@@ -46,19 +53,16 @@ export function createReachMap(hub) {
   // data/access.bin, fetched once the map is up) ----
   let accessCells = null;
   let accessBuf = null; // its bytes, for the access map in the worker
-  let accessMemo = null; // { id, minute, value: { now, base } }
+  let accessMemo = null; // { id, minute, net, value: { now, base } }
   function accessFrom(id) {
     if (!accessCells) return null;
     const minute = minuteNow();
-    if (accessMemo?.id === id && accessMemo.minute === minute) return accessMemo.value;
-    const now = accessCurve(accessCells, linkCells(accessCells, network.stations), reachTimes(id), { origin: id });
-    let base = null;
-    if (hub.whatIf) {
-      const st = network.stations.get(id);
-      const opts = hub.whatIf.baseStations.has(id) ? { origin: id } : { from: st }; // (a new station: walking from its place)
-      base = accessCurve(accessCells, linkCells(accessCells, hub.whatIf.baseStations), hub.whatIf.reachBase(id), opts);
-    }
-    accessMemo = { id, minute, value: { now, base } };
+    const net = busNet();
+    if (accessMemo?.id === id && accessMemo.minute === minute && accessMemo.net === net) return accessMemo.value;
+    const curve = (stations, all) => accessCurve(accessCells, linkCells(accessCells, stations, all.net), all, network.stations.get(id));
+    const now = curve(network.stations, reachFrom(id).all);
+    const base = hub.whatIf ? curve(hub.whatIf.baseStations, hub.whatIf.reachBase(id)) : null;
+    accessMemo = { id, minute, net, value: { now, base } };
     return accessMemo.value;
   }
   // A station's share on the access map, for its name on the map.

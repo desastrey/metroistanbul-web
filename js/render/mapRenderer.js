@@ -4,12 +4,13 @@
 // setScale(); call it whenever the view changes.
 
 import { CROWD_TINT_FROM, LABEL_ZOOM, PLAIN_ZOOM, lineWidthAt } from '../sim/config.js';
-import { busLegRoad, busLegStops } from '../sim/busFleet.js';
+import { busRoad } from '../sim/busFleet.js';
+import { busNet } from '../sim/busnet.js';
 import { legStreetPath, onOwn } from '../sim/points.js';
 import { t as tr } from '../ui/i18n.js';
 import { lineLabel, textOn } from '../ui/labels.js';
-import { landmarkModel } from './landmarkModels.js';
 import { smoothSegs } from '../model/path.js';
+import { createCellField } from './cellField.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const LABEL_FONT = 11; // px, waiting-passenger counts
@@ -210,7 +211,7 @@ const fmt = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join
  *   places: { districts: [{ name, lat, lng }], water: [{ name, lat, lng, angle }] }
  */
 // population: { districtName: { homes (thousands) } } (demand.json), for the night city lights.
-export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadHover, onLoadClick, coastline, project, construction = [], places = null, landmarks = [], population = null } = {}) {
+export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadHover, onLoadClick, coastline, project, construction = [], places = null, landmarks = [], population = null, linkRoad = null } = {}) {
   const { lines, stations } = network;
   const colorOf = new Map(lines.map((l) => [l.code, l.color]));
 
@@ -487,7 +488,6 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     palace: 'M-11 0V-8H11V0Z M-12-8L0-13L12-8Z M-7 0V-5H-5V0Z M-1 0V-5H1V0Z M5 0V-5H7V0Z',
   };
   const landmarkLayer = el('g', { class: 'landmarks' });
-  const models = el('g', { class: 'landmarks architectural-models' });
   const landmarkMarks = [];
   if (project) {
     for (const lm of landmarks) {
@@ -509,37 +509,16 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       shape.append(title);
       const label = haloText({ class: 'lm-name', x: 0, y: 11, 'text-anchor': 'middle' });
       label.textContent = lm.name;
-      const model = landmarkModel(lm.name);
-      let label3d = null; // in 3D its name is over the lines, as the model is
-      if (model) {
-        g.classList.add('modeled');
-        model.dataset.x = x;
-        model.dataset.y = y;
-        const name = haloText({ class: 'lm-name', x: 0, y: 11, 'text-anchor': 'middle' });
-        name.textContent = lm.name;
-        label3d = el('g', { class: 'lm modeled lm-label' });
-        label3d.append(name.node);
-        models.append(model, label3d);
-      }
       g.append(shape, label.node);
       landmarkLayer.append(g);
-      landmarkMarks.push({ g, model, label, label3d, name: lm.name, x, y });
+      landmarkMarks.push({ g, label, name: lm.name, x, y });
     }
   }
   const placeLandmarks = () => {
     landmarkLayer.classList.toggle('far', zoom < LANDMARK_ZOOM);
     landmarkLayer.classList.toggle('named', zoom >= LANDMARK_NAMES);
-    models.classList.toggle('named', zoom >= LANDMARK_NAMES);
     if (zoom < LANDMARK_ZOOM) return;
-    for (const m of landmarkMarks) {
-      m.g.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp})`);
-      if (m.model) {
-        const scale = Math.max(.42, 1 / (upp * (111320 / UNITS_PER_DEGREE)));
-        m.label3d.style.setProperty('--model-depth', (scale * m.model.dataset.depth + 3) + 'px');
-        m.label3d.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp})`);
-        m.model.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${scale*upp})`);
-      }
-    }
+    for (const m of landmarkMarks) m.g.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp})`);
   };
 
   // ---- Travel-time map rings (minutes from the start station), under everything else
@@ -560,7 +539,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   // ---- Lines under construction: dashed, under the operating lines
   const constructionLayer = el('g', { class: 'construction' });
   // Busiest İETT bus routes (data/buses.json, View menu): thin lines under the rail lines.
-  const busLayer = el('g', { class: 'bus-routes' });
+  const busLayer = el('g', { class: 'bus-routes' }); // (drawn by busRoutes.js)
   const constructionStops = [];
   if (project) {
     construction.forEach((c) => {
@@ -594,6 +573,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   const parkLayer = el('g', { class: 'route-parks' }); // car parks of park and ride (over the station beside one)
   const reachLayer = el('g', { class: 'reach' });
   const accessLayer = el('g', { class: 'access' }); // the access map (showAccess)
+  const homesLayer = el('g', { class: 'access-homes' }); // where people live, by it (showHomes)
   const stationLayer = el('g', { class: 'stations' });
   // Geographic map: dotted walks only within one station complex. The diagram
   // shows all walks, joining nearby stations with a bar unless one is a pier.
@@ -647,7 +627,9 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     for (const [k, v] of Object.entries(wide)) r.setAttribute(k, v);
     lightLayer.append(r);
   }
-  svg.append(defs, waterLayer, diagramSea, diagramNames, placeLayer, landmarkLayer, lightLayer, ringLayer, heatLayer, busLayer, constructionLayer, loadLayer, glowLayer, walkLayer, lineLayer, models, closureLayer, criticalLayer, flowLayer, hitLayer, accessLayer, reachLayer, carLayer, routeLayer, routeEndLayer, stationLayer, parkLayer, draftLayer);
+  // The ground as something to press in the 3D view, where the map itself isn't drawn (css .gl).
+  const groundHit = el('rect', { class: 'ground-hit', ...wide });
+  svg.append(defs, groundHit, waterLayer, diagramSea, diagramNames, placeLayer, landmarkLayer, lightLayer, homesLayer, ringLayer, heatLayer, busLayer, constructionLayer, loadLayer, glowLayer, walkLayer, lineLayer, closureLayer, criticalLayer, flowLayer, hitLayer, accessLayer, reachLayer, carLayer, routeLayer, routeEndLayer, stationLayer, parkLayer, draftLayer);
   const placeClosureMarks = () => {
     const small = zoom < PLAIN_ZOOM ? 0.75 : 1;
     for (const m of closureMarks) m.g.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp * small})`);
@@ -682,6 +664,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
 
   // ---- Shared track: lines using the same station-to-station segment are drawn side by side.
   let lw = 5; // line width on screen (px)
+  let cssLw = null; // (as the css has it: --lw)
   let lineGap = lw + SHARED_EDGE;
   let split = false; // drawn as two tracks (ZOOM.splitTracks)
   const typeOf = new Map(lines.map((l) => [l.code, l.type]));
@@ -908,23 +891,28 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     const len = Math.hypot(ux, uy);
     return len ? [ux / len, uy / len] : [1, 0];
   }
-  // Size a station's mark for the zoom: a circle of radius d.r, or the pill across lines side
-  // by side, d.r round its ends; d.hx / d.hy are its half width and height on screen (px).
+  // How far a station's mark reaches from its middle on screen: d.hx, d.hy (px).
+  function sizeDot(d) {
+    const [ux, uy] = d.pill?.axis ?? [0, 0];
+    const half = d.pill ? ((d.pill.n - 1) / 2) * lineGap : 0; // centre of the outer lines
+    d.hx = Math.abs(uy) * half + d.r;
+    d.hy = Math.abs(ux) * half + d.r;
+    return half;
+  }
+  // Size it for the zoom: a circle of radius d.r, or the pill across lines side by side, d.r
+  // round its ends.
   function placeDot(d) {
     const { s } = d;
+    const half = sizeDot(d);
     if (!d.pill) {
       d.dot.setAttribute('r', d.r * upp);
-      d.hx = d.hy = d.r;
       return;
     }
     const [ux, uy] = d.pill.axis;
-    const half = ((d.pill.n - 1) / 2) * lineGap; // centre of the outer lines, px
     const hw = (half + d.r) * upp;
     const hh = d.r * upp;
     const angle = (Math.atan2(ux, -uy) * 180) / Math.PI; // across the track
     for (const [k, v] of Object.entries({ x: s.x - hw, y: s.y - hh, width: 2 * hw, height: 2 * hh, rx: hh, transform: `rotate(${angle.toFixed(2)} ${s.x} ${s.y})` })) d.dot.setAttribute(k, v);
-    d.hx = Math.abs(uy) * half + d.r;
-    d.hy = Math.abs(ux) * half + d.r;
   }
 
   // Regular stations first so transfer stations sit on top.
@@ -1103,6 +1091,10 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
 
   let upp = 1;
   let zoom = 1;
+  let seen = true; // the page draws the map (not the 3D view: setSeen)
+  let scaled = 0;
+  let counted = 0;
+  let placedUpp = 1;
   let hiddenLines = new Set();
   let focusCode = null;
   const stationHidden = (s) => s.lines.every((code) => hiddenLines.has(code));
@@ -1161,13 +1153,14 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     d.label.setAttribute('font-size', LABEL_FONT * upp);
   }
 
+  // Only where people pile up (a number by every station was noise), all of them close up.
+  const countShows = (d) =>
+    d.count > 0 &&
+    !stationHidden(d.s) &&
+    ((d.level >= 1 && zoom >= ZOOM.crowdedCounts) || (d.level >= BUSY_LEVEL && zoom >= LABEL_ZOOM) || zoom >= ZOOM.allCounts);
   function updateCount(d) {
-    // Only where people pile up (a number by every station was noise), all of them close up.
-    const show =
-      d.count > 0 &&
-      !stationHidden(d.s) &&
-      ((d.level >= 1 && zoom >= ZOOM.crowdedCounts) || (d.level >= BUSY_LEVEL && zoom >= LABEL_ZOOM) || zoom >= ZOOM.allCounts);
-    if (!show) {
+    if (!seen) return;
+    if (!countShows(d)) {
       if (d.label) d.label.style.display = 'none';
       return;
     }
@@ -1282,6 +1275,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
 
   function layoutNames() {
     mergeDots();
+    if (!seen) return; // (gl/labels.js places them)
     const showAll = zoom >= ZOOM.allNames;
     const showTransfers = zoom >= ZOOM.transferNames;
     const placed = boxGrid(); // names (kept apart by pad)
@@ -1390,7 +1384,6 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
         const half = (textWidth(m.name, 10) + 4) / 2;
         const b = { x0: sx - half, x1: sx + half, y0: sy + 1, y1: sy + 14 };
         m.label.style.display = placed.hit(b) || dotBoxes.hit(b) ? 'none' : '';
-        if (m.label3d) m.label3d.style.display = m.label.style.display;
       }
     }
     for (const d of dots) {
@@ -1476,7 +1469,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     for (const g of parkLayer.querySelectorAll('.route-park')) g.setAttribute('transform', `translate(${g.dataset.x} ${g.dataset.y}) scale(${upp})`);
     // A bus line's stops: from about 30 px apart (300 m at ~1 unit a pixel; a unit is ~11 m).
     routeLayer.classList.toggle('stops-far', upp > 1);
-    for (const c of routeLayer.querySelectorAll('.route-busstop')) c.setAttribute('r', 3 * upp);
+    for (const c of routeLayer.querySelectorAll('.route-busstop')) c.setAttribute('r', (c.classList.contains('mine') ? 5 : 3) * upp);
     for (const c of routeEndLayer.querySelectorAll('.route-marker')) c.setAttribute('r', 8 * upp);
     for (const c of reachLayer.querySelectorAll('.route-marker')) c.setAttribute('r', 8 * upp);
     for (const c of reachLayer.querySelectorAll('.reach-dot')) c.setAttribute('r', 4.5 * upp);
@@ -1494,6 +1487,8 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   };
   let lastReach = null;
   let lastAccess = null; // [bands, cls] of the access map
+  let homes = null; // (cellField.js)
+  let version = 0; // one more each time the stations or the tracks move
 
   function applyFocus() {
     svg.classList.toggle('focus-mode', Boolean(focusCode));
@@ -1537,6 +1532,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     // Stations or tracks moved (geographic ↔ schematic): redraw everything in place.
     // schematic: hide the sea, place names and lines under construction.
     setGeometry(schematic) {
+      version++;
       svg.classList.toggle('schematic', schematic);
       // Dotted walks pass under the tracks. Diagram links join the station rings above them.
       const aboveWalks = schematic ? stationLayer : lineLayer;
@@ -1609,7 +1605,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     },
 
     // A leg of a journey (plan) along its streets, [x, y] map units: a bus on its route
-    // (busFleet.busLegRoad), a walk or a ride by bicycle along the streets (points.js
+    // (busFleet.busRoad), a walk or a ride by bicycle along the streets (points.js
     // legStreetPath), the car to a car park along the roads (parkRide.js). On the real map
     // only: null on the schematic or travel-time map, while they morph, or with no road known
     // (then straight). Kept per leg until the map changes shape or clearRoads() (the streets
@@ -1618,7 +1614,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       if (!project || !leg || svg.classList.contains('schematic') || svg.classList.contains('morphing')) return null;
       if (roadCache.has(leg)) return roadCache.get(leg);
       let road = null;
-      if (leg.kind === 'bus') road = leg.link ? busLegRoad(leg.link, leg.from, leg.to, project) : null;
+      if (leg.kind === 'bus') road = leg.link ? (linkRoad?.(leg) ?? null) : busRoad(busNet(), leg.pattern, leg.i, leg.j, project);
       else if (leg.kind === 'car') road = leg.path?.map(([lat, lng]) => project(lng, lat)) ?? null;
       else if (plan) road = legStreetPath(leg, plan, stations)?.map(([lat, lng]) => project(lng, lat)) ?? null;
       roadCache.set(leg, road);
@@ -1676,25 +1672,29 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
           onRoute.add(leg.from).add(leg.to);
           continue;
         }
-        // An İETT bus: on the real map along its street, from the bus stop near the station
-        // (a few steps away, dotted) to the one near the last; otherwise (the schematic map, a
-        // road not known) through the rail stations it passes.
+        // An İETT bus: on the real map along its street, from stop to stop; on the schematic one
+        // straight (a line in its panel: through the rail stations on its way, leg.via).
         if (leg.kind === 'bus') {
           const road = api.legRoad(leg, plan);
-          const points = fmt(road ?? leg.stops.map(pos));
-          if (road) {
-            for (const [a, b] of [[pos(leg.from), road[0]], [road.at(-1), pos(leg.to)]]) {
-              if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 2) routeLayer.append(el('polyline', { class: 'route-walk', points: fmt([a, b]) }));
-            }
+          if (leg.faint) {
+            // (streets only other variants of the line in the panel take)
+            if (road) routeLayer.append(el('polyline', { class: 'route-bus route-busline faint', points: fmt(road) }));
+            continue;
           }
+          const points = fmt(road ?? (leg.via?.length > 1 ? leg.via : leg.link ? leg.stops : [leg.from, leg.to]).map(pos));
           // (a bus line's way in its panel: lighter, under its own buses)
           const line = plan.busLine ? ' route-busline' : '';
           routeLayer.append(el('polyline', { class: `route-casing${line}`, points }));
           routeLayer.append(el('polyline', { class: `route-bus${line}`, points }));
-          // (and its bus stops, close in: routeMarkers)
-          if (plan.busLine && road) for (const [x, y] of busLegStops(leg.link, leg.from, leg.to, project) ?? []) routeLayer.append(el('circle', { class: 'route-busstop', cx: x, cy: y }));
-          if (plan.busLine) leg.stops.forEach((id) => onRoute.add(id));
-          else onRoute.add(leg.from).add(leg.to);
+          // Its stops, close in (routeMarkers); a journey's own two at any scale.
+          if (road) {
+            leg.stops.forEach((id, k) => {
+              const [x, y] = pos(id);
+              const mine = !plan.busLine && (k === 0 || k === leg.stops.length - 1);
+              routeLayer.append(el('circle', { class: `route-busstop${mine ? ' mine' : ''}`, cx: x, cy: y }));
+            });
+          }
+          for (const id of leg.via ?? [leg.from, leg.to]) onRoute.add(id);
           continue;
         }
         const m = pairPts.get(leg.line.code);
@@ -1808,6 +1808,14 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
         dotsOut.push(el('circle', { class: `reach-dot ${cls}-${k}`, cx: d.s.x, cy: d.s.y }));
       }
       accessLayer.replaceChildren(...segs, ...dotsOut);
+    },
+
+    // Under it, on the ground: where people live (cells: sim/access.js), each cell in the colour of
+    // its band; without cells takes it away.
+    showHomes(cells, band, colors) {
+      homes ??= createCellField(homesLayer, project);
+      if (cells) homes.show(cells, band, colors);
+      else homes.clear();
     },
 
     // Side offset in px (relative to the direction of travel) of `code` between two stations.
@@ -2047,23 +2055,6 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       }
     },
 
-    // lines: [{ code, name, trips, coords: [[lng, lat]] }] from data/buses.json, or null.
-    showBuses(lines) {
-      busLayer.replaceChildren();
-      if (!lines) return;
-      const most = Math.max(1, ...lines.map((l) => l.trips));
-      for (const l of lines) {
-        const d = 'M' + l.coords.map(([lng, lat]) => project(lng, lat).map((v) => v.toFixed(1)).join(',')).join('L');
-        const path = el('path', { class: 'bus-route', d });
-        // Busier lines a little stronger.
-        path.style.setProperty('--busy', (0.45 + 0.55 * Math.sqrt(l.trips / most)).toFixed(2));
-        const title = el('title');
-        title.textContent = `${l.code} · ${l.name}`;
-        path.append(title);
-        busLayer.append(path);
-      }
-    },
-
     // venue: { name, x, y } for an event day, null to take it away.
     showEvent(venue) {
       eventLayer.replaceChildren();
@@ -2104,7 +2095,38 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
 
     setLandmarksVisible(on) {
       landmarkLayer.classList.toggle('is-hidden', !on);
-      models.classList.toggle('is-hidden', !on);
+    },
+
+    // What the 3D view draws from (gl/layers.js, gl/labels.js): the lines' points and elements, the
+    // stations' marks, the texts, and how the map shows them now.
+    parts: {
+      lines: lineEls, dots, badges, places: placeTexts, landmarks: landmarkMarks, overlay,
+      hubs: HUB_RANK, zooms: ZOOM, landmarkZooms: { symbols: LANDMARK_ZOOM, names: LANDMARK_NAMES },
+      get version() { return version; }, // how often the lines have changed shape
+      get scaled() { return scaled; }, // … the zoom has changed
+      get counted() { return counted; }, // … the people waiting have
+      get gap() { return lineGap; },
+      get widths() { return cssLw ? lw / cssLw : 1; }, // the lines' widths now, by what the css says
+      get upp() { return upp; },
+      get placedUpp() { return placedUpp; }, // the one the sizes of the elements were set for
+      get zoom() { return zoom; },
+      get selected() { return selectedId; },
+      get focus() { return focusCode; },
+      shows: (d) => !stationHidden(d.s) && !d.merged && Boolean(showDot(d)),
+      lineHidden: (code) => hiddenLines.has(code),
+      stationHidden,
+      countShows,
+      crowdKind: (d) => (d.level >= 1 ? 'crowded' : d.level >= BUSY_LEVEL ? 'busy' : ''),
+      nameSize: (d) => nameFont(d.s),
+      baseName,
+      mainTypes: MAIN_TYPES,
+    },
+
+    // Whether the page draws the map: while the 3D view does, no names and counts are laid out here
+    // (they are at the next setScale).
+    setSeen(on) {
+      seen = on;
+      laidOutAt = null;
     },
 
     // Where basemap.js puts its tiles.
@@ -2122,6 +2144,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
         if (count === d.count && level === d.level) continue;
         d.count = count;
         d.level = level;
+        counted++;
         d.dot.style.fill = crowdColor(level) ?? '';
         updateCount(d);
         heatFor(d);
@@ -2136,7 +2159,8 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       layoutNames(); // (its name shows at any zoom)
     },
 
-    setScale(unitsPerPixel, zoomLevel = 1) {
+    // rough: only what the 3D view draws from (viewport.js follow).
+    setScale(unitsPerPixel, zoomLevel = 1, rough = false) {
       const zoomChanged = Math.abs(zoomLevel - zoom) > 1e-9 || unitsPerPixel !== upp;
       upp = unitsPerPixel;
       zoom = zoomLevel;
@@ -2149,17 +2173,26 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       if (w !== lw) {
         lw = w;
         lineGap = lw + SHARED_EDGE;
+      }
+      scaled++;
+      for (const d of dots) d.r = radiusFor(d.s, lw, zoom < PLAIN_ZOOM, d.terminal);
+      svg.classList.toggle('zoom-close', zoom >= ZOOM.reliefUntil);
+      if (rough) {
+        dots.forEach(sizeDot);
+        mergeDots();
+        return;
+      }
+      placedUpp = upp;
+      if (lw !== cssLw) {
+        cssLw = lw;
         svg.style.setProperty('--lw', lw);
       }
-      for (const d of dots) {
-        d.r = radiusFor(d.s, lw, zoom < PLAIN_ZOOM, d.terminal);
-        placeDot(d);
-      }
+      dots.forEach(placeDot);
       placePulse();
       for (const c of constructionStops) c.setAttribute('r', 3.5 * upp);
       for (const d of dots) {
         d.hit.setAttribute('r', Math.max(Math.max(d.hx, d.hy) + 4, d.r + 5, RADIUS.hitMin) * upp);
-        if (d.label) placeCount(d);
+        if (seen && d.label) placeCount(d);
         updateCount(d);
       }
       for (const spot of heatSpots.values()) spot.c.setAttribute('r', spot.px * upp);
@@ -2180,7 +2213,6 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       for (const e of hitLayer.children) e.style.strokeWidth = `${LINE_HIT}px`;
       // Place names keep a constant on-screen size; districts fade out when close.
       placeLayer.classList.toggle('close-up', zoom >= ZOOM.districtsUntil);
-      svg.classList.toggle('zoom-close', zoom >= ZOOM.reliefUntil);
       for (const p of placeTexts) {
         p.t.setAttribute('font-size', p.size * upp);
         p.t.setAttribute('letter-spacing', p.spacing * upp);

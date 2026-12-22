@@ -24,6 +24,7 @@ import { makePath } from '../model/path.js';
 const EARTH_RADIUS_M = 6371000;
 export const DAY = 86400;
 const TRIPS_PER_DAY = 100000; // more than any service runs in one day
+export const tripKey = (d, i) => d * TRIPS_PER_DAY + i;
 
 const timeOfDay = (t) => ((t % DAY) + DAY) % DAY;
 const parseHM = (s) => {
@@ -174,21 +175,26 @@ export function cancelledAt(svc, t) {
   return false;
 }
 
+// Trips that don't run for want of a vehicle after a breakdown (incidents.js): svc.dropped = Map k -> since
+// when that is known; both searches below leave out those known by asOf.
+const droppedBy = (svc, k, asOf) => (svc.dropped?.get(k) ?? Infinity) <= asOf;
+
 // Calls fn(k, start) for every trip of svc whose start time lies in [a, b], in order.
 // (A day's departures can run past its midnight, so the day before a counts too.)
-export function forEachTrip(svc, a, b, fn) {
+export function forEachTrip(svc, a, b, fn, asOf = Number.MAX_VALUE) {
   for (let d = Math.floor(a / DAY) - 1; d * DAY <= b; d++) {
     const starts = startsOn(svc, d);
     const base = d * DAY;
     for (let i = lowerBound(starts, a - base); i < starts.length && starts[i] + base <= b; i++) {
       if (svc.cancel && cancelledAt(svc, base + starts[i])) continue;
+      if (svc.dropped && droppedBy(svc, d * TRIPS_PER_DAY + i, asOf)) continue;
       fn(d * TRIPS_PER_DAY + i, base + starts[i]);
     }
   }
 }
 
 // The first `count` trips of svc starting at or after t: [{ k, start }] (within two days).
-export function tripsFrom(svc, t, count = 1) {
+export function tripsFrom(svc, t, count = 1, asOf = Number.MAX_VALUE) {
   const out = [];
   const d0 = Math.floor(t / DAY);
   for (let d = d0 - 1; out.length < count && d <= d0 + 2; d++) {
@@ -197,6 +203,7 @@ export function tripsFrom(svc, t, count = 1) {
     // (Departures of day d that run past midnight all come before day d + 1's first.)
     for (let i = lowerBound(starts, t - base); i < starts.length && out.length < count; i++) {
       if (svc.cancel && cancelledAt(svc, base + starts[i])) continue;
+      if (svc.dropped && droppedBy(svc, d * TRIPS_PER_DAY + i, asOf)) continue;
       out.push({ k: d * TRIPS_PER_DAY + i, start: base + starts[i] });
     }
   }
@@ -247,11 +254,11 @@ export function nominalAt(shifts, r) {
 export function nextTripAt(svc, i, ready, asOf = Infinity) {
   const dep = svc.profile.stops[i].depart;
   if (!svc.maxDelay) {
-    const tr = tripsFrom(svc, ready - dep, 1)[0];
+    const tr = tripsFrom(svc, ready - dep, 1, asOf)[0];
     return tr ? { ...tr, shifts: null, time: tr.start + dep } : null;
   }
   let best = null;
-  for (const tr of tripsFrom(svc, ready - dep - svc.maxDelay, 80)) {
+  for (const tr of tripsFrom(svc, ready - dep - svc.maxDelay, 80, asOf)) {
     if (best && tr.start + dep >= best.time) break; // leaves later than the best even on time
     const shifts = shiftsOf(svc, tr.k, asOf);
     const time = tr.start + realTime(shifts, dep);
@@ -525,7 +532,7 @@ export function nextArrivals(svc, stopIndex, t, n = 3) {
   // have been due earlier, so look back by the largest delay).
   const back = svc.maxDelay ?? 0;
   const out = [];
-  for (const { k, start } of tripsFrom(svc, t - stop.depart - back + 1e-6, n + (back ? 60 : 0))) {
+  for (const { k, start } of tripsFrom(svc, t - stop.depart - back + 1e-6, n + (back ? 60 : 0), t)) {
     const shifts = shiftsOf(svc, k, t);
     const depart = start + realTime(shifts, stop.depart);
     if (depart <= t) continue;

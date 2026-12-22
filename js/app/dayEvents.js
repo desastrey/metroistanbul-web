@@ -19,7 +19,7 @@ export function createDayEvents(hub) {
     get watchClosures() { return watchClosures; }, set watchClosures(v) { watchClosures = v; },
     get seaWas() { return seaWas; }, set seaWas(v) { seaWas = v; },
     get trainList() { return trainList; }, set trainList(v) { trainList = v; },
-    get showBusVehicles() { return showBusVehicles; }, set showBusVehicles(v) { showBusVehicles = v; },
+    get idleList() { return idleList; }, set idleList(v) { idleList = v; },
     get statsHistory() { return statsHistory; },
   });
   const {
@@ -59,10 +59,16 @@ export function createDayEvents(hub) {
     // (A real day whose forecast hasn't come, or won't: a calm one, rather than a storm made up.)
     forecast: (d) => (forecast?.covers(dateOf(d)) ? (forecast.risks(dateOf(d)) ?? []) : null),
   });
+  // Boats called off, or running again: the faults and the vehicles' rosters follow (sim/incidents.js), and
+  // the passengers.
+  hub.boatsChanged = () => {
+    hub.incidents.again();
+    passengers.weatherChanged();
+  };
   hub.forecastChanged = () => {
     sea.restart();
     sea.ensure(clock.time);
-    passengers.weatherChanged();
+    hub.boatsChanged();
     seaWas = undefined;
     updateWeatherLook();
     incidentsChanged({ redraw: false });
@@ -73,7 +79,7 @@ export function createDayEvents(hub) {
   // The weather changed (mode, month): passengers, journeys and travel times follow.
   function seaChanged() {
     sea.ensure(clock.time);
-    passengers.weatherChanged();
+    hub.boatsChanged();
     seaWas = undefined;
     updateWeatherLook();
     incidentsChanged(); // journeys and travel times are worked out again
@@ -89,7 +95,7 @@ export function createDayEvents(hub) {
   // Every few frames: the days around the clock, and a toast when a spell starts or clears.
   function watchSea() {
     if (sea.ensure(clock.time)) {
-      passengers.weatherChanged();
+      hub.boatsChanged();
       incidentsChanged({ redraw: false });
     }
     const now = sea.at(clock.time);
@@ -104,7 +110,7 @@ export function createDayEvents(hub) {
   warmUp(start);
 
   let trainList = sim.trainsAt(clock.time);
-  let showBusVehicles = false; // İETT buses drawn with the bus routes layer (View menu)
+  let idleList = []; // the vehicles between two trips (main.js draw)
 
   // Network totals every 5 simulated minutes, for the overview charts.
   const HISTORY_STEP = 60; // (a simulated minute: the overview's small charts fill within minutes at 1×)

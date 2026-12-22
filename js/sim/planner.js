@@ -1,55 +1,61 @@
-// Journey planner on the timetable: earliest arrival from a station at a given time.
+// Journey planner on the timetable: earliest arrival from a station at a given time, by train and
+// boat, by İETT bus and on foot (the search: search.js).
 //
-// A time-dependent Dijkstra over stations. From a station reached at time T we can
+// From a station reached at time T we can
 //   - board the next train of any service stopping there (after the change time, CHANGE_TIME
 //     or the station's own, if we arrived on another line), and get to each of its later
 //     stops at its arrival time;
-//   - walk to a nearby station (walkingTransfers in lines.json);
-//   - take an İETT bus to a station further along its route (network.buses): there is no
-//     timetable for those, so the wait is half the time between buses at that hour
-//     (buses.js), plus BUS.access to the stop and back into the station.
+//   - walk to a nearby station (walkingTransfers in lines.json), or to the bus stops around;
+//   - from a bus stop take any İETT bus that calls there to any stop further along its way, by
+//     its timetable (busnet.js), and go on from there: another bus, a station, the door.
+//     Until the bus network is loaded, only the buses between stations (network.buses).
 // Trains only count if they actually run then, so after the last metro of the night a
-// journey uses Metrobüs, or waits for the first morning train if nothing else goes.
+// journey uses the Metrobüs or a night bus, or waits for the first morning train.
 // Journeys are compared by arrival time plus TRANSFER_WEIGHT per change, so a route
 // with one change less wins over one that is only a minute faster; a bus counts
-// BUS.penalty more, as in the passengers' route choice (routing.js).
+// BUS.late more: it keeps to its timetable less well.
 //
 // The start or the end can also be a point off the network ({ lat, lng }, points.js): it is
-// walked to and from the stations around it (walkLinks), and walking all the way wins when
+// walked to and from the stations and bus stops around it, and walking all the way wins when
 // it is no slower (counting changes as above). With { bike: true } a point can also be left or
 // reached by bicycle (bikeLinks: one's own or a shared one, to or from a station up to 4 km
 // away), and cycling all the way wins when it is no slower.
 //
 // plan(from, to, t, { bike, crowd, avoid }) -> { legs, depart, firstBoard, leaveBy, arrive, duration,
 //                        transfers, points } | null
-//   from, to: station ids, or points. In legs a point is START or END ('@from', '@to'), and
-//   points maps those to the points ({ '@from': point }).
-//   leaveBy: the latest time to set off and still make the first train (when that is a
-//   timetabled train; otherwise a minute after setting off: plan again then).
+//   from, to: station ids, or points. In legs a point is START or END ('@from', '@to') and a
+//   bus stop 'stop:123' (search.js busStopId); points maps those to the points: { '@from':
+//   point, 'stop:123': { lat, lng, label, stop: 123 } }.
+//   leaveBy: the latest time to set off and still make the first train or bus.
 //   legs: { kind: 'ride', line, svc, trip, from, to, stops: [stationIds], wait, board, arrive }
 //         { kind: 'walk', from, to, start, end }
 //         { kind: 'bike', from, to, start, end } — only from or to a point
-//         { kind: 'bus', code, link, from, to, stops: [stationIds it passes], start, wait,
-//           board, ride, arrive, every (seconds between buses) } — expected, not timetabled
+//         { kind: 'bus', code, from, to, stops: [the ids it passes], start, wait, board, ride,
+//           arrive, every (seconds between buses there), pattern, i, j (busnet.js: from its stop i
+//           to its stop j), dep (when it left its first stop), times (when it is at each of stops),
+//           head (the name on its front), trip (busFleet.js: the bus on the map) }
+//           — or with link (network.buses) instead of the last ones, between stations
 //   crowd(svc, i) -> seconds of penalty per second ridden from stop i to i + 1 (0: none): a
 //   journey through crowded stretches counts as that much longer when choosing (main.js, the
 //   route planner's "Less crowded"); the times shown are still the real ones.
 //   avoid(stationId, lineCode) -> true where that line isn't to be boarded or left (its lifts are
 //   out of order: data/facilities.js liftsToAvoid).
 // reach(from, t, maxSeconds) -> Map(stationId -> seconds from t to arrival)
+// reachAll(from, t, maxSeconds) -> the same to the bus stops too (search.js all), and
+//   timesOf(it) -> that map of the stations
 //
 // Step-free (createPlanner's stepFree: the route planner's "Step-free"): no line whose vehicles
 // or stations have steps, or aren't known not to (stepFree: false in lines.json: the heritage
-// trams, the private motorboats, the cable cars); walks along streets without steps
-// (points.js, walkgraph.js), never by bicycle. A station of none of the lines left is a place
-// at its door, walked to and from. Its plans have stepFree: true.
+// trams, the private motorboats, the cable cars); İETT's buses are low-floor; walks along
+// streets without steps (points.js, walkgraph.js), never by bicycle. A station of none of the
+// lines left is a place at its door, walked to and from. Its plans have stepFree: true.
 
 import { BUS, CHANGE_TIME } from './config.js';
-import { changeSeconds } from '../data/loader.js';
-import { busAt, busBoard, busesInHour } from './buses.js';
-import { accessLinks, allTheWay, isPoint, onOwn } from './points.js';
-import { createHeap } from './heap.js';
-import { nextTripAt, realTime } from './scheduler.js';
+import { busesInHour } from './buses.js';
+import { busNet } from './busnet.js';
+import { accessLinks, allTheWay, isPoint, onOwn, walkLinks } from './points.js';
+import { realTime } from './scheduler.js';
+import { busStopId, createSearch } from './search.js';
 
 export const START = '@from';
 export const END = '@to';
@@ -59,149 +65,97 @@ const TRANSFER_WEIGHT = 180; // s: how much a change is "worth" when comparing j
 // same platform (e.g. another Metrobüs route). Without it the search hopped from bus to bus
 // at every stop to catch the one ahead while it stood there, for a few seconds' gain.
 const SAME_LINE_CHANGE = 60;
-const HORIZON = 36 * 3600; // s: never look further ahead than this
+const STOP_REACH = 900; // m in a straight line: the bus stops walked to from a place
+const STOP_FAR = [2500, 4]; // m, and how many: where none is that near
+const EVERY_SPAN = 2700; // s before and after: how often a bus goes then
+
+export function timesOf({ ids, seconds }) {
+  const times = new Map();
+  ids.forEach((id, k) => seconds[k] < Infinity && times.set(id, seconds[k]));
+  return times;
+}
 
 // options.changeTime / options.transferWeight override the defaults (tests); buses: false
 // leaves İETT buses out; stepFree: step-free journeys (above); closed: closures for part of the
-// day (timedClosures.js): a station shut then is a place, walked from or to from open ones.
-export function createPlanner(network, services, { changeTime = CHANGE_TIME, transferWeight = TRANSFER_WEIGHT, buses = true, stepFree = false, closed = null } = {}) {
+// day (timedClosures.js): a station shut then is a place, walked from or to from open ones;
+// place(point) -> the same with where it is on the map (a bus stop's).
+export function createPlanner(network, services, { changeTime = CHANGE_TIME, transferWeight = TRANSFER_WEIGHT, buses = true, stepFree = false, closed = null, place = (p) => p } = {}) {
   if (stepFree) services = services.filter((svc) => svc.line.stepFree !== false);
   // Stations a step-free journey can board or leave something at (the others: a place).
   const servedFree = stepFree ? new Set(services.flatMap((svc) => svc.profile.stops.map((st) => st.station.id))) : null;
-  // Station -> services stopping there with a later stop: [{ svc, i }].
-  const departures = new Map([...network.stations.keys()].map((id) => [id, []]));
-  for (const svc of services) {
-    svc.profile.stops.forEach((s, i) => {
-      if (i < svc.profile.stops.length - 1) departures.get(s.station.id).push({ svc, i });
-    });
-  }
-  const walks = new Map([...network.stations.keys()].map((id) => [id, []]));
-  for (const { between: [a, b], seconds } of network.walks ?? []) {
-    walks.get(a).push({ to: b, seconds });
-    walks.get(b).push({ to: a, seconds });
-  }
-  // Station -> buses stopping near it with a later stop: [{ link, i }].
-  const busStops = new Map([...network.stations.keys()].map((id) => [id, []]));
-  for (const link of buses ? network.buses ?? [] : []) {
-    link.stops.forEach(([id], i) => {
-      if (i < link.stops.length - 1) busStops.get(id).push({ link, i });
-    });
+  const search = createSearch(network, services, { changeTime, transferWeight, sameLineChange: SAME_LINE_CHANGE, buses });
+
+  // What is walked (or cycled) to around a point: stations and bus stops (search.js start).
+  function around(point, bike) {
+    const out = accessLinks(network.stations, point, bike, stepFree).filter((w) => !stepFree || servedFree.has(w.id)).map((w) => ({ id: w.id, seconds: w.seconds, bike: Boolean(w.bike) }));
+    const net = buses ? busNet() : null;
+    if (!net) return out;
+    let near = net.near(point.lat, point.lng, STOP_REACH);
+    if (!near.length) near = net.near(point.lat, point.lng, STOP_FAR[0]).slice(0, STOP_FAR[1]);
+    const stops = near.map(({ stop }) => ({ id: stop, lat: net.lat[stop], lng: net.lng[stop] }));
+    for (const w of walkLinks({ values: () => stops }, point, stepFree)) out.push({ stop: w.id, seconds: w.seconds });
+    return out;
   }
 
-  // Labels: { station, time, key, rides, pen, via, prev }. pen: bus penalties so far.
-  // via: null at the origin, { kind: 'ride', svc, start, i, j }, { kind: 'walk', seconds }
-  // or { kind: 'bus', link, i, j, board }.
-  // origin: a station id, or a point (its walks to stations start the search).
-  // egress: Map(station id -> { seconds, bike } to a point at the end, on foot or by bicycle);
-  // the label reaching the point (END) is then best.get(END). bike: the start point may be left
-  // by bicycle too.
-  function search(origin, t0, { dest = null, egress = null, maxSeconds = HORIZON, bike = false, crowd = null, avoid = null } = {}) {
-    const best = new Map();
-    const heap = createHeap();
-    const relax = (label) => {
-      const cur = best.get(label.station);
-      if (cur && cur.key <= label.key) return;
-      best.set(label.station, label);
-      heap.push(label.key, label);
-    };
-    if (isPoint(origin)) {
-      const root = { station: START, time: t0, key: t0, rides: 0, pen: 0, via: null, prev: null };
-      for (const w of accessLinks(network.stations, origin, bike, stepFree)) {
-        if (stepFree && !servedFree.has(w.id)) continue;
-        relax({ station: w.id, time: t0 + w.seconds, key: t0 + w.seconds, rides: 0, pen: 0, via: { kind: w.bike ? 'bike' : 'walk', seconds: w.seconds }, prev: root });
-      }
-    } else relax({ station: origin, time: t0, key: t0, rides: 0, pen: 0, via: null, prev: null });
-    const done = new Set();
-    let end = null; // reaching the point at the end, the best so far
-
-    while (heap.size) {
-      // Nothing left can reach the point sooner (walking from a station takes no less than 0).
-      if (end && heap.peek() >= end.key) break;
-      const lab = heap.pop();
-      if (best.get(lab.station) !== lab || done.has(lab.station)) continue;
-      done.add(lab.station);
-      if (lab.station === dest) break;
-      const out = egress?.get(lab.station);
-      if (out !== undefined && (!end || lab.key + out.seconds < end.key)) {
-        end = { station: END, time: lab.time + out.seconds, key: lab.key + out.seconds, rides: lab.rides, pen: lab.pen, via: { kind: out.bike ? 'bike' : 'walk', seconds: out.seconds }, prev: lab };
-      }
-
-      const lastRide = lab.via?.kind === 'ride' ? lab.via.svc : null;
-      // Does the vehicle just ridden go on from here? (Riding on is its own labels already.)
-      const goesOn = lastRide !== null && lab.via.j < lastRide.profile.stops.length - 1;
-      for (const { svc, i } of departures.get(lab.station)) {
-        if (avoid?.(lab.station, svc.line.code)) continue;
-        // Staying with the same line and direction where a short-turn or loop train ended
-        // and the next one continues is not a change. Leaving one that goes on for another
-        // of the line is, on the same platform.
-        const sameLine = lastRide !== null && lastRide.dirKey === svc.dirKey;
-        const same = sameLine && !goesOn;
-        const ready = lab.time + (!lastRide || same ? 0 : sameLine ? SAME_LINE_CHANGE : changeSeconds(network.stations.get(lab.station), lastRide.line.code, svc.line.code, changeTime));
-        const stops = svc.profile.stops;
-        // Delays known when the search starts count (a breakdown not yet happened doesn't).
-        const trip = nextTripAt(svc, i, ready, t0);
-        if (!trip) continue;
-        if (trip.time - t0 > maxSeconds) continue;
-        const rides = lab.rides + (same ? 0 : 1);
-        const extra = transferWeight * Math.max(0, rides - 1);
-        let crowded = 0; // (crowd penalties along the ride so far)
-        for (let j = i + 1; j < stops.length; j++) {
-          const time = trip.start + realTime(trip.shifts, stops[j].arrive);
-          if (time - t0 > maxSeconds) break;
-          if (crowd) crowded += Math.max(0, stops[j].arrive - stops[j - 1].depart) * crowd(svc, j - 1);
-          if (avoid?.(stops[j].station.id, svc.line.code)) continue;
-          const pen = lab.pen + crowded;
-          relax({ station: stops[j].station.id, time, key: time + extra + pen, rides, pen, via: { kind: 'ride', svc, start: trip.start, shifts: trip.shifts, k: trip.k, i, j }, prev: lab });
-        }
-      }
-      for (const w of walks.get(lab.station)) {
-        const time = lab.time + w.seconds;
-        if (time - t0 > maxSeconds) continue;
-        relax({ station: w.to, time, key: lab.key + w.seconds, rides: lab.rides, pen: lab.pen, via: { kind: 'walk', seconds: w.seconds }, prev: lab });
-      }
-      for (const { link, i } of busStops.get(lab.station)) {
-        // (Not back onto the bus just left: riding on is the same bus.)
-        if (lab.via?.kind === 'bus' && lab.via.link === link) continue;
-        const atStop = lab.time + BUS.access / 2;
-        const bus = busBoard(link, i, atStop);
-        if (!bus || !(bus.time - t0 <= maxSeconds)) continue;
-        const board = bus.time;
-        const rides = lab.rides + 1;
-        const pen = lab.pen + BUS.penalty;
-        const extra = transferWeight * Math.max(0, rides - 1);
-        for (let j = i + 1; j < link.stops.length; j++) {
-          // (by the hour this bus left the first station: dep)
-          const time = board + busAt(link, j, bus.dep) - busAt(link, i, bus.dep) + BUS.access / 2;
-          if (time - t0 > maxSeconds) break;
-          if (link.stops[j][0] === lab.station) continue;
-          relax({ station: link.stops[j][0], time, key: time + extra + pen, rides, pen, via: { kind: 'bus', link, i, j, board }, prev: lab });
+  // How often a bus of the line goes from the stop to the other around then (s), whatever its
+  // variant.
+  function everyBus(net, p, from, to, t) {
+    const line = net.lines[net.pLine[p]];
+    let n = 0;
+    for (let q = line.first; q < line.end; q++) {
+      if (net.pWay[q] !== net.pWay[p]) continue;
+      let i = -1;
+      for (let s = net.pStart[q]; s < net.pStart[q + 1]; s++) {
+        if (net.seqStop[s] === from) i = s - net.pStart[q];
+        else if (i >= 0 && net.seqStop[s] === to) {
+          n += net.laterAt(q, i, t - EVERY_SPAN, 200, t + EVERY_SPAN).length;
+          break;
         }
       }
     }
-    if (end) best.set(END, end);
-    return best;
+    return (2 * EVERY_SPAN) / Math.max(1, n);
   }
 
-  function toPlan(end, t0) {
-    const chain = [];
-    for (let l = end; l.prev; l = l.prev) chain.unshift(l);
-    const legs = chain.map((l) => {
-      if (l.via.kind === 'walk' || l.via.kind === 'bike') return { kind: l.via.kind, from: l.prev.station, to: l.station, start: l.prev.time, end: l.time };
-      if (l.via.kind === 'bus') {
-        const { link, i, j, board } = l.via;
+  function toPlan(way, t0) {
+    const points = {};
+    const legs = way.steps.map((x) => {
+      const from = x.from ?? START;
+      const to = x.to ?? END;
+      if (x.kind === 'walk' || x.kind === 'bike') return { kind: x.kind, from, to, start: x.start, end: x.end };
+      if (x.kind === 'link') {
+        const { link, i, j, board } = x;
         const stops = link.stops.slice(i, j + 1).map(([id]) => id);
         const every = 3600 / Math.max(1, busesInHour(link, board - link.stops[i][1]));
-        const ride = l.time - BUS.access / 2 - board; // (in that hour's traffic)
-        return { kind: 'bus', code: link.code, link, from: l.prev.station, to: l.station, stops, start: l.prev.time, wait: board - l.prev.time - BUS.access / 2, board, ride, arrive: l.time, every };
+        const ride = x.end - BUS.access / 2 - board; // (in that hour's traffic)
+        return { kind: 'bus', code: link.code, link, from, to, stops, start: x.start, wait: board - x.start - BUS.access / 2, board, ride, arrive: x.end, every };
       }
-      const { svc, start, shifts, k, i, j } = l.via;
+      if (x.kind === 'bus') {
+        const { net, pattern: p, i, j, dep } = x;
+        const s0 = net.pStart[p];
+        const board = dep + net.offset(s0 + i, dep);
+        const stops = [];
+        const times = [];
+        for (let k = i; k <= j; k++) {
+          const stop = net.seqStop[s0 + k];
+          const id = busStopId(stop);
+          stops.push(id);
+          times.push(dep + net.offset(s0 + k, dep));
+          points[id] ??= place({ lat: net.lat[stop], lng: net.lng[stop], label: net.title(net.name[stop]), stop });
+        }
+        return {
+          kind: 'bus', code: net.lines[net.pLine[p]].code, pattern: p, i, j, head: net.title(net.pHead[p]), trip: `bus-${p}-${x.day}-${x.k}`, dep, from, to, stops, times,
+          start: x.start, wait: board - x.start, board, ride: x.end - board, arrive: x.end, every: everyBus(net, p, net.seqStop[s0 + i], net.seqStop[s0 + j], board),
+        };
+      }
+      const { svc, i, j } = x;
+      const { start, shifts, k } = x.trip;
       const stops = svc.profile.stops.slice(i, j + 1).map((s) => s.station.id);
       const board = start + realTime(shifts, svc.profile.stops[i].depart);
       // late: how many seconds behind the timetable it arrives (a breakdown on the way).
-      const late = l.time - (start + svc.profile.stops[j].arrive);
+      const late = x.end - (start + svc.profile.stops[j].arrive);
       // trip: the vehicle's id in the simulation (scheduler.js), to find it on the map.
       // (k, start: the trip itself, for its delays known later: ui/guide.js)
-      return { kind: 'ride', line: svc.line, svc, trip: `${svc.id}-${k}`, k, start, from: l.prev.station, to: l.station, stops, wait: board - l.prev.time, board, arrive: l.time, late };
+      return { kind: 'ride', line: svc.line, svc, trip: `${svc.id}-${k}`, k, start, from, to, stops, wait: board - x.start, board, arrive: x.end, late };
     });
 
     // A loop line's trip ends back at its first station, but in reality you stay on
@@ -217,9 +171,10 @@ export function createPlanner(network, services, { changeTime = CHANGE_TIME, tra
 
     const rides = legs.filter((l) => !onOwn(l));
     const firstBoard = onOwn(legs[0]) ? legs[0].start : legs[0].board;
-    // Walking to the first train, the wait at its platform is time to spare.
-    const leaveBy = rides[0]?.kind === 'ride' ? t0 + rides[0].wait : t0 + 60;
-    return { legs, depart: t0, firstBoard, leaveBy, arrive: end.time, duration: end.time - t0, transfers: Math.max(0, rides.length - 1) };
+    // Walking to the first train or bus, the wait for it is time to spare.
+    const first = rides[0];
+    const leaveBy = first?.kind === 'ride' ? t0 + first.wait : first && !first.link ? Math.max(t0, t0 + first.wait - BUS.early) : t0 + 60;
+    return { legs, depart: t0, firstBoard, leaveBy, arrive: way.time, duration: way.time - t0, transfers: Math.max(0, rides.length - 1), points };
   }
 
   // A station no step-free line stops at, as a place at its door ({ lat, lng, label, station }).
@@ -252,38 +207,38 @@ export function createPlanner(network, services, { changeTime = CHANGE_TIME, tra
         from = doorOf(from);
         to = doorOf(to);
       }
-      const egress = isPoint(to) ? new Map(accessLinks(network.stations, to, bike, stepFree).filter((w) => !stepFree || servedFree.has(w.id)).map((w) => [w.id, { seconds: w.seconds, bike: Boolean(w.bike) }])) : null;
-      const key = isPoint(to) ? END : to;
-      const end = search(from, t, egress ? { egress, bike, crowd, avoid } : { dest: to, bike, crowd, avoid }).get(key);
-      let plan = end ? toPlan(end, t) : null;
       // From a point near the station to it (or the other way), or between two points: on foot
       // all the way (up to WALK_FAR in a straight line), or by bicycle (up to BIKE_ALL_FAR, with
       // bike), along the streets once they're loaded (points.js allTheWay), when that is no
       // slower than the best way by train. Never across the Bosphorus.
+      let own = null;
       if (isPoint(from) || isPoint(to)) {
         const a = isPoint(from) ? from : network.stations.get(from);
         const b = isPoint(to) ? to : network.stations.get(to);
         const walk = allTheWay(a, b, 'walk', undefined, stepFree)?.seconds ?? Infinity;
         const cycle = bike ? (allTheWay(a, b, 'bike')?.seconds ?? Infinity) : Infinity;
         const [kind, secs] = cycle < walk ? ['bike', cycle] : ['walk', walk];
-        if (secs < Infinity && (!end || t + secs <= end.key)) {
-          // (all: the whole way, points.js legStreetPath)
-          const leg = { kind, from: isPoint(from) ? START : from, to: isPoint(to) ? END : to, start: t, end: t + secs, all: true };
-          plan = { legs: [leg], depart: t, firstBoard: t, leaveBy: t + 60, arrive: t + secs, duration: secs, transfers: 0 };
-        }
+        if (secs < Infinity) own = { kind, secs };
+      }
+      const start = isPoint(from) ? around(from, bike) : from;
+      const way = search.run(start, t, { ...(isPoint(to) ? { egress: around(to, bike), goal: to } : { to }), bound: own ? t + own.secs : Infinity, crowd, avoid });
+      let plan = way ? toPlan(way, t) : null;
+      if (own && !way) {
+        // (all: the whole way, points.js legStreetPath)
+        const leg = { kind: own.kind, from: isPoint(from) ? START : from, to: isPoint(to) ? END : to, start: t, end: t + own.secs, all: true };
+        plan = { legs: [leg], depart: t, firstBoard: t, leaveBy: t + 60, arrive: t + own.secs, duration: own.secs, transfers: 0 };
       }
       if (plan) {
-        plan.points = { [START]: isPoint(from) ? from : null, [END]: isPoint(to) ? to : null };
+        plan.points = { ...plan.points, [START]: isPoint(from) ? from : null, [END]: isPoint(to) ? to : null };
         if (stepFree) plan.stepFree = true;
       }
       return plan;
     },
-    reach(fromId, t, maxSeconds = 2 * 3600) {
-      if (shutAt(fromId, t)) fromId = placeOf(fromId);
-      const times = new Map();
-      // (fromId may be a point: then times are from there, walking to the first station)
-      for (const [id, l] of search(fromId, t, { maxSeconds })) if (id !== START) times.set(id, l.time - t);
-      return times;
+    reach: (from, t, maxSeconds) => timesOf(api.reachAll(from, t, maxSeconds)),
+    // (from may be a point: then times are from there, walking to the first station)
+    reachAll(from, t, maxSeconds = 2 * 3600) {
+      const start = shutAt(from, t) ? placeOf(from) : from;
+      return search.all(isPoint(start) ? around(start, false) : start, t, { maxSeconds });
     },
   };
   return api;

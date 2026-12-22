@@ -4,6 +4,7 @@ import { createCab } from '../model/cab.js';
 import { nextArrivals } from '../sim/scheduler.js';
 import { formatClock } from '../sim/clock.js';
 import { t, tn } from './i18n.js';
+import { announce } from './keyboard.js';
 import { changeSeconds } from '../data/loader.js';
 import { fareOf } from '../sim/fares.js';
 import { formatTL, formatEta } from './labels.js';
@@ -34,6 +35,15 @@ function view(title, subtitle) {
   document.body.append(dialog);
   dialog.onkeydown = (e) => e.stopPropagation();
   dialog.onclose = () => dialog.remove();
+  // What goes on, said aloud: when it is something else, not at each new number (in 4.Levent the
+  // number is part of the name). where: said before it, only once it has changed.
+  let told = ['', ''];
+  function says(text, where = '') {
+    const words = text.replace(/(^|\s)\d[\d.,:]*(%| (min|s|dk|sn)(?=\s|$))?(?=\s|$)/g, '$1');
+    if (words === told[0] && where === told[1]) return;
+    announce(where === told[1] ? text : where + ' · ' + text);
+    told = [words, where];
+  }
   function start(draw) {
     dialog.showModal();
     let last = performance.now();
@@ -45,7 +55,7 @@ function view(title, subtitle) {
     }
     frame(last);
   }
-  return { dialog, ctx, canvas, start };
+  return { dialog, ctx, canvas, start, says };
 }
 
 function rect(c, color, x, y, w, h) {
@@ -257,6 +267,7 @@ export function insideStation(station, ways, ctx) {
     const status = !first ? t('No departures') : first.arriveIn > 0 ? t('Arrives in {eta}', { eta: formatEta(first.arriveIn) })
       : t('Departs in {eta}', { eta: formatEta(first.departIn) });
     board.textContent = formatClock(now) + '   ·   ' + t('{n} waiting', { n: count }) + '   ·   ' + status;
+    v.says(t('{n} waiting', { n: count }) + ' · ' + status, select.selectedOptions[0].text);
     const names = ctx.siteOf(station.id)?.entrances.map(([, , ref, name]) => name || ref).filter(Boolean);
     gates.textContent = names?.length ? t('Nearby entrances') + ' · ' + names.join(' · ') : '';
   });
@@ -624,6 +635,7 @@ export function driveTrain(svc, index, ctx) {
     if (run.phase === 'missed') hint = t('Past the marker · retry this segment');
     if (run.phase === 'finished') hint = t('Terminus reached');
     message.textContent = paused ? t('Paused') : hint;
+    v.says(message.textContent, here + ' → ' + next);
     message.classList.toggle('warning', red || run.phase === 'red' || run.phase === 'missed' || (running && (overspeed || run.emergency || (run.speed > 0 && left - brake <= 5 && run.setting !== 'brake' && !run.assist))));
     for (const [action, btn] of Object.entries(buttons)) {
       btn.disabled = paused || run.emergency || (action === 'doors' ? !(running && stopped || boarding && !run.dwell) : !running);
@@ -834,6 +846,7 @@ export function passengerMode(origin, ctx, preferred) {
     } else status = t('No departures');
     const text = formatClock(now) + ' · ' + status;
     if (board.textContent !== text) board.textContent = text;
+    v.says(status);
   });
 }
 
@@ -909,5 +922,6 @@ export function underground(line, ctx) {
       rect(c, '#ff674c', px + (tr.dir ? 18 : -22), py - 5, 4, 10);
     }
     board.textContent = formatClock(ctx.now()) + ' · ' + t('{n} trains', { n: trains.length }) + ' · ' + t('Simulated depth {n} m', { n: depth[index] });
+    v.says(t('Simulated depth {n} m', { n: depth[index] }), select.options[index].text);
   });
 }

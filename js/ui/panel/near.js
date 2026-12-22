@@ -1,10 +1,10 @@
-// Near me: the closest stations and their next trains.
+// Near me: the closest stations and their next trains, and the buses from the stops around.
 
 import { WALK_M_PER_MIN } from '../../sim/points.js';
 import { nextArrivals } from '../../sim/scheduler.js';
 import { t } from '../i18n.js';
 import { formatEta } from '../labels.js';
-import { h, hhmm, patch, shortName } from './parts.js';
+import { h, hhmm, patch, shortName, signed } from './parts.js';
 
 export function createNearView(hub) {
   // What the other parts use of this one.
@@ -17,7 +17,9 @@ export function createNearView(hub) {
 
   // ---------------- Near me ----------------
   // The stations closest to the person (view.stations: [{ station, metres }]) and the next
-  // trains from each, by their timetable at Istanbul's time now (not live data).
+  // trains from each, then the İETT buses from the stops around them (view.here), by their
+  // timetables at Istanbul's time now (not live data).
+  const STOPS_NEAR = [400, 1000]; // m in a straight line: the bus stops, or else those further
 
   function showNear(v) {
     hub.liveEl = h('div', { className: 'p-live' });
@@ -55,13 +57,25 @@ export function createNearView(hub) {
     return h('ul', { className: 'near-deps' }, deps.map((dep) =>
       h('li', {},
         badge(dep.code),
-        h('span', { className: 'near-dir', title: dep.end?.name }, dep.end ? `→ ${shortName(dep.end.name)}` : t('↻ loop')),
+        h('span', { className: 'near-dir', title: dep.end?.name }, signed(dep.end ? `→ ${shortName(dep.end.name)}` : t('↻ loop'))),
         h('span', { className: 'near-times' },
           // The next two within the hour (or the first one, whenever it is).
           dep.list.filter((a, j) => j === 0 || a.departIn <= 3600).slice(0, 2).map((a) => {
             const label = a.departIn > 3600 ? t('at {time}', { time: hhmm(now0 + a.departIn) }) : formatEta(Math.max(0, a.departIn));
-            return h('span', { className: `near-eta${a.departIn < walk * 60 ? ' missed' : ''}` }, label);
+            const gone = a.departIn < walk * 60 ? t('leaves before you can walk there') : null;
+            return h('span', { className: `near-eta${gone ? ' missed' : ''}`, title: gone }, label, gone ? h('span', { className: 'sr-only' }, ` (${gone})`) : null);
           })))));
+  }
+
+  function nearBuses(here) {
+    for (const metres of STOPS_NEAR) {
+      const rows = here && hub.busesNear(here, metres, { from: true });
+      if (rows) {
+        return h('section', {}, h('h3', {}, t('İETT buses')), rows,
+          h('p', { className: 'p-note muted' }, t('From the bus stops within {n} m of you (İETT’s schedule, in traffic).', { n: metres })));
+      }
+    }
+    return null;
   }
 
   function renderNearLive(v) {
@@ -82,6 +96,7 @@ export function createNearView(hub) {
           );
         }),
       ),
+      nearBuses(v.here),
     ];
   }
 }

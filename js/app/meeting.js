@@ -11,7 +11,7 @@ import { expose } from '../share.js';
 export function createMeeting(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
-    clearOverlays, fillRouteAt, locatePoint, makePoint, meetCandidates, openMeet, openRoute, pointAt, selectStation, selectTrain, showMeetRoutes,
+    clearOverlays, fillRouteAt, locatePoint, makePoint, meetCandidates, openMeet, openRoute, pointAt, selectDepot, selectStation, selectTrain, showMeetRoutes,
     showReach,
   });
   expose(hub, {
@@ -252,13 +252,27 @@ export function createMeeting(hub) {
     hub.scheduleUrlUpdate();
   }
 
-  function selectTrain(tripId) {
+  // A vehicle, by its trip or its own key (sim/fleet.js): its view goes on with it to its next trips.
+  function selectTrain(id) {
+    const vehicle = hub.vehicleById(id)?.unit ?? id;
     hideTooltip();
     clearOverlays();
     clearFocus();
     map.setSelected(null);
-    trains.setSelected(tripId);
-    hub.panel.show({ kind: 'train', tripId });
+    trains.setSelected(vehicle);
+    hub.panel.show({ kind: 'train', vehicle });
     setPanelOpen(true);
+  }
+
+  // A depot (data/depots.json), brought into view when it was picked in the panel.
+  function selectDepot(id, { reveal = false } = {}) {
+    hideTooltip();
+    clearOverlays();
+    clearFocus();
+    map.setSelected(null);
+    trains.setSelected(null);
+    hub.panel.show({ kind: 'depot', depot: id });
+    setPanelOpen(true);
+    if (reveal) hub.zoomToDepot(id);
   }
 }

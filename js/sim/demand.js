@@ -47,10 +47,14 @@ function nightOut(wd, h) {
 
 // The curve in use: real boardings once data/ridership.json is loaded (useDemandCurve,
 // main.js), else the hand-made one below.
+// peak: its highest value in the year's busiest month, or null (demandPeak: what a curve is drawn to).
 let override = null;
-export function useDemandCurve(fn) {
+let peakOf = null;
+export function useDemandCurve(fn, peak = null) {
   override = fn;
+  peakOf = peak;
 }
+export const demandPeak = () => peakOf;
 
 export function demandFactor(t) {
   if (override) return override(t);

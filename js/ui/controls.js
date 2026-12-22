@@ -6,21 +6,23 @@
 import { formatClock } from '../sim/clock.js';
 import { WEEKDAYS } from '../sim/config.js';
 import { monthName, monthShort, t, weekdayName, weekdayShort } from './i18n.js';
-import { demandFactor } from '../sim/demand.js';
+import { demandFactor, demandPeak } from '../sim/demand.js';
 import { ICONS } from './icons.js';
+import { pressable } from './keyboard.js';
 import { midMonthDay, sunTimes } from '../sim/sun.js';
 
 const DAY = 86400;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 // Demand curve of the day starting at dayStart, as an SVG area over 0..1440 (minutes) × 0..20.
-// Scaled to the busiest day (a weekday), so quieter weekends look quieter. Measured on first
-// use: the curve is replaced by the real one (demand.js useDemandCurve) after this module loads.
+// Scaled to the busiest day (a weekday of the busiest month), so quieter weekends and summers look
+// quieter. Measured on first use: the curve is replaced by the real one (demand.js useDemandCurve)
+// after this module loads.
 let demandMax = 0;
 function demandArea(dayStart) {
   const pts = [];
-  if (!demandMax) for (let m = 0; m <= 1440; m += 10) demandMax = Math.max(demandMax, demandFactor(m * 60));
-  const max = demandMax;
+  if (!demandMax && !demandPeak()) for (let m = 0; m <= 1440; m += 10) demandMax = Math.max(demandMax, demandFactor(m * 60));
+  const max = demandPeak() ?? demandMax;
   for (let m = 0; m <= 1440; m += 10) {
     const v = demandFactor(dayStart + Math.min(m, 1439) * 60);
     pts.push([m, v]);
@@ -46,20 +48,20 @@ export function createControls(root, { clock, speeds, onJump, onDay, onMonth, mo
     const o = document.createElement('option');
     o.value = String(i);
     o.textContent = weekdayShort(i);
-    o.title = weekdayName(i);
+    o.title = o.ariaLabel = weekdayName(i);
     daySelect.append(o);
   });
   daySelect.addEventListener('change', () => onDay?.(Number(daySelect.value)));
-  // Month: sets sunrise and sunset (the day and night light).
+  // Month: sets sunrise and sunset (the day and night light), and how many people travel.
   const monthSelect = document.createElement('select');
   monthSelect.className = 'sim-weekday sim-month';
   monthSelect.setAttribute('aria-label', t('Month'));
-  monthSelect.title = t('Month: sunrise and sunset move with the seasons');
+  monthSelect.title = t('Month: sunrise, sunset and the number of passengers change with the seasons');
   for (let m = 1; m <= 12; m++) {
     const o = document.createElement('option');
     o.value = String(m);
     o.textContent = monthShort(m);
-    o.title = monthName(m);
+    o.title = o.ariaLabel = monthName(m);
     monthSelect.append(o);
   }
   monthSelect.value = String(month);
@@ -322,7 +324,13 @@ export function createControls(root, { clock, speeds, onJump, onDay, onMonth, mo
   day.addEventListener('lostpointercapture', endDrag);
   window.addEventListener('pointerup', endDrag); // in case capture wasn't available
   day.addEventListener('dragstart', (e) => e.preventDefault());
-  // Keyboard: arrow keys move a minute; the jump settles on "change".
+  // Keyboard: arrow keys move a minute, Page Up and Down an hour; the jump settles on "change".
+  slider.addEventListener('keydown', (e) => {
+    const step = { PageUp: 3600, PageDown: -3600 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    setValue(Math.min(DAY - 60, Math.max(0, Number(slider.value) + step)), true);
+  });
   slider.addEventListener('input', () => {
     placeDayThumb();
     onJump?.(dayStart() + Number(slider.value), false);
@@ -354,7 +362,7 @@ export function createControls(root, { clock, speeds, onJump, onDay, onMonth, mo
 
   // Space toggles play/pause (buttons handle their own Space press).
   window.addEventListener('keydown', (e) => {
-    if (e.key !== ' ' || e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) return;
+    if (e.key !== ' ' || pressable(e.target)) return;
     e.preventDefault();
     togglePlay();
   });

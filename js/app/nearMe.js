@@ -1,5 +1,6 @@
 // Near me: the stations closest to where you are.
 
+import { busNet } from '../sim/busnet.js';
 import { t as tr } from '../ui/i18n.js';
 
 export function createNearMe(hub) {
@@ -22,14 +23,15 @@ export function createNearMe(hub) {
   function showNearMe(lat, lng, accuracy = 0) {
     const here = { lat, lng };
     const list = [...network.stations.values()].map((s) => ({ station: s, metres: metresBetween(here, s) })).sort((a, b) => a.metres - b.metres);
-    if (!list.length || list[0].metres > 30000) {
+    const FAR = 30000; // m
+    if (!(list[0]?.metres <= FAR) && !busNet()?.near(lat, lng, 1000).length) {
       showToast(tr('You seem to be outside Istanbul: no station near you on this network.'));
       return;
     }
     // Four places (an interchange with stations of the same name counts once).
     const near = [];
     for (const x of list) {
-      if (near.length >= 4 || x.metres > Math.max(3000, list[0].metres * 2)) break;
+      if (near.length >= 4 || x.metres > Math.min(FAR, Math.max(3000, list[0].metres * 2))) break;
       if (near.some((n) => n.station.name === x.station.name && metresBetween(n.station, x.station) < 500)) continue;
       near.push(x);
     }
@@ -38,10 +40,9 @@ export function createNearMe(hub) {
     goRealTime();
     const [x, y] = bounds.project(lng, lat);
     map.showHere({ x, y });
-    const far = near.at(-1).station;
-    const span = Math.max(1500, metresBetween(here, far) * 2.4) / bounds.metresPerUnit;
+    const span = Math.max(1500, (near.at(-1)?.metres ?? 0) * 2.4) / bounds.metresPerUnit;
     frameBox({ minX: x - span / 2, maxX: x + span / 2, minY: y - span / 2, maxY: y + span / 2 });
-    hub.panel.show({ kind: 'near', stations: near, accuracy });
+    hub.panel.show({ kind: 'near', here, stations: near, accuracy });
     setPanelOpen(true);
   }
   function nearMe() {

@@ -5,6 +5,7 @@
 
 import { lineLabel, textOn } from './labels.js';
 import { t } from './i18n.js';
+import { announce } from './keyboard.js';
 
 const TOTAL_MS = 5200; // the whole history
 const DRAW_MS = 650; // drawing one line
@@ -31,6 +32,8 @@ export function playIntro({ svg, wrap, map, lines, onDone }) {
   hint.textContent = t('Tap to skip');
   box.append(year, opened, hint);
   wrap.append(box);
+  // (It goes by too fast to be read out: the years one by one are in the timeline.)
+  announce(t('The map draws the lines in the order they opened, from {from} to {to}. Any key skips it.', { from: years[0], to: years.at(-1) }));
   svg.classList.add('intro');
 
   // Every line starts undrawn: dashes as long as the line, shifted fully away.

@@ -226,7 +226,7 @@ p, .p-note, .p-meta { text-wrap: pretty; }
 .tb-button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
 
 .tb-button:hover { background: var(--hover); }
-.tb-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tb-button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tb-button[aria-expanded="true"] { background: var(--hover); }
 .tb-button .icon { font-size: 15px; line-height: 1; }
 
@@ -303,7 +303,7 @@ p, .p-note, .p-meta { text-wrap: pretty; }
 }
 
 .legend-row:hover { background: var(--hover); }
-.legend-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.legend-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 .legend .swatch {
   flex: none;
@@ -625,7 +625,7 @@ p, .p-note, .p-meta { text-wrap: pretty; }
 }
 
 .sim-controls button:hover { background: var(--hover); }
-.sim-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sim-controls button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 .sim-play {
   width: 36px;
@@ -692,7 +692,7 @@ p, .p-note, .p-meta { text-wrap: pretty; }
 
 .zoom-controls button:last-child { border-bottom: 0; font-size: 18px; }
 .zoom-controls button:hover { background: var(--hover); }
-.zoom-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.zoom-controls button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 /* ---------- Tooltip ---------- */
 
@@ -1068,7 +1068,7 @@ p, .p-note, .p-meta { text-wrap: pretty; }
   pointer-events: none;
 }
 .rank li:has(> .link):hover { background: var(--hover); }
-.rank li:has(> .link:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rank li:has(> .link:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .rank li .link { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; text-decoration: none; }
 .rank li .link:focus-visible { outline: none; }
 .rank li .link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
@@ -1096,7 +1096,12 @@ p, .p-note, .p-meta { text-wrap: pretty; }
   padding: 9px 0;
 }
 .arrivals .arr + .arr { border-top: 1px solid var(--separator); }
-.arr-line { align-self: start; display: grid; justify-items: start; padding-top: 1px; }
+.arr-line, .arr-waiting { grid-column: 1; justify-self: start; }
+.arr-dir, .arr-meta { grid-column: 2; }
+.arr-when { grid-column: 3; grid-row: 1 / span 2; }
+.arr-line, .arr-dir { grid-row: 1; }
+.arr-waiting, .arr-meta { grid-row: 2; }
+.arr-line { display: grid; }
 .arr-line .badge { padding-inline: 5px; font-size: 10.5px; }
 .arr-dir { font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arr-meta {
@@ -1107,8 +1112,10 @@ p, .p-note, .p-meta { text-wrap: pretty; }
 .arr-meta button.chip { cursor: pointer; }
 .arr-meta button.chip:hover { text-decoration: underline; }
 /* People waiting for it: a person and the number. */
-.arr-waiting { display: inline-flex; align-items: center; gap: 2px; height: 18px; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.arr-waiting { height: 18px; margin-top: 3px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.arr-waiting > :first-child { display: inline-flex; align-items: center; gap: 2px; height: 18px; }
 .arr-other { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-muted); }
+.side-panel .arr-other .link { color: inherit; text-decoration-color: var(--border); }
 .arr-meta .chip > span:first-child { flex: none; }
 .arr-waiting svg { width: 12px; height: 12px; }
 .arr-when {
@@ -1212,6 +1219,7 @@ button.arr-when:hover .arr-eta { color: var(--accent-text); }
   --on-accent: #fff;
   --accent-text: #075ebb; /* the accent as text and icons, readable on the surface */
   --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
+  --focus: #2563eb; /* the ring round what has the focus: the accent, but in the dark (gray there) */
   /* Tints of the ink, so they follow the theme: quiet fills, hover, separators. */
   --fill: color-mix(in srgb, var(--ink) 5.5%, transparent);
   --hover: color-mix(in srgb, var(--ink) 9%, transparent);
@@ -1243,6 +1251,7 @@ button.arr-when:hover .arr-eta { color: var(--accent-text); }
     --accent-hover: #636366;
     --accent-text: #f5f5f7;
     --accent-soft: #ffffff1f;
+    --focus: #7ab4ff;
     --thumb: #46474e;
     --sky-night: #101012;
     --sky-twilight: #5f4434;
@@ -1262,6 +1271,7 @@ button.arr-when:hover .arr-eta { color: var(--accent-text); }
   --accent-hover: #636366;
   --accent-text: #f5f5f7;
   --accent-soft: #ffffff1f;
+  --focus: #7ab4ff;
   --thumb: #46474e;
   --sky-night: #101012;
   --sky-twilight: #5f4434;
@@ -1509,7 +1519,7 @@ button { -webkit-tap-highlight-color: transparent; }
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .search input::placeholder { color: var(--ink-muted); }
-.search input:focus { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 3px var(--accent-soft); }
+.search input:focus { border-color: var(--focus); box-shadow: var(--shadow), 0 0 0 3px var(--accent-soft); }
 .search input::-webkit-search-cancel-button { display: none; }
 .search-icon { position: absolute; left: 14px; top: 12px; color: var(--ink-muted); pointer-events: none; }
 .search-kbd {
@@ -1672,18 +1682,23 @@ button { -webkit-tap-highlight-color: transparent; }
 /* A bus line's badge that opens its panel (sidePanel.js busBadge). */
 button.badge.badge-bus { border: 0; font-family: inherit; cursor: pointer; }
 button.badge.badge-bus:hover { background: #2559a8; }
-button.badge.badge-bus:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.badge.badge-bus:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .bus-badges { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; }
 .side-panel .bus-more { display: flex; align-items: baseline; gap: 6px; margin: 6px 0 0; }
+.side-panel .bus-more + .p-note { margin-top: 10px; }
+.side-panel .p-note.stop-note { margin-top: 14px; }
 .search-results .r-bus .r-name .badge { margin-right: 2px; }
-/* ---- İETT bus routes (data/buses.json): thin blue lines under the rail network ---- */
+/* ---- İETT bus routes (render/busRoutes.js): blue lines under the rail network, stronger where more
+   buses go (.b0 the most) ---- */
 .map .bus-route {
-  fill: none; stroke: #2f6fd0; stroke-linecap: round; stroke-linejoin: round;
-  stroke-width: calc(var(--lw, 5) * 0.28px + 0.6px); opacity: calc(var(--busy, 1) * 0.5);
-  vector-effect: non-scaling-stroke; pointer-events: visibleStroke;
+  --busy: 0.8; fill: none; stroke: #2f6fd0; stroke-linecap: round; stroke-linejoin: round;
+  stroke-width: calc((var(--lw, 5) * 0.28px + 0.6px) * var(--busy)); stroke-opacity: calc(var(--busy) * 0.5);
+  vector-effect: non-scaling-stroke; pointer-events: none;
 }
-.map.zoom-plain .bus-route { stroke-width: calc(var(--lw, 5) * 0.2px + 0.4px); opacity: calc(var(--busy, 1) * 0.36); }
-.map .bus-route:hover { opacity: 1; stroke-width: calc(var(--lw, 5) * 0.5px + 1px); }
+.map .bus-route.b0 { --busy: 1.5; }
+.map .bus-route.b1 { --busy: 1.15; }
+.map .bus-route.b3 { --busy: 0.6; }
+.map.zoom-plain .bus-route { stroke-width: calc((var(--lw, 5) * 0.2px + 0.4px) * var(--busy)); stroke-opacity: calc(var(--busy) * 0.4); }
 [data-theme="dark"] .map .bus-route { stroke: #6ea2ff; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map .bus-route { stroke: #6ea2ff; } }
 .map.schematic .bus-routes { display: none; }
@@ -1886,7 +1901,8 @@ button.badge.badge-bus:focus-visible { outline: 2px solid var(--accent); outline
 .map.access-mode .line, .map.access-mode .construction { opacity: 0.15; }
 .map.access-mode .station .dot, .map.access-mode .pulse, .map.access-mode .crowd-label { opacity: 0; }
 .map.access-mode ~ .train-canvas { opacity: 0.3; }
-.map.morphing .access { display: none; }
+.map.morphing .access, .map:is(.schematic, .morphing, .history-preview) .access-homes { display: none; }
+.map .access-homes { pointer-events: none; }
 .map .access circle.reach-dot { stroke: var(--ink); }
 .map .access .acc-0 { stroke: var(--acc-0); } .map .access .reach-dot.acc-0 { fill: var(--acc-0); } .acc-ramp .acc-0 { background: var(--acc-0); }
 .map .access .acc-1 { stroke: var(--acc-1); } .map .access .reach-dot.acc-1 { fill: var(--acc-1); } .acc-ramp .acc-1 { background: var(--acc-1); }
@@ -1987,7 +2003,7 @@ button.badge.badge-bus:focus-visible { outline: 2px solid var(--accent); outline
   -webkit-appearance: none; appearance: none; cursor: pointer;
 }
 .lp-period:hover { background-color: var(--hover); }
-.lp-period:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lp-period:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .lp-cap { margin: 0; font-size: 11.5px; }
 .lp-strip { display: block; width: 100%; height: auto; margin: 2px 0 6px; overflow: visible; }
 .lp-strip .hit { fill: transparent; }
@@ -2014,6 +2030,7 @@ button.badge.badge-bus:focus-visible { outline: 2px solid var(--accent); outline
 .marey .trip.live { cursor: pointer; }
 .marey:has(.trip.on) .trip .tr { stroke-opacity: calc(var(--trip-o, 1) * 0.35); }
 .marey .trip.on .tr { stroke-opacity: 1 !important; stroke-width: 2.6; }
+.marey .turns { fill: none; stroke: currentColor; stroke-width: var(--trip-w, 1.3px); opacity: 0.55; pointer-events: none; }
 .marey .held { stroke: var(--held); stroke-width: 3; stroke-linecap: round; pointer-events: none; }
 .marey .held.broken { stroke: var(--alert); }
 .marey .future { fill: var(--surface); opacity: 0.55; pointer-events: none; }
@@ -2160,7 +2177,7 @@ kbd {
 .draw-tab.on { border-color: var(--line); box-shadow: inset 0 0 0 1px var(--line); font-weight: 700; }
 .draw-input { flex: 1; min-width: 0; width: 100%; padding: 3px 6px; border: 1px solid transparent; border-radius: 6px; background: var(--fill); color: var(--ink); font: inherit; }
 .draw-input::placeholder { color: var(--ink-muted); opacity: 1; }
-.draw-input:focus { border-color: var(--accent); outline: none; background: var(--surface); }
+.draw-input:focus { border-color: var(--focus); outline: none; background: var(--surface); }
 .draw-title { margin: 12px 0 10px; border-left: 4px solid currentColor; padding-left: 8px; }
 .draw-title .draw-input { font-size: 15px; font-weight: 700; }
 .draw-name { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
@@ -2186,7 +2203,7 @@ kbd {
   font: inherit; outline: none;
 }
 .route-input:focus,
-.search input.route-input:focus { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
+.search input.route-input:focus { border-color: var(--focus); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
 .route-input::-webkit-search-cancel-button { display: none; }
 .route-dot { width: 10px; height: 10px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--surface); }
 .route-to .route-dot { background: var(--ink); }
@@ -2217,6 +2234,7 @@ kbd {
   cursor: pointer; white-space: nowrap;
 }
 .map-menu-box button:hover, .map-menu-box button:focus-visible { background: var(--hover); }
+.map-menu-box button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .map-menu-box .menu-mine { margin-top: 4px; box-shadow: 0 -5px 0 -4px var(--separator); }
 @keyframes map-menu-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .map-menu-box { animation: none; } }
@@ -2276,9 +2294,11 @@ kbd {
 .map.schematic .car-way, .map.morphing .car-way { display: none; }
 .map .route-bus { fill: none; stroke: var(--bus); stroke-width: 6px; stroke-dasharray: 10 7; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .map .route-casing.route-busline { stroke-width: 7px; opacity: 0.8; }
-.map .route-bus.route-busline { stroke-width: 3.5px; stroke-dasharray: 6 5; opacity: 0.6; }
+.map .route-bus.route-busline { stroke-width: 3.5px; stroke-dasharray: none; opacity: 0.75; }
+.map .route-bus.route-busline.faint { stroke-width: 2.5px; stroke-dasharray: 3 5; opacity: 0.5; }
 .map .route-busstop { fill: var(--surface); stroke: var(--bus); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
-.map .stops-far .route-busstop { display: none; }
+.map .stops-far .route-busstop:not(.mine) { display: none; }
+.map .route-busstop.mine { stroke-width: 2.5px; }
 .map .route-marker { stroke: var(--ink); stroke-width: 3px; vector-effect: non-scaling-stroke; }
 .map .route-start { fill: var(--surface); }
 .map .route-end { fill: var(--ink); }
@@ -2356,7 +2376,7 @@ kbd {
   transition: transform 0.12s ease;
 }
 .sim-day:hover .sim-day-thumb, .sim-day.dragging .sim-day-thumb { transform: scaleX(1.2); }
-.sim-day-range:focus-visible + .sim-day-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sim-day-range:focus-visible + .sim-day-thumb { outline: 2px solid var(--focus); outline-offset: 2px; }
 .sim-day-ticks {
   position: absolute;
   left: 0; right: 0; bottom: 0;
@@ -2518,7 +2538,7 @@ kbd {
 .sim-weekday.is-holiday { color: #c62828; }
 :root[data-theme="dark"] .sim-weekday.is-holiday { color: #ff8a80; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sim-weekday.is-holiday { color: #ff8a80; } }
-.sim-weekday:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sim-weekday:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* Schematic map: no sea, place names or lines under construction; they fade out while
    the stations move to their diagram positions (and back). */
@@ -2698,8 +2718,8 @@ kbd {
 
 /* Departure board (js/ui/board.js): a full-screen LED sign. Always dark, like the real ones. */
 .board {
-  position: fixed; inset: 0; z-index: 60;
-  display: grid; grid-template-rows: auto 1fr;
+  position: fixed; inset: 0; box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+  grid-template-rows: auto 1fr;
   padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 20px max(20px, env(safe-area-inset-left));
   background: radial-gradient(120% 120% at 50% 0%, #15161a 0%, #050506 70%);
   color: #ffc23a;
@@ -2707,7 +2727,7 @@ kbd {
   text-shadow: 0 0 6px rgba(255, 170, 30, 0.55);
   animation: map-in 0.25s ease;
 }
-.board[hidden] { display: none; }
+.board[open] { display: grid; }
 .board-head { display: flex; align-items: center; gap: 16px; padding-bottom: 12px; border-bottom: 2px solid rgba(255, 194, 58, 0.25); }
 .board-title { margin: 0; flex: 1; font: inherit; font-size: clamp(28px, 6vw, 64px); line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; }
 .board-clock { font-size: clamp(28px, 6vw, 64px); line-height: 1; }
@@ -2762,16 +2782,34 @@ kbd {
 .map .landmarks.far .lm { display: none; }
 .map .lm-bridge { stroke: var(--ink-muted); stroke-width: 3px; stroke-linecap: round; opacity: 0.45; vector-effect: non-scaling-stroke; }
 
-/* 3D view: the map (and the vehicles drawn over it) tilted away, with a sky behind.
-   Only the stage tilts; panels, buttons and the day/night tints stay flat. */
+/* 3D view (js/render/gl/scene.js): the graphics card draws the map on .scene-canvas, seen as the
+   stage is tilted here. The map in the stage is hidden meanwhile (.gl), only there to be pressed:
+   what reacts on the flat map does here too (painted: seen or not), and .ground-hit takes the rest. */
 .stage { position: absolute; inset: 0; transform-origin: 50% 65%; transition: transform 0.7s var(--ease); }
 .map-wrap.tilt .stage { transform: perspective(1100px) rotateX(52deg) scale(1.55); }
-.map-wrap.tilt { background: linear-gradient(to bottom, #8fb3d9 0%, #c9dbea 22%, var(--land) 45%); }
-:root[data-theme="dark"] .map-wrap.tilt { background: linear-gradient(to bottom, #000000 0%, #151517 24%, var(--land) 45%); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map-wrap.tilt { background: linear-gradient(to bottom, #000000 0%, #151517 24%, var(--land) 45%); } }
-/* The map's own edge fades into the haze towards the horizon. */
-.map-wrap.tilt .stage { -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%); mask-image: linear-gradient(to bottom, transparent 0%, #000 14%); }
 @media (prefers-reduced-motion: reduce) { .stage { transition: none; } }
+.scene-canvas, .flat-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.scene-canvas { visibility: hidden; }
+.flat-canvas { z-index: 3; } /* a passenger followed, a journey played: drawn flat over it */
+.map-wrap.gl .scene-canvas { visibility: visible; }
+.map-wrap.gl .map { overflow: visible; background: none; box-shadow: none !important; }
+.map-wrap.gl .stage { visibility: hidden; } /* (all of it: Safari then keeps no picture of it) */
+.map-wrap.gl .stage.press-seen .map { visibility: visible; } /* (Chrome: nothing in a hidden map can be pressed) */
+.map-wrap.gl .stage.press-seen .map > * { visibility: hidden; }
+.map-wrap.gl .map, .map-wrap.gl .map *, .map-wrap.gl .train-canvas { transition: none !important; animation: none !important; } /* (it reads the colors as they will be) */
+.map .ground-hit { display: none; }
+.map-wrap.gl .map .ground-hit { display: inline; fill: transparent; pointer-events: all; }
+.map-wrap.gl .map:not(.map-overlay), .map-wrap.gl .map .closed-mark { pointer-events: painted; }
+/* Its own colors: the sky far things fade into, the walls and roofs, the landmarks' names. */
+.scene-probe { visibility: hidden; pointer-events: none; }
+.tint-land { fill: var(--land); }
+.tint-sky { fill: #c9dbea; }
+:root[data-theme="dark"] .tint-sky { fill: #151517; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tint-sky { fill: #151517; } }
+.tint-wall { fill: color-mix(in srgb, var(--land), #82817d 20%); }
+.tint-roof { fill: color-mix(in srgb, var(--land), #999995 35%); }
+.map[data-season="winter"] .tint-roof { fill: color-mix(in srgb, var(--land), #d1d1d3 34%); }
+.tint-ink { fill: var(--ink); }
 
 /* Cinematic tour: panels and buttons step aside, a quiet hint at the bottom. */
 .map-wrap.touring .sim-controls, .map-wrap.touring .zoom-controls, .map-wrap.touring .panel-toggle,
@@ -2811,14 +2849,14 @@ kbd {
 @media (min-width: 701px) { .map-wrap.panel-open .journey-hud { left: calc((100% - 352px) / 2); } }
 .journey-hud[hidden] { display: none; }
 /* While it plays, nothing else: the other lines barely there, no other stations, names, crowds,
-   buses, weather or 3D columns (the vehicles and extras are left out in main.js). */
+   buses or weather (the vehicles, the extras and the 3D columns are left out in main.js). */
 .map-wrap.journey-play .map .line, .map-wrap.journey-play .map .construction { opacity: 0.07; }
 .map-wrap.journey-play .map .station:not(.on-route) { opacity: 0; pointer-events: none; }
 .map-wrap.journey-play .map .names, .map-wrap.journey-play .map .crowd-labels, .map-wrap.journey-play .map .walk-links,
 .map-wrap.journey-play .map .bus-routes, .map-wrap.journey-play .map .heat, .map-wrap.journey-play .map .landmarks,
 .map-wrap.journey-play .map .flows, .map-wrap.journey-play .map .load-bands, .map-wrap.journey-play .map .critical,
 .map-wrap.journey-play .map .time-rings { display: none; }
-.map-wrap.journey-play .weather-canvas, .map-wrap.journey-play .fog, .map-wrap.journey-play .columns-canvas { display: none; }
+.map-wrap.journey-play .weather-canvas, .map-wrap.journey-play .fog { display: none; }
 .jh-head { display: flex; align-items: center; gap: 10px; }
 .jh-time { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .jh-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2841,10 +2879,6 @@ kbd {
 .tour-caption .tour-dots { font-size: 9px; letter-spacing: 2px; color: var(--ink-muted); margin-top: 4px; }
 @keyframes tour-caption-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { .tour-caption.show { animation: none; } }
-
-/* Crowd columns (3D view): drawn flat over the tilted map, standing up from each station. */
-.columns-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; opacity: 0; transition: opacity 0.6s ease; }
-.map-wrap.tilt .columns-canvas.on { opacity: 1; }
 
 /* ---- Weather (render/weather.js): rain streaks and fog, flat over the map ---- */
 :root { --rain: rgba(70, 95, 130, 1); --fog: 236, 238, 240; --overcast: rgba(60, 75, 95, 0.1); }
@@ -2984,7 +3018,7 @@ kbd {
 
 /* Preview: the year being looked at replaces the map's own lines, stations and vehicles. */
 .map.history-preview > :is(.lines, .line-hits, .stations, .names, .crowd-labels, .walk-links, .route, .reach, .heat, .construction, .time-rings) { display: none; }
-.map-wrap.history-preview :is(#trains, #columns) { opacity: 0; }
+.map-wrap.history-preview #trains { opacity: 0; }
 .map .history-layer { pointer-events: none; }
 .map .history-layer :is(polyline, path) { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
 .map .history-layer .hp-edge { stroke: var(--land); stroke-width: 8px; }
@@ -3080,7 +3114,7 @@ kbd {
   font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
 }
 .line-legend-toggle:hover { background: var(--surface); }
-.line-legend-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.line-legend-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .line-legend-toggle .strip { display: inline-flex; gap: 2px; }
 .line-legend-toggle .strip i { width: 6px; height: 12px; border-radius: 3px; }
 .line-legend.open .line-legend-toggle .strip { display: none; }
@@ -3096,7 +3130,7 @@ kbd {
 .line-legend-kind { padding-top: 2px; font-weight: 700; color: var(--ink); }
 .line-legend-badges { display: flex; flex-wrap: wrap; gap: 4px; }
 .line-legend-badge { cursor: pointer; }
-.line-legend-badge:hover, .line-legend-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.line-legend-badge:hover, .line-legend-badge:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .line-legend-badge.off { opacity: 0.35; }
 .line-legend-more { grid-column: 1 / -1; }
 .line-legend-more summary { cursor: pointer; font-weight: 700; color: var(--ink); }
@@ -3125,7 +3159,7 @@ kbd {
 .route-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .route-when .event-picker { flex: 1 1 auto; }
 .route-time { height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--fill); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
-.route-time:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.route-time:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--accent-soft); }
 .route-time[hidden] { display: none; }
 .route-when-note { margin-top: 4px; font-size: 12.5px; color: var(--ink); }
 .route-when-note.muted { color: var(--ink-muted); }
@@ -3351,7 +3385,7 @@ kbd {
 }
 .tool:hover { background: var(--hover); }
 .tool:active { transform: scale(0.97); }
-.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tool:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tool .ico { color: var(--accent-text); }
 .tool .ico svg { width: 20px; height: 20px; }
 
@@ -3388,7 +3422,7 @@ details.event-day > summary {
 details.event-day[open] > summary { margin-bottom: 10px; }
 details.event-day > summary::-webkit-details-marker { display: none; }
 details.event-day > summary:hover { background: var(--hover); }
-details.event-day > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+details.event-day > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 details.event-day > summary::after {
   content: ''; flex: none; width: 7px; height: 7px; margin: 0 3px 3px 0;
   border: solid var(--ink-muted); border-width: 0 1.8px 1.8px 0;
@@ -3459,7 +3493,7 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
 .live-news > summary::-webkit-details-marker { display: none; }
 .live-news > summary .live-when { flex: none; }
 .live-news > summary:hover span:first-child { text-decoration: underline; text-underline-offset: 2px; }
-.live-news > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+.live-news > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-xs); }
 .live-text { padding-bottom: 10px; color: var(--ink-muted); line-height: 1.5; }
 .live-text p { margin: 0 0 6px; }
 
@@ -3534,58 +3568,39 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
   .sim-controls:not(.open) .sim-day { display: none; }
 }
 
-/* ---- İETT bus panel (ui/busPanel.js) ---- */
-/* Its rail stations down a line in the bus's blue: how far along, the station and its lines, the
+/* ---- İETT bus line and stop panels (ui/busPanel.js) ---- */
+/* Which way, and which variant of it. */
+.bs-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bs-ways .btn { height: auto; min-height: 38px; padding: 6px 10px; font-size: 12.5px; line-height: 1.25; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.side-panel .bs-variant { width: 100%; max-width: none; margin-top: 8px; text-overflow: ellipsis; }
+.side-panel .bs-meta { margin: 8px 0 4px; }
+.bs-dir { margin-bottom: 2px; }
+/* Its stops down a line in the bus's blue: how far along, the stop and the rail lines beside it, the
    next bus there large on the right and the one after under it. */
 .bus-stops { margin: 4px 0 0; padding: 0; list-style: none; }
 .bus-stops .bs-row {
-  position: relative; display: grid; grid-template-columns: 34px 12px minmax(0, 1fr) auto; align-items: center; gap: 8px;
-  min-height: 38px; padding: 3px 0;
+  position: relative; display: grid; grid-template-columns: 30px 12px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  min-height: 36px; padding: 3px 0;
 }
-.bus-stops .bs-row::before { content: ''; position: absolute; left: 47px; top: 0; bottom: 0; width: 2px; background: var(--bus); opacity: 0.55; }
+.bus-stops .bs-row::before { content: ''; position: absolute; left: 43px; top: 0; bottom: 0; width: 2px; background: var(--bus); opacity: 0.55; }
 .bus-stops .bs-row:first-child::before { top: 50%; }
 .bus-stops .bs-row:last-child::before { bottom: 50%; }
 .bs-off { font-size: 11.5px; font-weight: 700; color: var(--ink-muted); text-align: right; font-variant-numeric: tabular-nums; }
-.bs-dot { position: relative; z-index: 1; width: 8px; height: 8px; border: 2px solid var(--bus); border-radius: 50%; background: var(--surface); }
-.bs-row:first-child .bs-dot, .bs-row:last-child .bs-dot { background: var(--bus); }
-.bs-name { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; min-width: 0; }
-.bs-name .link { font-weight: 700; text-align: left; }
+.bs-dot { position: relative; z-index: 1; width: 6px; height: 6px; margin-left: 1px; border: 1.5px solid var(--bus); border-radius: 50%; background: var(--surface); }
+:is(.bs-rail, .bs-row:first-child, .bs-row:last-child) .bs-dot { width: 8px; height: 8px; margin-left: 0; border-width: 2px; background: var(--bus); }
+.bs-name { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; min-width: 0; font-size: 13px; }
+.side-panel .bs-name .link { font-weight: 600; text-align: left; text-decoration: none; }
+.side-panel .bs-name .link:hover { text-decoration: underline; }
+.side-panel :is(.bs-rail, .bs-row:first-child, .bs-row:last-child) .link { font-weight: 700; }
 .bs-name .p-badges { display: inline-flex; flex-wrap: wrap; gap: 3px; }
 .bs-name .badge { min-width: 0; font-size: 10.5px; line-height: 15px; }
 .bs-this { padding: 1px 7px; border-radius: var(--r-pill); background: var(--bus); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .bs-here .bs-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bus) 30%, transparent); }
+.bs-gone { opacity: 0.5; }
 .bs-when { display: grid; justify-items: end; min-width: 52px; text-align: right; }
-.bs-eta { font-size: 16px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bs-eta { font-size: 14px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bs-when.soon .bs-eta { color: var(--go); }
-.bs-then { font-size: 11px; font-weight: 700; color: var(--ink-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.bs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.bs-dir { margin-bottom: 2px; }
-.bs-toggle {
-  flex: none; padding: 2px 9px; border: 0; border-radius: var(--r-pill); background: var(--hover); color: var(--ink);
-  font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
-}
-.bs-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
-.bs-toggle:focus-visible, .bs-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* Every stop: the bus stops between stations small, the stations as before. */
-.bus-stops .bs-stop { min-height: 28px; padding: 1px 0; }
-.bs-stop .bs-dot { width: 6px; height: 6px; margin-left: 1px; border-width: 1.5px; }
-.bs-stop .bs-name { font-size: 12.5px; }
-.bs-stop .bs-eta { font-size: 13px; font-weight: 700; }
-.bs-stop .bs-then { font-size: 10.5px; }
-.bus-stops.every .bs-row:not(.bs-stop) .bs-dot { background: var(--bus); }
-.bs-stop-of { flex-basis: 100%; font-size: 11px; color: var(--ink-muted); }
-/* Folded: "5 stops" on the line between two stations, opening every stop. */
-.bus-stops .bs-gap { min-height: 22px; padding: 0; }
-.bs-gap .bs-dot { visibility: hidden; }
-.bs-more {
-  justify-self: start; padding: 0 6px; border: 0; border-radius: var(--r-xs); background: none; color: var(--ink-muted);
-  font: inherit; font-size: 11.5px; cursor: pointer;
-}
-.bs-more:hover { background: var(--hover); color: var(--ink); }
-.side-panel .bs-meta { margin: 0 0 4px; }
-.side-panel .bs-full { margin: 0 0 4px; color: var(--held); font-weight: 700; }
-.bs-fill { display: grid; gap: 3px; margin: 2px 0 6px; font-size: 11.5px; }
-.bs-fill .bar { margin: 0; }
+.bs-then { font-size: 11px; font-weight: 600; color: var(--ink-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Hour by hour today: buses an hour (one way up, the other down) and the trip time each way. */
 .bus-chart { display: block; width: 100%; height: auto; margin: 2px 0 4px; overflow: visible; }
 .bus-chart .hit { fill: transparent; }
@@ -3644,7 +3659,7 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
     transition: background-color 0.15s ease, transform 0.12s ease;
   }
   .phone-bar button:active { background: var(--hover); transform: scale(0.96); }
-  .phone-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .phone-bar button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .phone-bar button[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-text); }
   /* It makes way for the sheet and for what else comes to the bottom of the map. */
   .map-wrap:is(.panel-open, .has-timeline, .touring, .recording) .phone-bar,
@@ -3764,6 +3779,38 @@ polyline.site-platform { fill: none; stroke-width: 7px; }
 .site-gate.is-focused rect, .site-gate:hover rect { fill: #003e39; }
 .site-gate text { fill: white; font-weight: 750; }
 .site-gate path { stroke: white; stroke-width: 1.5; stroke-linejoin: round; fill: none; }
+
+/* Depots (render/depots.js): the mark, and close in the yard, its tracks and the trains standing in it. */
+.map:is(.schematic, .morphing, .history-preview, .intro) :is(.depots, .depot-marks, .bus-stops-map),
+.map:is(.reach-mode, .draft-mode) .bus-stops-map,
+.map-wrap.journey-play :is(.depots, .depot-marks, .bus-stops-map) { display: none; }
+.depots { pointer-events: none; }
+.depots path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.depots .depot-area { fill: #7a86851f; stroke: #7a868566; stroke-width: 1px; }
+.depots .depot-track { stroke: #6d7977; stroke-width: 1px; opacity: 0.7; }
+.depots .depot-way { stroke-width: 2.4px; opacity: 0.55; }
+.depots .depot-parked { vector-effect: none; stroke-linecap: butt; }
+/* İETT's bus stops, close in (render/busStops.js): a small blue sign, its name closer still. */
+.bus-stop { cursor: pointer; }
+.bus-stop .hit { fill: transparent; }
+.bus-stop .sign { fill: var(--bus); stroke: #fff; stroke-width: 1.5; }
+.bus-stop path { fill: none; stroke: #fff; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+.bus-stop text { display: none; fill: var(--ink); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.bus-stop.named text { display: inline; }
+.bus-stop:hover .sign { fill: color-mix(in srgb, var(--bus) 75%, #000); }
+.bus-stop.on .sign { stroke: var(--accent); stroke-width: 2.5; }
+.bus-stop.on text { font-weight: 700; }
+
+.depot-mark { cursor: pointer; }
+.depot-mark .hit { fill: transparent; }
+.depot-mark .plate { fill: #39434a; stroke: #fff; stroke-width: 1.5; }
+.depot-mark path { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.depot-mark text { fill: #fff; font-size: 11.5px; font-weight: 750; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.depot-mark text.depot-name { display: none; fill: var(--ink); font-weight: 650; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.depot-marks.named .depot-name { display: inline; }
+.depot-mark:hover .plate, .depot-mark.on .plate { fill: #12191d; }
+.depot-mark.on .plate { stroke: var(--accent); stroke-width: 2.5; }
+
 .site-summary { color: var(--ink); cursor: pointer; font-weight: 650; padding-block: 8px; }
 .site-list .chips { margin-block: 8px; }
 .site-list .chip {
@@ -3771,6 +3818,39 @@ polyline.site-platform { fill: none; stroke-width: 7px; }
   background: var(--hover); color: var(--ink); font-weight: 600; min-height: 32px;
 }
 .site-list .chip:hover, .site-list .chip:focus-visible { background: #086b60; color: white; }
+
+/* A vehicle's day, a line's fleet and a depot (ui/panel/fleet.js). */
+:is(.unit-day, .depot-day) { display: block; width: 100%; height: auto; margin: 6px 0 4px; overflow: visible; }
+:is(.unit-day, .depot-day) .tick { fill: var(--ink-muted); font-size: 10px; text-anchor: middle; }
+:is(.unit-day, .depot-day) .now-line { stroke: var(--accent); stroke-width: 1.2; }
+.unit-day path { fill: none; stroke: currentColor; stroke-linejoin: round; }
+.unit-day .run { stroke-width: 1.8; }
+.unit-day .wait { stroke-width: 1.8; opacity: 0.5; }
+.unit-day .empty { stroke-width: 1.6; stroke-dasharray: 1.5 2.5; }
+.unit-day .end { fill: var(--ink-muted); font-size: 10px; }
+.unit .rider-steps { margin-top: 8px; }
+.unit-all { margin-top: 10px; font-size: 13px; }
+.unit-all summary { cursor: pointer; font-weight: 650; padding-block: 4px; }
+.unit-all .past { color: var(--ink-muted); }
+.unit-all .on { font-weight: 700; }
+.unit .late { color: var(--held); }
+.depot-day .area { fill: var(--ink); opacity: 0.12; }
+.depot-day .edge { fill: none; stroke: var(--ink-muted); stroke-width: 1.4; stroke-linejoin: round; }
+.depot-day .axis { stroke: var(--border); stroke-width: 1; }
+.depot-day .top { fill: var(--ink-muted); font-size: 10px; }
+.depot-lines { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 9px; font-size: 13px; }
+.depot-lines li { display: grid; grid-template-columns: minmax(44px, auto) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.depot-lines .line-link .muted { margin-left: 5px; font-size: 12px; }
+.depot-lines .line-link { justify-self: start; padding: 0; border: 0; background: none; cursor: pointer; }
+.depot-lines .bar { margin: 0; }
+.depot-lines .num { font-variant-numeric: tabular-nums; color: var(--ink-muted); }
+.fleet-bar { display: flex; gap: 2px; height: 10px; margin: 6px 0 8px; border-radius: 5px; overflow: hidden; background: var(--fill); }
+.fleet-bar i, .fleet-key li::before { background: var(--line); }
+.fleet-bar .wait, .fleet-key .wait::before { opacity: 0.62; }
+.fleet-bar .empty, .fleet-key .empty::before { opacity: 0.34; }
+.fleet-bar .yard, .fleet-key .yard::before { background: var(--ink-muted); opacity: 0.5; }
+.fleet-key { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 12px; font-size: 13px; }
+.fleet-key li::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; }
 
 .fleet-card { margin: 10px 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--hover); }
 .fleet-card canvas { display: block; width: 100%; height: auto; }
@@ -3986,7 +4066,7 @@ body { font-weight: 550; font-family: 'Inter Variable', system-ui, sans-serif; }
 
 /* Keep the map layers, attribution and a way out, including on phones. */
 html.focus-map .topbar,
-html.focus-map .map-wrap > :not(.stage,.columns-canvas,.weather-canvas,.fog,.attribution,.zoom-controls,.error),
+html.focus-map .map-wrap > :not(.stage,.scene-canvas,.flat-canvas,.weather-canvas,.fog,.attribution,.zoom-controls,.error),
 html.focus-map .zoom-controls > :not(:first-child),
 html.focus-map .zoom-controls button:not(#focus-map) { display: none !important; }
 html.focus-map .map-wrap .zoom-controls {
@@ -4022,7 +4102,7 @@ html.focus-map #focus-map { background: var(--glass); color: var(--accent-text);
 .overview-stats .stat-label { margin-top: 3px; }
 
 .topbar:has(+ .cinema),
-.map-wrap.cinema > :not(.stage,.columns-canvas,.weather-canvas,.fog,.attribution,.tour-hint,.error) { display: none !important; }
+.map-wrap.cinema > :not(.stage,.scene-canvas,.flat-canvas,.weather-canvas,.fog,.attribution,.tour-hint,.error) { display: none !important; }
 .map-wrap.cinema .tour-hint { animation: camera-hint 4s both; }
 @keyframes camera-hint { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
 
@@ -4036,33 +4116,82 @@ html.focus-map #focus-map { background: var(--glass); color: var(--accent-text);
 .map[data-season="fall"] { --foliage: hue-rotate(-77deg) saturate(2.2) brightness(1.12); }
 .map[data-season="winter"] { --foliage: grayscale(.94) brightness(1.8); }
 :root .map[data-season].zoom-close:not(.map-clean,.map-tiles) .landcover { opacity: .12; }
-.city-blocks, .platform-fixtures, .platform-edge { pointer-events: none; }
-.map:is(.schematic,.morphing,.history-preview,.intro) .city-blocks,
-.map-wrap.journey-play .city-blocks { display: none; }
-/* (No opacity on the group: tilted, Chrome then draws the whole map at a low resolution.) */
-.wall-dark { fill: color-mix(in srgb, var(--land), #111114 31%); }
-.wall-light { fill: color-mix(in srgb, var(--land), #82817d 20%); }
-.roof {
-  fill: color-mix(in srgb, var(--land), #999995 35%);
-  stroke: color-mix(in srgb, var(--ink) 22%, transparent);
-  stroke-width: .55;
-  stroke-linejoin: round;
-}
-.map[data-season="winter"] .roof { fill: color-mix(in srgb, var(--land), #d1d1d3 34%); }
-.lit-windows { stroke: #ffdc92; stroke-width: 1.6; stroke-dasharray: 2 3; opacity: calc(var(--city-lights, 0) * .67); }
+.platform-fixtures, .platform-edge { pointer-events: none; }
 .site-gate .gate-steps rect { fill: #45484a; stroke: #b4bcbe; }
 .site-gate .gate-steps path { stroke: #c9cfcc; stroke-width: 1; }
-.building .foot-shadow { fill: #0000001c; }
 .platform-edge { stroke: #ffcf48; stroke-dasharray: 5 1; stroke-width: 1.65px; fill: none; vector-effect: non-scaling-stroke; }
 .platform-fixtures rect { fill: #38434a; stroke: #e3ebeb; stroke-width: .45; }
 .platform-fixtures circle { fill: #fff3cd; stroke: #ffcf62; stroke-width: .4; }
 
-.lm-model, .lm-label { display: none; pointer-events: none; }
-.map-wrap.tilt .landmarks.named .lm-label { display: inline; }
-.map-wrap.tilt .landmarks.named .lm:not(.lm-label).modeled .lm-name { display: none; }
-.map-wrap.tilt .landmarks.named .modeled .lm-shape { display: none; }
-.map-wrap.tilt .landmarks.named .lm-model { display: inline; }
-.lm-model path { stroke: #20181026; stroke-width: .16; stroke-linejoin: round; }
-.lm-model .lm-windows { fill: color-mix(in srgb, #342b29, #ffda85 calc(var(--city-lights, 0) * 100%)); }
-.map-wrap.tilt .map:has(.architectural-models.named:not(.is-hidden)) .landmark-base { display: none; }
-.map-wrap.tilt .modeled .lm-name { transform: translateY(var(--model-depth)); fill: var(--ink); }
+/* ---------- Keyboard and screen readers ---------- */
+
+/* Only said (ui/keyboard.js announce), or there for a screen reader alone. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.p-name:focus { outline: none; } /* (a new view's title: read out, nothing to press) */
+.p-name:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--r-xs); }
+
+/* Past the bar, to the map or the panel: out of sight until they have the focus. */
+.skips { position: absolute; top: calc(10px + var(--safe-t)); left: calc(16px + var(--safe-l)); z-index: 40; }
+.skips button {
+  position: absolute; left: 0; top: 0; height: 44px; padding: 0 18px; white-space: nowrap;
+  border: 0; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent);
+  font: inherit; font-weight: 700; box-shadow: var(--shadow-lg);
+}
+.skips button:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.skips button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* The map with the keyboard (app/mapKeys.js): a ring round the station it is at, a cross-hair
+   anywhere else, and the keys along the bottom. */
+.map-keys { position: absolute; inset: 0; z-index: 4; pointer-events: none; outline: none; }
+.map-keys:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.map-ring {
+  position: absolute; left: 0; top: 0; visibility: hidden; border-radius: 50%;
+  border: 3px solid var(--focus); box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 2px var(--surface), 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+.map-keys-on .map-ring { visibility: visible; }
+.map-ring.cross::before, .map-ring.cross::after { content: ''; position: absolute; background: var(--focus); }
+.map-ring.cross::before { left: 50%; top: 5px; bottom: 5px; width: 2px; margin-left: -1px; }
+.map-ring.cross::after { top: 50%; left: 5px; right: 5px; height: 2px; margin-top: -1px; }
+.map-keys-hint {
+  position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 5; visibility: hidden;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; width: max-content; max-width: calc(100% - 32px);
+  margin: 0; padding: 7px 14px; border-radius: var(--r-md); font-size: 12.5px; color: var(--ink);
+  background: var(--glass-solid); border: 1px solid var(--glass-border); box-shadow: var(--shadow); pointer-events: none;
+}
+.map-keys-on .map-keys-hint { visibility: visible; }
+/* (Between the scale at the left and the buttons at the right.) */
+@media (min-width: 701px) {
+  .map-keys-hint { left: calc(50% + 40px); max-width: calc(100% - 250px); }
+  .map-wrap.panel-open .map-keys-hint { left: calc((100% - 272px) / 2); max-width: calc(100% - 590px); }
+  .map-wrap.map-keys-on .toast { bottom: 76px; }
+}
+@media (min-width: 701px) and (max-width: 960px) { .map-wrap.panel-open .map-keys-hint { display: none; } }
+@media (max-width: 700px) { .map-keys-hint { bottom: calc(var(--dock) + 8px); } }
+.map-wrap:is(.has-timeline, .has-scenario, .journey-play, .guide-on, .touring) .map-keys-hint { visibility: hidden; }
+.stage:has(> .schematic) ~ .map-keys-hint > :last-child { display: none; } /* (also by travel time: only stations have a place there) */
+
+/* Charts by keys (ui/chartKeys.js): over each a slider out of sight; with the focus in it a ring round
+   the chart, a line where it is and what there is there under it. */
+.chart-read { position: relative; }
+.chart-keys { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.marey-keys { position: absolute; inset: 0; pointer-events: none; }
+.chart-keys, .lp-keys { scroll-margin: 24px 0 72px; } /* (with the words under it) */
+.chart-read:has(.chart-keys:focus-visible), .lp-keys:has(.chart-keys:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: var(--r-xs); }
+.chart-mark, .chart-said { display: none; position: absolute; pointer-events: none; }
+.chart-read:has(.chart-keys:focus) > .chart-mark { display: block; top: 0; bottom: 14px; left: calc(var(--x, 0) * 100%); width: 2px; margin-left: -1px; background: var(--focus); }
+.chart-read:has(.chart-keys:focus) > .chart-said, .lp-keys:has(.chart-keys:focus) > .chart-said {
+  display: block; top: calc(100% + 7px); left: 0; right: 0; z-index: 2; margin: 0; padding: 5px 8px; border-radius: var(--r-xs);
+  background: var(--ink); color: var(--surface); font-size: 12px; font-weight: 700; line-height: 1.35; text-align: center;
+}
+.lp-keys { position: relative; grid-column: 2 / -1; min-width: 0; pointer-events: none; }
+/* (over the parts of the panel below, each a layer of its own once it has come in) */
+.side-panel > :has(.chart-keys:focus) { position: relative; z-index: 3; }
+.lp-keys:has(.chart-keys:focus) > .chart-said { left: auto; width: max-content; max-width: 286px; text-align: left; }
+.lp-keys > .chart-said span { display: block; }
+
+.help-switch { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-weight: 700; cursor: pointer; }
+.help-switch input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.help-note { margin: 4px 0 0; color: var(--ink-muted); font-size: 13px; }

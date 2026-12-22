@@ -28,6 +28,9 @@ export const vehicleName = (type) => t(vehicleKey(type));
 const PLURAL = { bus: 'buses', ferry: 'ferries' };
 export const vehiclesName = (type) => t(PLURAL[vehicleKey(type)] ?? `${vehicleKey(type)}s`);
 
+// A depot (data/depots.json): "Seyrantepe depot"; the Metrobüs's have no tracks: "Edirnekapı garage".
+export const depotName = (depot) => t(depot.tracks?.length ? '{name} depot' : '{name} garage', { name: depot.name });
+
 // "now", "45 s", "3 min"
 export function formatEta(seconds) {
   if (seconds <= 0) return t('now');

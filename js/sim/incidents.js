@@ -13,11 +13,17 @@
 // random ones come from a seeded generator per day, so jumping in time or replaying a
 // day gives the same breakdowns.
 //
+// Faults are worked out in the order they happen, each with the delays the ones before it have left on the
+// trains. A train that comes in late at its terminus also sets off late on its next trip, unless another one
+// is ready to take it, and a trip nobody can run in time is dropped (svc.dropped): the vehicles' rosters
+// (fleet.js) say which, after every fault (carryOver). A random fault whose train isn't there any more, for a
+// delay before it, stops another one of the line.
+//
 // Slow running (slowDown: a line's delays as Metro İstanbul announces them, js/app/liveFaults.js) is no single
 // vehicle's: every train stands a little longer at each station of a stretch, both ways, for as long as it
 // lasts, until it is `delay` behind at the end of it. Trains keep their order and a gap there and after it.
 
-import { activeTrips, currentHeadway, DAY, forEachTrip } from './scheduler.js';
+import { activeTrips, cancelledAt, currentHeadway, DAY, forEachTrip, nominalAt, realTime, startsOn, tripKey } from './scheduler.js';
 import { INCIDENTS } from './config.js';
 
 // Small seeded random generator (mulberry32).
@@ -41,7 +47,8 @@ const pick = (r, list, weight = () => 1) => {
   return list.at(-1);
 };
 
-export function createIncidents(services, { random = true } = {}) {
+// fleet: the vehicles' rosters (createFleet), or null: every trip then sets off on time, whatever came before.
+export function createIncidents(services, { random = true, fleet = null } = {}) {
   const byDirKey = new Map();
   for (const s of services) {
     if (!byDirKey.has(s.dirKey)) byDirKey.set(s.dirKey, []);
@@ -65,6 +72,9 @@ export function createIncidents(services, { random = true } = {}) {
     return { a, moving: e >= stops[a].depart && a < stops.length - 1 };
   }
 
+  // When trip k of svc gets to nominal moment e, in real seconds after its start, with the faults so far.
+  const real = (svc, k, e) => realTime(svc.delays?.get(k), e);
+
   // The shifts an incident puts on its own vehicle and the ones queued behind it.
   function effects(inc) {
     const { svc: s0, k: k0, start: st0, e0, t0, t1 } = inc;
@@ -78,7 +88,7 @@ export function createIncidents(services, { random = true } = {}) {
     // the first follower waits one station further back.)
     const P = stops0[a].station.id;
     const slot0 = moving ? 0 : 1;
-    const due0 = st0 + stops0[a].depart; // when the broken vehicle was due to leave P
+    const due0 = st0 + real(s0, k0, stops0[a].depart); // when the broken vehicle was due to leave P
     // Adaptive lines keep their signal gap even after a fault. For other lines
     // use half the time between trains in this direction (all patterns together), so the
     // queue always clears: within [gapMin, gapMax], but never more than that half.
@@ -90,9 +100,10 @@ export function createIncidents(services, { random = true } = {}) {
       const b = svc.stopIndex.get(P);
       if (b === undefined || b === svc.profile.stops.length - 1) continue;
       const dep = svc.profile.stops[b].depart;
-      forEachTrip(svc, due0 - dep, t1 + INCIDENTS.queueWindow - dep, (k, start) => {
+      forEachTrip(svc, due0 - dep - (svc.maxDelay ?? 0), t1 + INCIDENTS.queueWindow - dep, (k, start) => {
         if (svc === s0 && k === k0) return;
-        if (start + dep > due0) followers.push({ svc, k, start, b, due: start + dep });
+        const due = start + real(svc, k, dep);
+        if (due > due0) followers.push({ svc, k, start, b, due });
       });
     }
     followers.sort((x, y) => x.due - y.due);
@@ -106,17 +117,18 @@ export function createIncidents(services, { random = true } = {}) {
       const stops = f.svc.profile.stops;
       // First stop it hasn't left yet when the incident starts.
       let first = 0;
-      while (first < stops.length && f.start + stops[first].depart < t0) first++;
+      while (first < stops.length && f.start + real(f.svc, f.k, stops[first].depart) < t0) first++;
       let shift;
       if (first > f.b) {
         // Already past P (only when trains run very close together): stop where it is.
-        shift = { from: t0 - f.start, delay };
+        shift = { from: nominalAt(f.svc.delays?.get(f.k) ?? null, t0 - f.start).e };
       } else {
         const want = f.b - (j - 1) - slot0;
-        if (want < 0 && f.start >= t0) shift = { from: 0, delay, depot: true };
-        else shift = { from: stops[Math.max(want, first)].depart, delay };
+        if (want < 0 && f.start + real(f.svc, f.k, 0) >= t0) shift = { from: 0, depot: true };
+        else shift = { from: stops[Math.max(want, first)].depart };
       }
-      out.push({ svc: f.svc, k: f.k, known: t0, incident: inc, ...shift });
+      // (until: when it moves on, whatever it is late by already.)
+      out.push({ svc: f.svc, k: f.k, known: t0, incident: inc, ...shift, delay, until: f.start + real(f.svc, f.k, shift.from) + delay });
       release = f.due + delay;
     }
     inc.queue = j;
@@ -150,7 +162,7 @@ export function createIncidents(services, { random = true } = {}) {
         if (!inside.length) continue;
         const common = stops.findIndex((s) => ref.stopIndex.has(s.station.id));
         const offset = common < 0 ? 0 : stops[common].depart - ref.profile.stops[ref.stopIndex.get(stops[common].station.id)].depart;
-        forEachTrip(svc, inc.t0 - duration, inc.t1 + INCIDENTS.queueWindow, (k, start) => runs.push({ svc, k, start, inside, order: start + offset }));
+        forEachTrip(svc, inc.t0 - duration - (svc.maxDelay ?? 0), inc.t1 + INCIDENTS.queueWindow, (k, start) => runs.push({ svc, k, start, inside, order: start + offset + real(svc, k, 0) }));
       }
       runs.sort((x, y) => x.order - y.order);
       const left = new Map(); // station -> when the train before left it
@@ -159,7 +171,7 @@ export function createIncidents(services, { random = true } = {}) {
         const each = inc.delay / inside.length;
         let behind = 0;
         for (let i = inside[0]; i < stops.length - 1; i++) {
-          const due = start + stops[i].depart + behind;
+          const due = start + real(svc, k, stops[i].depart) + behind;
           if (due < inc.t0) continue;
           const want = due < inc.t1 && inside.includes(i) ? each : 0;
           const before = left.get(stops[i].station.id);
@@ -170,7 +182,7 @@ export function createIncidents(services, { random = true } = {}) {
           behind += hold;
           out.push({ svc, k, from: stops[i].depart, delay: hold, known: inc.t0, slow: true, incident: inc });
         }
-        if (behind) inc.clearsAt = Math.max(inc.clearsAt, start + stops.at(-1).arrive + behind);
+        if (behind) inc.clearsAt = Math.max(inc.clearsAt, start + real(svc, k, stops.at(-1).arrive) + behind);
         else if (start > inc.t1) break;
       }
     }
@@ -188,9 +200,31 @@ export function createIncidents(services, { random = true } = {}) {
   // e0: how far into its nominal profile the vehicle is at t0 (behind the clock if it
   // was already late).
   function make({ svc, k, start, e0, t0, duration, kind, isRandom }) {
-    const inc = { id: nextId++, svc, k, start, e0, tripId: `${svc.id}-${k}`, line: svc.line, t0, t1: t0 + duration, kind, random: isRandom };
-    describe(inc);
+    const inc = { id: nextId++, line: svc.line, t0, t1: t0 + duration, kind, random: isRandom };
+    if (isRandom) inc.drawn = { svc, k, start, e0 };
+    stop(inc, { svc, k, start, e0 });
     return inc;
+  }
+  // The vehicle an incident stops.
+  function stop(inc, { svc, k, start, e0 }) {
+    Object.assign(inc, { svc, k, start, e0, tripId: `${svc.id}-${k}` });
+    describe(inc);
+  }
+
+  // A random incident's vehicle, with the delays of the ones before it: the one drawn, where it is by then;
+  // if it isn't on its way, another one of the line. false: none is.
+  function settle(inc) {
+    const { svc, k, start, e0 } = inc.drawn;
+    if (!svc.delays?.has(k) && !svc.dropped?.has(k) && !(svc.cancel && cancelledAt(svc, start))) {
+      stop(inc, inc.drawn);
+      return true;
+    }
+    const free = (tr) => !tr.held && placeOf(tr.service, tr.elapsed)?.moving;
+    const on = activeTrips(services.filter((s) => s.line === inc.line), inc.t0).filter(free);
+    if (!on.length) return false;
+    const tr = on.find((x) => x.service === svc && x.k === k) ?? on[Math.floor(((e0 % 60) / 60) * on.length)];
+    stop(inc, { svc: tr.service, k: tr.k, start: tr.start, e0: tr.elapsed });
+    return true;
   }
 
   // Random incidents of day d: a few each day, on lines picked by length, at times when
@@ -215,29 +249,103 @@ export function createIncidents(services, { random = true } = {}) {
     return out;
   }
 
-  const all = () => [...(randomOn ? [...days.values()].flat() : []), ...manual];
+  const drawn = () => (randomOn ? [...days.values()].flat() : []);
+  const all = () => [...drawn().filter((i) => !i.void), ...manual];
   const everything = () => [...all(), ...slow];
 
-  // Write every incident's shifts onto the services.
+  function write({ svc, k, ...shift }) {
+    svc.delays ??= new Map();
+    const list = svc.delays.get(k) ?? [];
+    list.push(shift);
+    list.sort((x, y) => x.from - y.from);
+    svc.delays.set(k, list);
+    svc.maxDelay = Math.max(svc.maxDelay, (svc.boarding ? 45 : 0) + list.reduce((sum, x) => sum + x.delay, 0));
+  }
+
+  // The delays on the way (not those before setting off) of a trip that sets off at `start`, one by one: behind a
+  // fault it waits until the line is clear, less long if it comes later.
+  function onTheWay(shifts, start) {
+    let late = 0;
+    return shifts.map((s) => {
+      const delay = s.until === undefined ? s.delay : Math.max(0, s.until - (start + s.from + late));
+      late += delay;
+      return delay;
+    });
+  }
+  const sum = (list) => list.reduce((a, b) => a + b, 0);
+  const waitsFirst = (s) => s.depot && !s.carried;
+
+  // What the faults so far do to trip k of svc, for fleet.replan: { hold: it can't set off before, end(start):
+  // when it then gets to its last stop }; null: nothing.
+  function delaysOf(svc, k) {
+    const own = svc.delays?.get(k)?.filter((s) => !s.carried);
+    if (!own?.length) return null;
+    const way = own.filter((s) => !s.depot);
+    return {
+      hold: Math.max(-Infinity, ...own.filter(waitsFirst).map((s) => s.until)),
+      end: (start) => start + svc.profile.duration + sum(onTheWay(way, start)),
+    };
+  }
+
+  // After an incident at t with these shifts (the ones before it are done): the trips whose vehicle comes in
+  // late set off late too (shifts with `carried`), and those nobody can run in time are dropped.
+  function carryOver(inc, shifts, t) {
+    const hits = shifts.map(({ svc, k }) => ({ svc, k, start: startOf(svc, k) }));
+    for (const { svc, k, plan, start, dropped } of fleet.replan(hits, delaysOf, t)) {
+      const list = svc.delays?.get(k) ?? [];
+      if (dropped !== Boolean(svc.dropped?.has(k))) {
+        if (dropped) {
+          (svc.dropped ??= new Map()).set(k, t);
+          inc.dropped = (inc.dropped ?? 0) + 1;
+          if (list.some((s) => s.incident === inc)) inc.queue--;
+        } else svc.dropped.delete(k);
+      }
+      if (dropped) continue;
+      const old = list.filter((s) => s.carried);
+      const holds = list.filter(waitsFirst);
+      let late = start - plan - sum(holds.map((s) => s.delay));
+      if (Math.abs(late - sum(old.map((s) => s.delay))) < 0.5) continue;
+      const way = list.filter((s) => !s.depot);
+      onTheWay(way, start).forEach((delay, i) => (way[i].delay = delay));
+      // (What was known of it before stays known since then.)
+      const carried = [];
+      for (const s of old) {
+        const delay = Math.min(late, s.delay);
+        if (delay > 0) carried.push({ ...s, delay });
+        late -= Math.max(0, delay);
+      }
+      if (late >= 0.5) carried.push({ from: 0, delay: late, known: t, depot: true, carried: true, incident: inc });
+      const all = [...holds, ...carried, ...way];
+      svc.delays ??= new Map();
+      if (all.length) svc.delays.set(k, all);
+      else svc.delays.delete(k);
+      svc.maxDelay = Math.max(svc.maxDelay, (svc.boarding ? 45 : 0) + sum(all.map((s) => s.delay)));
+    }
+  }
+
+  // Write every incident's shifts onto the services, one after another as they happen.
   function apply() {
     for (const s of services) {
       s.delays = null;
+      s.dropped = null;
       s.maxDelay = s.boarding?.size ? 45 : 0;
     }
-    for (const inc of everything()) {
-      for (const sh of inc.kind === 'slow' ? slowEffects(inc) : effects(inc)) {
-        const { svc, k } = sh;
-        if (!svc.delays) svc.delays = new Map();
-        const list = svc.delays.get(k) ?? [];
-        list.push(sh);
-        list.sort((x, y) => x.from - y.from);
-        svc.delays.set(k, list);
-      }
+    fleet?.forget();
+    for (const inc of [...drawn(), ...manual, ...slow].sort((a, b) => a.t0 - b.t0 || a.id - b.id)) {
+      if (inc.drawn && (inc.void = !settle(inc))) continue;
+      inc.dropped = 0;
+      const shifts = inc.kind === 'slow' ? slowEffects(inc) : effects(inc);
+      shifts.forEach(write);
+      if (fleet && shifts.length) carryOver(inc, shifts, inc.t0);
     }
-    for (const s of services) {
-      if (!s.delays) continue;
-      for (const list of s.delays.values()) s.maxDelay = Math.max(s.maxDelay, (s.boarding ? 45 : 0) + list.reduce((sum, x) => sum + x.delay, 0));
-    }
+    fleet?.changed();
+  }
+
+  // When trip k of svc sets off by the timetable, or undefined: no such trip.
+  function startOf(svc, k) {
+    const day = Math.floor(k / tripKey(1, 0));
+    const start = startsOn(svc, day)[k - tripKey(day, 0)];
+    return start === undefined ? undefined : day * DAY + start;
   }
 
   // Make sure the random incidents around time t exist (days d-1 … d+1).
@@ -262,6 +370,15 @@ export function createIncidents(services, { random = true } = {}) {
 
   return {
     ensure,
+    // The weather at sea has called boats off, or no longer does: worked out again.
+    again: apply,
+    // The days run another timetable (other dates on the calendar): the random faults are drawn again (ensure),
+    // and one's own on a trip that is no more go.
+    newDays() {
+      days.clear();
+      for (let i = manual.length - 1; i >= 0; i--) if (startOf(manual[i].svc, manual[i].k) !== manual[i].start) manual.splice(i, 1);
+      apply();
+    },
     // Incidents in progress at time t (the vehicle still stopped), soonest to clear first.
     activeAt: (t) => all().filter((i) => i.t0 <= t && t < i.t1).sort((a, b) => a.t1 - b.t1),
     // Incidents whose delays are still being felt at t (queue not yet cleared).

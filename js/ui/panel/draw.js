@@ -2,7 +2,7 @@
 
 import { t } from '../i18n.js';
 import { formatCount, uniqueByLabel } from '../labels.js';
-import { h, money, patch } from './parts.js';
+import { h, money, patch, signed } from './parts.js';
 
 export function createDrawView(hub) {
   // What the other parts use of this one.
@@ -55,9 +55,9 @@ export function createDrawView(hub) {
     const tabs = drawnLines.length > 1 || stops.length > 1
       ? h('div', { className: 'draw-lines', role: 'group', ariaLabel: t('Lines drawn') },
           drawnLines.map((l, n) => h('button', { type: 'button', className: `draw-tab${n === cur ? ' on' : ''}`, ariaPressed: String(n === cur), style: { '--line': d.colors[n] }, onclick: () => d.mode.select(n) }, l.name ?? d.lineName(n))),
-          drawnLines.length < d.max && stops.length > 1 ? h('button', { type: 'button', className: 'draw-tab draw-add', onclick: () => d.mode.addLine() }, t('+ Another line')) : null)
+          drawnLines.length < d.max && stops.length > 1 ? h('button', { type: 'button', className: 'draw-tab draw-add', onclick: () => d.mode.addLine() }, signed(t('+ Another line'))) : null)
       : null;
-    const kindBtn = (k, label) => h('button', { type: 'button', className: `seg-btn${kind === k ? ' on' : ''}`, onclick: () => d.mode.setKind(k) }, label);
+    const kindBtn = (k, label) => h('button', { type: 'button', className: `seg-btn${kind === k ? ' on' : ''}`, ariaPressed: String(kind === k), onclick: () => d.mode.setKind(k) }, label);
     return [
       tabs,
       h('div', { className: 'draw-title', style: { color: d.colors[cur] } }, nameBox(name, d.lineName(cur), t('Name of the line'), d.mode.renameLine)),
@@ -83,7 +83,7 @@ export function createDrawView(hub) {
                 'li',
                 {},
                 s.id ? h('span', { className: 'draw-name' }, s.name, ' ', uniqueByLabel(stations.get(s.id)?.lines ?? []).map(badge)) : nameBox(s.name, names[i], t('Name of the station'), (v) => d.mode.rename(i, v)),
-                h('button', { type: 'button', className: 'draw-remove', title: t('Remove'), ariaLabel: t('Remove'), onclick: () => d.mode.remove(i) }, '×'),
+                h('button', { type: 'button', className: 'draw-remove', title: t('Remove'), ariaLabel: t('Remove {name}', { name: s.name ?? names[i] }), onclick: () => d.mode.remove(i) }, '×'),
               ),
             ),
           )

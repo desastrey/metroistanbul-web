@@ -20,7 +20,7 @@
 
 import { PARK_HOURS } from './car.js';
 import { openAt } from '../data/parks.js';
-import { END, START } from './planner.js';
+import { START } from './planner.js';
 import { isPoint, metresBetween, ROAD_FACTOR, sameSide, walkSeconds } from './points.js';
 
 export const PARK = '@park';
@@ -42,13 +42,14 @@ const KEPT = 2;
 // TL for so many hours at a car park.
 export const parkFee = (park, hours) => park.fees[PARK_HOURS.findIndex((h) => hours <= h)] ?? park.fees.at(-1);
 
-// A journey of the planner from the car park, its start named PARK: for one planned from there.
-export function fromPark(plan) {
+// A journey of the planner from the car park, its start named PARK: for one planned from there (or
+// from a bus stop on the way of another, by its own id).
+export function fromPark(plan, id = PARK) {
   if (!plan) return null;
   return {
     ...plan,
-    legs: plan.legs.map((leg) => (leg.from === START ? { ...leg, from: PARK } : leg)),
-    points: { [START]: null, [PARK]: plan.points?.[START] ?? null, [END]: plan.points?.[END] ?? null },
+    legs: plan.legs.map((leg) => (leg.from === START ? { ...leg, from: id } : leg)),
+    points: { ...plan.points, [START]: null, [id]: plan.points?.[START] ?? null },
   };
 }
 

@@ -2,10 +2,12 @@
 // İstanbul's own announcements (data/live.js), and the lifts and escalators out of order.
 
 import { readDelay, readFault } from '../../data/faults.js';
+import { busNet } from '../../sim/busnet.js';
 import { DAY } from '../../sim/scheduler.js';
 import { lang, t, tn } from '../i18n.js';
 import { formatEta, incidentLabel, incidentPlace, lineLabel, textOn } from '../labels.js';
-import { SVG_NS, h, hhmm, ico, rowSummary } from './parts.js';
+import { byKeys } from '../keyboard.js';
+import { SVG_NS, h, hhmm, ico, patch, rowSummary, signed } from './parts.js';
 import { expose } from '../../share.js';
 
 export function createNotices(hub) {
@@ -31,7 +33,7 @@ export function createNotices(hub) {
     get stat() { return stat; },
   });
   const {
-    ctx, handlers, lineByCode, lines, network, root, stations,
+    ctx, handlers, lineByCode, lines, root, stations,
   } = hub;
 
   // ---- Breakdowns: the incidents still holding vehicles up, as a list ----
@@ -52,6 +54,7 @@ export function createNotices(hub) {
             ? t('moves on in {eta}', { eta: formatEta(inc.t1 - now0) })
             : t('delays clearing · normal again in about {n} min', { n: Math.max(1, Math.round((inc.clearsAt - now0) / 60)) });
           if (stopped && inc.queue) status += tn(inc.queue, ' · {n} more held up behind', ' · {n} more held up behind');
+          if (inc.dropped) status += tn(inc.dropped, ' · {n} trip canceled', ' · {n} trips canceled');
           return h(
             'li',
             { className: `incident${stopped ? '' : ' clearing'}` },
@@ -81,8 +84,8 @@ export function createNotices(hub) {
     const color = lineByCode.get(code).color;
     return h('span', { className: 'badge', style: { background: color, color: textOn(color) } }, lineLabel(code));
   };
-  // An İETT bus line's badge; clickable (its panel) where the simulation has the line.
-  const hasBus = (code) => (network.buses ?? []).some((l) => l.code === code);
+  // An İETT bus line's badge; clickable (its panel) where İETT's timetable has the line.
+  const hasBus = (code) => busNet()?.lineOf(code) !== undefined;
   const busBadge = (code, link = true) =>
     link && hasBus(code)
       ? h('button', { type: 'button', className: 'badge badge-bus', dataset: { bus: code }, title: t('İETT bus {code}', { code }) }, code)
@@ -177,10 +180,10 @@ export function createNotices(hub) {
           onChange(value);
         },
       });
-      box.replaceChildren(
+      patch(box, [
         h('div', { className: 'seg', role: 'group', ariaLabel: t('When') }, seg(!value, t('All day'), null), seg(Boolean(value), t('Between two times'), last)),
         ...(value ? [h('div', { className: 'hours-times' }, time(0, t('Closes at')), h('span', { ariaHidden: 'true' }, '–'), time(1, t('Opens at')), h('span', { className: 'muted' }, t('every day')))] : []),
-      );
+      ]);
     };
     draw();
     return box;
@@ -230,7 +233,7 @@ export function createNotices(hub) {
     if (hub.view.kind === 'overview' && trying?.name === x.line) return tryForm(line);
     if (ctx.closures.timed().some((c) => [...(c.station ? c.lines : []), c.line].some((code) => code && lineLabel(code) === x.line))) return h('span', { className: 'live-when' }, t('Closed in the simulation too'));
     if (ctx.incidents?.affectingAt(ctx.now()).some((i) => i.kind === 'slow' && ctx.now() < i.t1 && lineLabel(i.line.code) === x.line)) return h('span', { className: 'live-when' }, t('Late in the simulation too'));
-    return h('button', { type: 'button', className: 'link-button live-try', onclick: () => {
+    return h('button', { type: 'button', className: 'link-button live-try', dataset: { try: x.line }, onclick: () => {
       const { kind, a, b } = readFault(x.text, line.stationIds.map((id) => stations.get(id)));
       // From when it was announced, if that was today; for two hours from now, as nobody says how long.
       const since = x.since && x.since <= Date.now() && Date.now() - x.since < 12 * 3600e3 ? x.since : Date.now();
@@ -240,7 +243,9 @@ export function createNotices(hub) {
       if (hub.view.kind !== 'overview') handlers.onOverview?.();
       else fillLive();
       liveBox.open = true;
-      liveBox.querySelector('.try-form')?.scrollIntoView({ block: 'nearest' });
+      const form = liveBox.querySelector('.try-form');
+      form?.scrollIntoView({ block: 'nearest' });
+      if (byKeys()) form?.querySelector('select').focus({ preventScroll: true });
     } }, t('Try it in the simulation'));
   }
   function tryForm(line) {
@@ -276,13 +281,18 @@ export function createNotices(hub) {
           }
           ctx.closures.tryNow({ ...(a === b ? { station: a } : { line: line.code.replace(/P\d+$/, ''), a, b }), ...(hours ? { hours } : {}) }, until);
         } }, late ? t('Delay them now') : t('Close it now')),
-        h('button', { type: 'button', className: 'btn', onclick: () => { trying = null; fillLive(); } }, t('Cancel')),
+        h('button', { type: 'button', className: 'btn', onclick: () => {
+          const { name } = trying;
+          trying = null;
+          fillLive();
+          liveBox.querySelector(`[data-try="${name}"]`)?.focus({ preventScroll: true });
+        } }, t('Cancel')),
       ),
       h('p', { className: 'p-note muted' }, late ? t('The clock goes to now, and each train stands longer at the stations there until it is that late.') : t('The clock goes to now, and the overview shows which lines its passengers move to.')),
     );
   }
   const liveNews = (x) =>
-    h('details', { className: 'live-news' },
+    h('details', { className: 'live-news', key: `${x.date} ${x.title}` },
       h('summary', {}, h('span', { lang: 'tr' }, x.title), x.date ? h('span', { className: 'live-when' }, liveDate(x.date, false)) : null),
       h('div', { className: 'live-text', lang: 'tr' }, x.text.map((p) => h('p', {}, p))));
 
@@ -302,7 +312,7 @@ export function createNotices(hub) {
   function fillLineNews(code) {
     const list = (liveNow()?.news ?? []).filter((x) => x.lines.includes(lineLabel(code)) && x.date !== null && Date.now() - x.date < NEWS_DAYS * DAY * 1000);
     newsBox.hidden = !list.length;
-    newsBox.replaceChildren(...(list.length ? [h('h3', {}, t('Announcements')), ...list.map(liveNews)] : []));
+    patch(newsBox, list.length ? [h('h3', {}, t('Announcements')), ...list.map(liveNews)] : []);
   }
 
   // The overview's row: the lines with something wrong as badges; open, what it is and the
@@ -328,18 +338,18 @@ export function createNotices(hub) {
       : bad.length
         ? h('span', { className: 'cx-sum live-sum' }, h('span', { className: 'muted' }, t('Disruption:')), uniqueNames(bad).map(liveBadge))
         : h('span', { className: 'cx-sum muted' }, t('All its lines run as usual'));
-    liveBox.replaceChildren(
+    patch(liveBox, [
       rowSummary('live', t('Lines right now'), sum),
       ...(now
         ? [
             bad.length ? h('ul', { className: 'live-list' }, bad.map(liveItem)) : null,
-            now.news.length ? h('div', { className: 'live-sub' }, t('Announcements')) : null,
+            now.news.length ? h('div', { className: 'live-sub', role: 'heading', ariaLevel: '3' }, t('Announcements')) : null,
             ...now.news.map(liveNews),
             ...outOfOrder(),
             h('p', { className: 'p-note muted' }, t('From Metro İstanbul, at {time}; nothing on Marmaray, Metrobüs or the ferries. The simulation doesn’t follow the day’s faults by itself.', { time: liveTime(now.at) })),
-          ].filter(Boolean)
+          ]
         : []),
-    );
+    ]);
   }
   const uniqueNames = (list) => [...new Set(list.map((x) => x.line))];
   // Its tile in the overview's grid: how many lines have something wrong, and which (its title).
@@ -348,7 +358,8 @@ export function createNotices(hub) {
     if (!tile) return;
     const bad = uniqueNames(liveNow()?.lines ?? []);
     tile.querySelector('.tile-count')?.remove();
-    if (bad.length) tile.append(h('b', { className: 'tile-count' }, String(bad.length)));
+    if (bad.length) tile.append(h('b', { className: 'tile-count', ariaHidden: 'true' }, String(bad.length)));
+    tile.ariaLabel = bad.length ? `${t('Lines right now')}. ${t('Disruption:')} ${bad.join(', ')}` : null;
     tile.title = bad.length ? `${t('Disruption:')} ${bad.join(', ')}` : '';
     hub.syncTiles();
   }
@@ -438,8 +449,8 @@ export function createNotices(hub) {
       h(
         'div',
         { className: 'p-head-main' },
-        back ? h('button', { type: 'button', className: 'p-back', onclick: () => handlers.onOverview?.() }, t('← Overview')) : null,
-        h('h2', { className: 'p-name' }, title),
+        back ? h('button', { type: 'button', className: 'p-back', onclick: () => { hub.stayIn(); handlers.onOverview?.(); } }, signed(t('← Overview'))) : null,
+        h('h2', { className: 'p-name', id: 'panel-title', tabIndex: -1 }, title),
         badges?.length ? h('div', { className: 'p-badges' }, badges) : null,
         sub ? h('div', { className: 'p-sub' }, sub) : null,
       ),

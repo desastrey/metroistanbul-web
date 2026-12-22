@@ -5,12 +5,13 @@ import { crowdColor } from '../../render/mapRenderer.js';
 import { commuteOf, waysOn } from '../../sim/commute.js';
 import { demandFactor } from '../../sim/demand.js';
 import { DAY } from '../../sim/scheduler.js';
+import { readable } from '../chartKeys.js';
 import { createHolidayPanel } from '../holidayPanel.js';
 import { monthName, t, tp } from '../i18n.js';
 import { ICONS } from '../icons.js';
 import { formatCount, lineLabel } from '../labels.js';
 import { createMyPlaces } from '../myPlaces.js';
-import { SVG_NS, dayWords, h, hhmm, ico, loadColor, patch, pct, rankBar, rowSummary } from './parts.js';
+import { SVG_NS, dayWords, h, hhmm, ico, loadColor, patch, pct, rankBar, rowSummary, signed } from './parts.js';
 import { expose } from '../../share.js';
 
 export function createOverview(hub) {
@@ -52,11 +53,8 @@ export function createOverview(hub) {
     return h('p', { className: 'p-note muted' }, t(text, { p: Math.round(share * 100) }));
   }
 
-  // "April 2024" from "2024-04".
-  function monthLabel(ym) {
-    const [y, m] = (ym ?? '').split('-').map(Number);
-    return y && m ? `${monthName(m)} ${y}` : ym ?? '';
-  }
+  // "April 2025", or "2025" for its average and its holidays (ridership.js from).
+  const monthLabel = ({ year, month }) => (month ? `${monthName(month)} ${year}` : String(year ?? ''));
 
   // Where the demand comes from, with real ridership (ridership.js).
   // İETT buses that filled up this hour (passengers.js): the first few lines and how many
@@ -78,7 +76,7 @@ export function createOverview(hub) {
       'p',
       { className: 'p-note muted' },
       t('From real İstanbulkart boardings (İBB open data, {month}): about {n} people start a journey per hour at this time of day.', {
-        month: monthLabel(r.month),
+        month: monthLabel(r.from(time)),
         n: formatCount(perHour),
       }),
     );
@@ -110,10 +108,13 @@ export function createOverview(hub) {
     const bw = (W - pad.l - pad.r) / 24;
     const X = (hr) => pad.l + hr * bw;
     const Y = (v) => pad.t + (1 - v / max) * (H - pad.t - pad.b);
+    const tipAt = (hr) => {
+      const simV = sim.find((p) => p[0] === hr)?.[1];
+      return t('{from}–{to}: {real} from the real entries', { from: String(hr).padStart(2, '0'), to: String((hr + 1) % 24).padStart(2, '0'), real: formatCount(Math.round(real.hours[hr])) }) + (simV !== undefined ? t(', {sim} simulated', { sim: formatCount(Math.round(simV)) }) : '');
+    };
     const bars = real.hours
       .map((v, hr) => {
-        const simV = sim.find((p) => p[0] === hr)?.[1];
-        const tip = t('{from}–{to}: {real} from the real entries', { from: String(hr).padStart(2, '0'), to: String((hr + 1) % 24).padStart(2, '0'), real: formatCount(Math.round(v)) }) + (simV !== undefined ? t(', {sim} simulated', { sim: formatCount(Math.round(simV)) }) : '');
+        const tip = tipAt(hr);
         return `<rect class="hbar${hr === Math.floor(nowH) ? ' now' : ''}" x="${(X(hr) + 1).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(Y(0) - Y(v)).toFixed(1)}"><title>${tip}</title></rect>`;
       })
       .join('');
@@ -128,7 +129,8 @@ export function createOverview(hub) {
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('class', 'chart-svg ride-chart');
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', t('Boardings per hour at {name}: real and simulated', { name: station.name }));
+    const label = t('Boardings per hour at {name}: real and simulated', { name: station.name });
+    svg.setAttribute('aria-label', label);
     svg.innerHTML = `
       ${bars}
       <line class="axis" x1="${pad.l}" x2="${W - pad.r}" y1="${Y(0)}" y2="${Y(0)}"/>
@@ -136,7 +138,7 @@ export function createOverview(hub) {
       ${d ? `<path class="series" d="${d}" style="stroke:${color}"/>` : ''}
       ${sim.map(([hr, v]) => `<circle class="sim-dot" cx="${(X(hr) + bw / 2).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.2" style="fill:${color}"/>`).join('')}
       ${ticks}`;
-    return svg;
+    return readable(svg, { name: `boardings ${station.id}`, label, count: 24, textAt: tipAt, xAt: (hr) => (X(hr) + bw / 2) / W, start: Math.floor(nowH) });
   }
 
   // Real passengers at a station (data/ridership.json) next to the simulation's.
@@ -152,7 +154,7 @@ export function createOverview(hub) {
       h('h3', {}, t('Real passengers')),
       real.estimated
         ? h('p', { className: 'p-note muted' }, t('Not in the data (opened later or not counted): estimated from the size of the station.'))
-        : h('div', { className: 'ride-total' }, h('strong', {}, formatCount(Math.round(real.entries / 100) * 100)), ' ', t('entries {days} (İBB, {month})', { days, month: monthLabel(r.month) })),
+        : h('div', { className: 'ride-total' }, h('strong', {}, formatCount(Math.round(real.entries / 100) * 100)), ' ', t('entries {days} (İBB, {month})', { days, month: monthLabel(r.from(now0)) })),
       ridershipChart(station, real, now0, color),
       h(
         'div',
@@ -266,7 +268,7 @@ export function createOverview(hub) {
                   'li',
                   { style: rankBar(ratio, 1, loadColor(ratio)) },
                   badge(tr.line.code),
-                  h('button', { type: 'button', className: 'link', dataset: { trip: tr.id } }, dirLabel(tr.service)),
+                  h('button', { type: 'button', className: 'link', dataset: { trip: tr.id } }, signed(dirLabel(tr.service))),
                   h('span', { className: 'num', style: { color: loadColor(ratio) } }, pct(ratio * 100)),
                 ),
               ),
@@ -401,7 +403,10 @@ export function createOverview(hub) {
       <text class="value" x="${W - pad.r}" y="12" text-anchor="end">${formatCount(points.at(-1)[1])}</text>
       <line class="hover-line" y1="${pad.t}" y2="${H - pad.b}" visibility="hidden"/>
       <circle class="hover-dot" r="4" visibility="hidden"/>`;
-    wrap.append(svg, h('div', { className: 'chart-tip', hidden: true }));
+    wrap.append(
+      readable(svg, { name: title, label: title, count: points.length, textAt: (i) => `${hhmm(points[i][0])} · ${formatCount(points[i][1])}`, xAt: (i) => X(points[i][0]) / W, idAt: (i) => points[i][0], start: points.length - 1 }),
+      h('div', { className: 'chart-tip', hidden: true }),
+    );
     return wrap;
   }
 
@@ -410,11 +415,11 @@ export function createOverview(hub) {
     const hist = ctx.history();
     if (!hist.length || hist.length === chartsLen) return; // (none while the passengers fill up)
     chartsLen = hist.length;
-    chartsEl.replaceChildren(
+    patch(chartsEl, [
       h('h3', {}, t('Today so far')),
       lineChart(t('Waiting passengers'), hist.map((p) => [p.t, p.waiting])),
       lineChart(t('Passengers on board'), hist.map((p) => [p.t, p.onBoard])),
-    );
+    ]);
   }
 
   // Crosshair + tooltip on the charts (delegated; charts are re-rendered as data arrives).
@@ -439,7 +444,7 @@ export function createOverview(hub) {
     dot.setAttribute('cx', x);
     dot.setAttribute('cy', y);
     dot.setAttribute('visibility', 'visible');
-    const tip = svg.parentElement.querySelector('.chart-tip');
+    const tip = svg.closest('.chart').querySelector('.chart-tip');
     tip.hidden = false;
     tip.textContent = `${hhmm(best[0])} · ${formatCount(best[1])}`;
     tip.style.left = `${Math.min(Math.max((x / g.W) * box.width, 30), box.width - 30)}px`;
@@ -460,7 +465,7 @@ export function createOverview(hub) {
     dot.setAttribute('cx', x);
     dot.setAttribute('cy', g.pad.t + (1 - g.jobs[m] / g.top) * (H - g.pad.t - g.pad.b));
     dot.setAttribute('visibility', 'visible');
-    const tip = svg.parentElement.querySelector('.chart-tip');
+    const tip = svg.closest('.chart').querySelector('.chart-tip');
     tip.hidden = false;
     tip.textContent = t('{n} min', { n: m }) + ' · ' + hub.share(g.jobs[m]) + (g.base ? ' · ' + t('today {p}', { p: hub.share(g.base[m]) }) : '');
     tip.style.left = `${Math.min(Math.max((x / g.W) * box.width, 60), box.width - 60)}px`;
@@ -470,7 +475,7 @@ export function createOverview(hub) {
     if (!svg || svg.contains(e.relatedTarget)) return;
     svg.querySelector('.hover-line')?.setAttribute('visibility', 'hidden');
     svg.querySelector('.hover-dot')?.setAttribute('visibility', 'hidden');
-    const tip = svg.parentElement.querySelector('.chart-tip');
+    const tip = svg.closest('.chart')?.querySelector('.chart-tip');
     if (tip) tip.hidden = true;
   });
 

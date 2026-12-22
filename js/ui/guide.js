@@ -22,14 +22,18 @@
 //
 // createGuide(opts) -> { start(plan, replan), stop(), tick(), layer, active(), plan() }
 //   replan(origin, t, viaIds) -> plan | null: from a station or point at t to the journey's
-//   end (through the stops still to make). opts: { stations, clock, vehicles(), legRoad(leg, plan), wrap, t, lineLabel,
+//   end (through the stops still to make). opts: { stations, clock, vehicles(), legRoad(leg, plan), busAt(leg, t), wrap, t, lineLabel,
 //   reminders, pan(x, y, first) (first: zoom in to it too), onPlan(plan), onStop(), onTrip(id)
 //   (a ride's badge clicked: that vehicle), locate() -> Promise<point|null>,
-//   isLive(), goLive(), point(lat, lng) -> a point (main.js makePoint) }
+//   isLive(), goLive(), point(lat, lng) -> a point (main.js makePoint), stopPoint(id) -> a bus stop
+//   (search.js busStopId) as one }
 
 import { END, START } from '../sim/planner.js';
 import { onOwn } from '../sim/points.js';
+import { stopOfId } from '../sim/search.js';
 import { createLocator } from '../render/journeyPlayer.js';
+import { patchHtml } from './dom.js';
+import { announce } from './keyboard.js';
 import { formatTL, textOn } from './labels.js';
 import { realTime, shiftsOf } from '../sim/scheduler.js';
 import { ACCURACY, judge, wayOf } from '../sim/onWay.js';
@@ -50,15 +54,16 @@ const hhmm = (t) => {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const isRide = (leg) => !onOwn(leg);
 
-export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, lineLabel, reminders, pan, onPlan, onStop, onTrip, locate, isLive, goLive, point: pointOf }) {
-  const { where } = createLocator({ stations, vehicles, legRoad });
+export function createGuide({ stations, clock, vehicles, legRoad, busAt, wrap, t: tr, lineLabel, reminders, pan, onPlan, onStop, onTrip, locate, isLive, goLive, point: pointOf, stopPoint }) {
+  const { where } = createLocator({ stations, vehicles, legRoad, busAt });
   let g = null;
 
   // ---- The card ----
   const card = document.createElement('div');
   card.className = 'guide-card';
   card.hidden = true;
-  card.setAttribute('role', 'status');
+  card.setAttribute('role', 'region');
+  card.setAttribute('aria-label', tr('Live journey'));
   wrap.append(card);
   card.addEventListener('click', async (e) => {
     const trip = e.target.closest('[data-guide-trip]');
@@ -92,14 +97,14 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
       const alt = origin ? g.replan(origin, clock.time, viasFrom(0)) : null;
       if (alt) take(alt, false, tr('Planned again for the real time: arrive {time}', { time: hhmm(alt.arrive) }));
     }
-    render(true);
+    render();
   });
   // Moving the map yourself stops it following you.
   wrap.addEventListener('pointerdown', (e) => {
     if (!g || card.contains(e.target) || e.target.closest('.sim-controls, .zoom-controls, .side-panel, .reminder-pop')) return;
     if (g.follow) {
       g.follow = false;
-      render(true);
+      render();
     }
   });
 
@@ -109,10 +114,10 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
       : id === END ? plan.points?.[END]?.label ?? tr('your destination')
         : plan.points?.[id]?.label ?? stations.get(id)?.name ?? ''; // (a car park: parkRide.js PARK)
   // A leg on one's own, as what to do.
-  const goOn = (plan, leg) => tr(leg.kind === 'car' ? 'Drive to {name}' : leg.kind === 'bike' ? 'Cycle to {name}' : 'Walk to {name}', { name: nameOf(plan, leg.to) });
+  const goOn = (plan, leg) => tr(leg.kind === 'car' ? 'Drive to {name}' : leg.kind === 'bike' ? 'Cycle to {name}' : stopOfId(leg.to) !== null ? 'Walk to the {name} bus stop' : 'Walk to {name}', { name: nameOf(plan, leg.to) });
   const lineOf = (leg) => (leg.kind === 'bus' ? leg.code : lineLabel(leg.line.code));
   const colorOf = (leg) => (leg.kind === 'bus' ? '#3a7bd5' : leg.line.color);
-  const towards = (leg) => (leg.kind !== 'ride' ? tr('İETT bus') : leg.svc.loop ? tr('Loop') : tr('toward {to}', { to: leg.svc.terminus.name }));
+  const towards = (leg) => (leg.kind !== 'ride' ? (leg.head ? tr('toward {to}', { to: leg.head }) : tr('İETT bus')) : leg.svc.loop ? tr('Loop') : tr('toward {to}', { to: leg.svc.terminus.name }));
   // (a ride's badge names its vehicle: a click on it opens that vehicle, main.js)
   const badge = (leg) => `<span class="gc-line"${leg.kind === 'ride' ? ` data-guide-trip="${esc(leg.trip)}"` : ''} style="background:${esc(colorOf(leg))};color:${esc(textOn(colorOf(leg)))}">${esc(lineOf(leg))}</span>`;
 
@@ -170,7 +175,7 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     if (w.state === 'start') return { origin: station(plan.legs[0].from), at: t, k: 0 };
     if (onOwn(leg) && w.state === leg.kind) return leg.to === END ? null : { origin: station(leg.to), at: leg.end, k: k + 1 };
     if (w.state === 'wait' || w.state === 'change') return { origin: station(leg.from), at: t, k };
-    if (w.state === 'ride' || w.state === 'bus') return leg.to === END ? null : { origin: leg.to, at: Math.max(t, leg.arrive + shiftOf(leg).arrive), k: k + 1 };
+    if (w.state === 'ride' || w.state === 'bus') return leg.to === END ? null : { origin: station(leg.to), at: Math.max(t, leg.arrive + shiftOf(leg).arrive), k: k + 1 };
     return null;
   }
   const sigOf = (legs) => legs.filter(isRide).map((l) => `${lineOf(l)}:${l.from}>${l.to}`).join('|');
@@ -215,7 +220,7 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
         if (g !== mine || err.code !== 1) return; // (no fix for now: a tunnel)
         say(tr('Location access was refused.'));
         watch(false, true);
-        render(true);
+        render();
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 30_000 },
     );
@@ -250,7 +255,7 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
       return { kind: 'missed', text: tr('By your location you are still at {name}: {line} left at {time}.', { name: nameOf(plan, leg.from), line: lineOf(leg), time: hhmm(left) }), plan: alt, merge: v.k === 0 ? false : v.k, title: tr('Missed it?') };
     }
     if (v.kind === 'passed') {
-      return { kind: 'missed', text: tr('By your location you have ridden past {name}.', { name: nameOf(plan, leg.to) }), plan: g.replan(v.id, t, viasFrom(v.k + 1)), merge: false, title: tr('Past your stop') };
+      return { kind: 'missed', text: tr('By your location you have ridden past {name}.', { name: nameOf(plan, leg.to) }), plan: g.replan(plan.points?.[v.id] ?? stopPoint?.(v.id) ?? v.id, t, viasFrom(v.k + 1)), merge: false, title: tr('Past your stop') };
     }
     if (v.kind === 'off') {
       return { kind: 'missed', text: tr('By your location you are away from this way.'), plan: g.replan(pointOf(g.fix.lat, g.fix.lng), t, viasFrom(v.k)), merge: false, title: tr('Another way?') };
@@ -262,7 +267,7 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     const next = plan.legs[k];
     const change = next ? next.board - Math.max(0, next.wait ?? 0) - leg.arrive : 0;
     if (next && off + change > next.board + shiftOf(next).board) {
-      return { kind: 'missed', text: tr('By your location {line} is about {n} min behind: you would miss {next} at {name}.', { line: lineOf(leg), n, next: lineOf(next), name: nameOf(plan, next.from) }), plan: leg.to === END ? null : g.replan(leg.to, off, viasFrom(v.k + 1)), merge: v.k + 1, title: tr('Connection in danger') };
+      return { kind: 'missed', text: tr('By your location {line} is about {n} min behind: you would miss {next} at {name}.', { line: lineOf(leg), n, next: lineOf(next), name: nameOf(plan, next.from) }), plan: leg.to === END ? null : g.replan(plan.points?.[leg.to] ?? leg.to, off, viasFrom(v.k + 1)), merge: v.k + 1, title: tr('Connection in danger') };
     }
     return next ? null : { kind: 'late', text: tr('By your location {line} is about {n} min behind.', { line: lineOf(leg), n }), plan: null, merge: false, title: tr('Running late') };
   }
@@ -359,9 +364,9 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
       if (!isRide(leg)) return;
       const prev = plan.legs[k - 1];
       if (prev && isRide(prev)) add(`change${k}`, prev.arrive, tr('Change at {name}', { name: nameOf(plan, leg.from) }), tr('{line} {towards} at {time}', { line: lineOf(leg), towards: towards(leg), time: hhmm(leg.board) }));
-      else if (k > 0) add(`board${k}`, leg.board - AHEAD, tr('To the platform'), tr('{line} {towards} at {time}', { line: lineOf(leg), towards: towards(leg), time: hhmm(leg.board) }));
-      // The stop before the one to get off at (timetabled rides; a bus: two minutes before).
-      let at = leg.arrive - 120;
+      else if (k > 0) add(`board${k}`, leg.board - AHEAD, leg.kind === 'bus' ? tr('To the bus stop') : tr('To the platform'), tr('{line} {towards} at {time}', { line: lineOf(leg), towards: towards(leg), time: hhmm(leg.board) }));
+      // The stop before the one to get off at.
+      let at = leg.times ? Math.min(leg.arrive - 60, leg.times.at(-2)) : leg.arrive - 120;
       if (leg.kind === 'ride') {
         const stops = leg.svc.profile.stops;
         const i = leg.svc.stopIndex.get(leg.from);
@@ -391,17 +396,18 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     let gps = null;
     try { gps = localStorage.getItem(GPS_KEY); } catch { /* as if never asked */ }
     if (gps === '1') watch(true);
-    render(true);
+    render();
   }
   function stop() {
     if (!g) return;
     watch(false);
     g = null;
+    const had = card.contains(document.activeElement);
     card.hidden = true;
     card.replaceChildren();
     wrap.classList.remove('guide-on');
     reminders.removeWhere('guide:');
-    onStop?.();
+    onStop?.(had);
   }
 
   // ---- Every frame ----
@@ -478,7 +484,8 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     // Riding: how many stops are left, from the vehicle itself when it is on the map.
     const s = shiftOf(leg).arrive;
     let left = null;
-    if (w.vehicle?.next) {
+    if (leg.times) left = leg.times.filter((x) => x > t).length;
+    else if (w.vehicle?.next) {
       const i = leg.stops.indexOf(w.vehicle.next.id);
       if (i > 0) left = leg.stops.length - i;
     }
@@ -498,7 +505,7 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     };
   }
 
-  function render(force = false) {
+  function render() {
     if (!g) return;
     const t = clock.time;
     const ins = instruction(t);
@@ -512,7 +519,7 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
     const html =
       `<div class="gc-head"><span class="gc-live"><i></i>${esc(tr('Live journey'))}</span>` +
       `<span class="gc-eta">${esc(tr('Arrive {time}', { time: hhmm(exp.arrive) }))}${lateBy >= 60 ? ` <em>+${Math.round(lateBy / 60)}</em>` : ''}</span>` +
-      `<span class="gc-btns"><button type="button" data-act="follow" aria-pressed="${g.follow}" title="${esc(tr('Follow me on the map'))}">◎</button><button type="button" data-act="close" title="${esc(tr('End the live journey'))}">✕</button></span></div>` +
+      `<span class="gc-btns"><button type="button" data-act="follow" aria-pressed="${g.follow}" title="${esc(tr('Follow me on the map'))}" aria-label="${esc(tr('Follow me on the map'))}">◎</button><button type="button" data-act="close" title="${esc(tr('End the live journey'))}" aria-label="${esc(tr('End the live journey'))}">✕</button></span></div>` +
       `<div class="gc-now${ins.urgent ? ' urgent' : ''}${ins.done ? ' done' : ''}"><div class="gc-main"><strong>${ins.main}</strong>${ins.sub ? `<span>${ins.sub}</span>` : ''}</div>${count ? `<div class="gc-count">${count}</div>` : ''}</div>` +
       (ins.next ? `<div class="gc-next"><span>${esc(tr('Then'))}</span> ${ins.next}</div>` : '') +
       (ins.tip ? `<div class="gc-tip">💳 ${esc(ins.tip)}</div>` : '') +
@@ -523,8 +530,21 @@ export function createGuide({ stations, clock, vehicles, legRoad, wrap, t: tr, l
       (g.watching === null ? '' : `<div class="gc-gps">📍 ${esc(!isLive() ? tr('Your location is compared with the journey at the real time only') : fresh() ? (g.fix.accuracy <= ACCURACY ? tr('Following your real location') : tr('Your location is too rough here: going by the schedule')) : tr('No location now (a tunnel?): going by the schedule'))}</div>`) +
       (ins.done || !navigator.geolocation ? '' : `<button type="button" class="link-button gc-watch" data-act="gps" aria-pressed="${g.watching !== null}">${esc(g.watching === null ? tr('Follow my real location') : tr('Stop following my location'))}</button>`) +
       (ins.done ? '' : `<div class="gc-actions"><button type="button" data-act="missed">${esc(tr('I missed it'))}</button><button type="button" data-act="here">📍 ${esc(tr('Plan from where I am'))}</button></div>`);
-    if (force || card.innerHTML !== html) card.innerHTML = html;
+    if (html !== g.shown) {
+      g.shown = html;
+      patchHtml(card, html); // (in place: a button that has the focus keeps it)
+    }
+    // Said when there is something else to do, and what comes up; not each minute less.
+    const now = [g.alert?.text, `${plain(ins.main)}. ${plain(ins.sub ?? '')}`];
+    const news = now.filter((x, i) => x && x !== g.said?.[i]);
+    g.said = now;
+    if (news.length) announce(news.join('. '));
   }
+  const plain = (html) => {
+    const box = document.createElement('template');
+    box.innerHTML = html.replaceAll('<', ' <');
+    return box.content.textContent.replace(/\s+/g, ' ').trim();
+  };
 
   // ---- On the map: you, and where you have been ----
   const layer = {

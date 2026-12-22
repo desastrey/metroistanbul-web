@@ -25,6 +25,7 @@ const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 /
 const MAX_ZOOM_OUT = 1.25; // beyond this the edges of the coastline data would show
 const SETTLE_MS = 160; // a wheel gesture counts as finished after this long without events
 const MAX_PREVIEW_SCALE = 2.5; // redraw sharp mid-gesture once the preview is scaled this much
+const PLACE_EVERY = 200; // ms between two moves of the svg while the 3D view draws the map
 
 // metresPerUnit: metres per world unit (from projectStations), for the zoom-in limit.
 // onHome(): the 0 key (and the app's own button) go back to the opening view.
@@ -67,12 +68,31 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
     return box;
   };
   stage?.addEventListener('transitionend', () => measure());
+  // The part of the plane in view, px from the map's top-left corner: in the 3D view as far off as
+  // `far` (1: the middle of the view), a trapezium's box.
+  function planeBox(far) {
+    const { w, h } = size();
+    if (!tilt) return [0, 0, w, h];
+    const { m, ox, oy } = tilt;
+    // (it is tilted about a level line: how far off a point is goes by its height on the plane alone)
+    const away = (v) => m.m24 * v + m.m44;
+    const at = (py) => {
+      const q = py - oy;
+      const d = m.m22 - q * m.m24;
+      return d > 1e-6 ? (q * m.m44 - m.m42) / d : -Infinity;
+    };
+    const top = m.m24 < 0 ? Math.max(at(0), (far - m.m44) / m.m24) : at(0);
+    const bottom = at(h);
+    const wide = (Math.max(ox, w - ox) * Math.max(away(top), away(bottom))) / m.m11;
+    return [ox - wide, oy + top, ox + wide, oy + bottom];
+  }
   // Client (screen) point -> point on the map plane, in map pixels from its top-left.
   // With a 3D tilt: solve which plane point (u, v) the stage's matrix projects onto it.
   function toLocal(clientX, clientY) {
     const { left, top } = size();
-    const px = clientX - left;
-    const py = clientY - top;
+    return onPlane(clientX - left, clientY - top);
+  }
+  function onPlane(px, py) {
     if (!tilt) return [px, py];
     const { m, ox, oy } = tilt;
     const sx = px - ox;
@@ -142,8 +162,39 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
     onChange?.(upp, fitUpp / upp, true, ended);
   }
 
+  // Where the 3D view draws the map instead (setSeen), the svg is only there to be pressed: moved along now
+  // and then, and drawn anew when the movement is over (Safari takes 40 ms and more over a change in it).
+  // The 3D view is told of the way there in steps: onChange's `step`.
+  let seen = true;
+  let placedAt = 0;
+  let told = null; // the views last told: { near, far }
+  const wentFar = (from, zoomed) => {
+    const { w, h } = size();
+    return Math.abs(Math.log(upp / from.upp)) > Math.log(zoomed) || Math.abs(x - from.x) > w * upp * 0.25 || Math.abs(y - from.y) > h * upp * 0.25;
+  };
+  function follow() {
+    unfinished = true;
+    const now = performance.now();
+    if (pointers.size === 0 && now - placedAt > PLACE_EVERY) {
+      placedAt = now;
+      place((drawn.x - x) / upp, (drawn.y - y) / upp, drawn.upp / upp);
+    }
+    const at = { x, y, upp };
+    const step = !told || wentFar(told.far, MAX_PREVIEW_SCALE) ? 'far' : wentFar(told.near, 1.12) ? 'near' : null;
+    if (step) told = { near: at, far: step === 'far' ? at : told.far };
+    onChange?.(upp, fitUpp / upp, false, false, step);
+  }
+  function place(tx, ty, s) {
+    if (!previewing) {
+      previewing = true;
+      if (seen) svg.classList.add('previewing');
+    }
+    svg.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+  }
+
   function preview() {
     if (!drawn) return settle();
+    if (!seen) return follow();
     const s = drawn.upp / upp;
     if (s > MAX_PREVIEW_SCALE || s < 1 / MAX_PREVIEW_SCALE) return settle(false);
     // A point p on screen in the drawn map shows world x = drawn.x + p * drawn.upp; it now
@@ -153,11 +204,7 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
     // Moved far enough that blank edges would show: draw the new area.
     const { w, h } = size();
     if (Math.abs(tx) > w * 0.25 || Math.abs(ty) > h * 0.25) return settle(false);
-    if (!previewing) {
-      previewing = true;
-      svg.classList.add('previewing');
-    }
-    svg.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+    place(tx, ty, s);
     onChange?.(upp, fitUpp / upp, false, false);
   }
 
@@ -183,6 +230,20 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
     settleTimer = setTimeout(() => {
       if (pointers.size === 0) requestRender(true);
     }, SETTLE_MS);
+  }
+  // What is due for this frame, now (the main loop, before it draws the 3D view: not a frame later).
+  function flush() {
+    if (anim) {
+      cancelAnimationFrame(anim.raf);
+      anim.step();
+    }
+    if (!raf) return;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    const f = wantFull;
+    wantFull = false;
+    if (f) settle();
+    else preview();
   }
   // Immediate sharp redraw (resize, jumps without animation).
   function apply() {
@@ -232,7 +293,7 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
         settle();
       }
     };
-    anim = { raf: requestAnimationFrame(step) };
+    anim = { raf: requestAnimationFrame(step), step, to: { x: tx, y: ty, upp: tupp } };
   }
 
   function fit(b = bounds, { animate = false } = {}) {
@@ -382,8 +443,8 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
   svg.addEventListener('pointercancel', release);
 
   // ---- Keyboard ----
+  // (The arrows, and all of them while the map has the focus: js/app/mapKeys.js.)
   window.addEventListener('keydown', (e) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '+' || e.key === '=') zoomCenter(1.5);
     else if (e.key === '-' || e.key === '_') zoomCenter(1 / 1.5);
@@ -417,6 +478,8 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
     frame,
     zoomIn: () => zoomCenter(1.5),
     zoomOut: () => zoomCenter(1 / 1.5),
+    // By a factor, about a place on the map (js/app/mapKeys.js).
+    zoomOn: (wx, wy, factor) => zoomSmooth((wx - x) / upp, (wy - y) / upp, factor),
     isDragging: () => dragging,
     unitsPerPixel: () => upp,
     // The map's size in pixels as last measured (no layout read).
@@ -439,8 +502,9 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
       return { x: p.x / p.w + ox, y: p.y / p.w + oy, scale: 1 / p.w };
     },
     isTilted: () => Boolean(tilt),
-    // Whether the gesture that produced the current click was a pan/pinch.
+    // Whether the gesture that produced the current click was a pan/pinch; not one, as a key.
     didMove: () => moved,
+    forgetMove: () => (moved = false),
     // Pan so world point (wx, wy) sits at the given fraction of the screen, keeping zoom.
     // Animate to world point (wx, wy) at `zoomLevel` (1 = whole network), placed at
     // fraction (fx, fy) of the screen.
@@ -455,12 +519,26 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
     origin() {
       return { x, y, upp };
     },
-    // The world rectangle on show, grown by `margin` (a share of its size) on every side.
-    visibleBox(margin = 0) {
+    // The world rectangle on show, grown by `margin` (a share of its size) on every side; in the 3D
+    // view as far off as `far` (planeBox).
+    visibleBox(margin = 0, far = 2) {
+      const [x0, y0, x1, y1] = planeBox(far);
+      const mx = (x1 - x0) * upp * margin;
+      const my = (y1 - y0) * upp * margin;
+      return { x0: x + x0 * upp - mx, y0: y + y0 * upp - my, x1: x + x1 * upp + mx, y1: y + y1 * upp + my };
+    },
+    flush,
+    // Whether the svg itself is what's seen (not while the 3D view draws the map). Seen again, it is
+    // drawn anew.
+    setSeen(on) {
+      seen = on;
+      told = null;
+      if (on) apply();
+    },
+    // The stage's transform now, while it tilts (a DOMMatrix; null: flat).
+    tilted(m) {
       const { w, h } = size();
-      const mx = w * upp * margin;
-      const my = h * upp * margin;
-      return { x0: x - mx, y0: y - my, x1: x + w * upp + mx, y1: y + h * upp + my };
+      tilt = m && { m, ox: w * 0.5, oy: h * 0.65 };
     },
     getView() {
       const { w, h } = size();
@@ -469,6 +547,21 @@ export function createViewport(svg, { onChange, onInteract, onHome = null, onRes
     centerOn(wx, wy, fx = 0.5, fy = 0.5) {
       const { w, h } = size();
       animateTo(wx - w * upp * fx, wy - h * upp * fy, upp);
+    },
+    // With the keys (js/app/mapKeys.js), which counts as moving the map oneself: the same, where it
+    // is really seen in the 3D view, and at the zoom the map is on its way to; and by some pixels, on
+    // from where it is going (a key held down).
+    bringTo(wx, wy, fx, fy) {
+      const { w, h } = size();
+      const [lx, ly] = onPlane(w * fx, h * fy);
+      const u = anim?.to.upp ?? upp;
+      animateTo(wx - lx * u, wy - ly * u, u);
+      onInteract?.();
+    },
+    moveBy(px, py) {
+      const to = anim?.to ?? { x, y, upp };
+      animateTo(to.x + px * to.upp, to.y + py * to.upp, to.upp);
+      onInteract?.();
     },
     // Keep world point (wx, wy) at fraction (fx, fy) of the screen, every frame (following
     // a train): moves the drawn map cheaply, redrawing it when it has moved far or stops.

@@ -47,6 +47,7 @@ export function createRider(hub) {
   // On the vehicle canvas, over the vehicles: a pin with a person in it, and rings spreading.
   const riderLayer = {
     over: true,
+    on: () => riderShown(),
     draw({ ctx, toScreen, now }) {
       if (!riderShown()) return;
       const at = riderPoint(hub.clock.time);
@@ -110,7 +111,7 @@ export function createRider(hub) {
     stationMark: map.stationMark,
     berth: berthOf,
     loadsByCar: (t, n) => carLoads(hub.passengers.loadOf(t.id), hub.passengers.capacityOf(t.service), n),
-    loadOf: (t) => (t.bus ? hub.passengers.busFill(t.link, hub.clock.time) : hub.passengers.loadOf(t.id) / hub.passengers.capacityOf(t.service)),
+    loadOf: (t) => (t.bus ? null : hub.passengers.loadOf(t.id) / hub.passengers.capacityOf(t.service)), // (who rides an İETT bus isn't known)
   });
 
   const scaleBar = document.getElementById('scale-bar');

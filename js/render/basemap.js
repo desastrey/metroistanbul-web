@@ -77,8 +77,8 @@ const MAX_TILES = 300; // per layer and zoom; a safety net, a full-screen view n
 const STALE_MS = 2500; // drop the previous zoom's tiles after this long even if some failed
 const FINE = 1; // tiles this many zoom levels closer than the view's go at once
 
-const tileLng = (x, n) => (x / n) * 360 - 180;
-const tileLat = (y, n) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
+export const tileLng = (x, n) => (x / n) * 360 - 180;
+export const tileLat = (y, n) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
 const lngTile = (lng, n) => ((lng + 180) / 360) * n;
 const latTile = (lat, n) => {
   const r = (lat * Math.PI) / 180;
@@ -95,7 +95,8 @@ export function createBasemap({ svg, under, mid = under, over, project, unprojec
   let style = null;
   let lastView = null;
   let namesOn = true;
-  let paused = false; // the geographic map is hidden (schematic, travel-time map)
+  let paused = false; // the geographic map is hidden (schematic, travel-time map), or the 3D view draws its own tiles
+  const pausedBy = new Set();
   const shown = (layer) => layer.names === undefined || layer.names === namesOn;
   // key -> { img, pic (the picture being fetched and decoded), li (layer index), z, loaded,
   // cleaned (the address of the picture with foreign names wiped off, if any) }
@@ -341,11 +342,13 @@ export function createBasemap({ svg, under, mid = under, over, project, unprojec
   }
 
   // While the geographic map is hidden no tiles are loaded; showing it loads them for the
-  // view at once.
-  function setPaused(on) {
-    if (on === paused) return;
-    paused = on;
-    if (!on) update(lastView);
+  // view at once. by: who pauses it (the map's shape, the 3D view), each on its own.
+  function setPaused(on, by = 'shape') {
+    if (on) pausedBy.add(by);
+    else pausedBy.delete(by);
+    if (paused === pausedBy.size > 0) return;
+    paused = !paused;
+    if (!paused) update(lastView);
   }
 
   // The theme changed: the tiles the app draws are drawn again in its colours (the old ones
@@ -365,7 +368,12 @@ export function createBasemap({ svg, under, mid = under, over, project, unprojec
     update(lastView);
   }
 
-  return { update, setStyle, setNames, setPaused, redraw, active: () => Boolean(style) };
+  // The layers of tiles shown now, for the 3D view (gl/tiles.js): [{ layer, group (its <g>, for its
+  // css), at: 'under' | 'mid' | 'over' }]; none while the map has another shape.
+  const layers = () =>
+    pausedBy.has('shape') ? [] : (style?.layers ?? []).flatMap((layer, i) => (shown(layer) ? [{ layer, group: layerGroups[i], at: layer.over ? 'over' : layer.mid ? 'mid' : 'under' }] : []));
+
+  return { update, setStyle, setNames, setPaused, redraw, layers, active: () => Boolean(style) };
 }
 
 // ---- The seas' names in other languages, wiped off the satellite map's place names
@@ -397,10 +405,10 @@ function pixelsOf(pic) {
   return g.getImageData(0, 0, TILE, TILE);
 }
 
-// pic: a decoded label tile, from url; below: the address of the tile under it (or null).
+// pic: a decoded label tile (anything a canvas can draw), from url; below: the address of the tile under it (or null).
 // Resolves to the address of the tile with foreign names wiped off, or null when it has
 // none (most; ~0.2 ms each, once).
-async function withoutForeignNames(pic, url, below) {
+export async function withoutForeignNames(pic, url, below) {
   if (plain.has(url)) return null;
   try {
     const H = TILE + UP; // rows: the tile's, then the top of the one below

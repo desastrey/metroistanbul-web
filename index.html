@@ -17,10 +17,12 @@
   <link rel="preload" href="data/coastline.json" as="fetch" crossorigin>
   <link rel="preload" href="data/lakes.json" as="fetch" crossorigin>
   <link rel="preload" href="data/ridership.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/trips.bin" as="fetch" crossorigin>
   <link rel="preload" href="data/traffic.json" as="fetch" crossorigin>
   <link rel="preload" href="data/tracks.json" as="fetch" crossorigin>
   <link rel="preload" href="data/construction.json" as="fetch" crossorigin>
   <link rel="preload" href="data/meetspots.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/depots.json" as="fetch" crossorigin>
   <link rel="preload" href="data/places.json" as="fetch" crossorigin>
   <link rel="preload" href="data/demand.json" as="fetch" crossorigin>
   <link rel="preload" href="data/landmarks.json" as="fetch" crossorigin>
@@ -33,6 +35,7 @@
   <link rel="modulepreload" href="js/app/drawing.js">
   <link rel="modulepreload" href="js/app/follow.js">
   <link rel="modulepreload" href="js/app/link.js">
+  <link rel="modulepreload" href="js/app/mapKeys.js">
   <link rel="modulepreload" href="js/app/meeting.js">
   <link rel="modulepreload" href="js/app/menus.js">
   <link rel="modulepreload" href="js/app/liveFaults.js">
@@ -46,8 +49,10 @@
   <link rel="modulepreload" href="js/app/timeMap.js">
   <link rel="modulepreload" href="js/app/timeline.js">
   <link rel="modulepreload" href="js/app/tour.js">
+  <link rel="modulepreload" href="js/app/view3d.js">
   <link rel="modulepreload" href="js/ui/panel/draw.js">
   <link rel="modulepreload" href="js/ui/panel/line.js">
+  <link rel="modulepreload" href="js/ui/panel/fleet.js">
   <link rel="modulepreload" href="js/ui/panel/meet.js">
   <link rel="modulepreload" href="js/ui/panel/near.js">
   <link rel="modulepreload" href="js/ui/panel/notices.js">
@@ -76,6 +81,9 @@
   <link rel="modulepreload" href="js/model/path.js">
   <link rel="modulepreload" href="js/model/cab.js">
   <link rel="modulepreload" href="js/model/train.js">
+  <link rel="modulepreload" href="js/render/busRoutes.js">
+  <link rel="modulepreload" href="js/render/busStops.js">
+  <link rel="modulepreload" href="js/render/cellField.js">
   <link rel="modulepreload" href="js/render/basemap.js">
   <link rel="modulepreload" href="js/render/streets.js">
   <link rel="modulepreload" href="js/render/columns.js">
@@ -85,10 +93,10 @@
   <link rel="modulepreload" href="js/render/journeyPlayer.js">
   <link rel="modulepreload" href="js/render/mapRenderer.js">
   <link rel="modulepreload" href="js/render/stationSites.js">
+  <link rel="modulepreload" href="js/render/depots.js">
   <link rel="modulepreload" href="js/render/gridLayout.js">
   <link rel="modulepreload" href="js/render/schematic.js">
   <link rel="modulepreload" href="js/render/schematicSea.js">
-  <link rel="modulepreload" href="js/render/landmarkModels.js">
   <link rel="modulepreload" href="js/render/cabScene.js">
   <link rel="modulepreload" href="js/render/trainRenderer.js">
   <link rel="modulepreload" href="js/render/viewport.js">
@@ -96,6 +104,8 @@
   <link rel="modulepreload" href="js/sim/access.js">
   <link rel="modulepreload" href="js/sim/accessMap.js">
   <link rel="modulepreload" href="js/sim/busFleet.js">
+  <link rel="modulepreload" href="js/sim/busnet.js">
+  <link rel="modulepreload" href="js/sim/busTimes.js">
   <link rel="modulepreload" href="js/sim/buses.js">
   <link rel="modulepreload" href="js/sim/calendar.js">
   <link rel="modulepreload" href="js/sim/car.js">
@@ -111,6 +121,7 @@
   <link rel="modulepreload" href="js/sim/fares.js">
   <link rel="modulepreload" href="js/sim/impact.js">
   <link rel="modulepreload" href="js/sim/incidents.js">
+  <link rel="modulepreload" href="js/sim/fleet.js">
   <link rel="modulepreload" href="js/sim/loads.js">
   <link rel="modulepreload" href="js/sim/onWay.js">
   <link rel="modulepreload" href="js/sim/parkRide.js">
@@ -123,6 +134,7 @@
   <link rel="modulepreload" href="js/sim/routing.js">
   <link rel="modulepreload" href="js/sim/dispatch.js">
   <link rel="modulepreload" href="js/sim/scheduler.js">
+  <link rel="modulepreload" href="js/sim/search.js">
   <link rel="modulepreload" href="js/sim/seaWeather.js">
   <link rel="modulepreload" href="js/sim/timedClosures.js">
   <link rel="modulepreload" href="js/sim/simulation.js">
@@ -130,15 +142,20 @@
   <link rel="modulepreload" href="js/sim/sun.js">
   <link rel="modulepreload" href="js/sim/tolls.js">
   <link rel="modulepreload" href="js/sim/trips.js">
+  <link rel="modulepreload" href="js/sim/tripPairs.js">
   <link rel="modulepreload" href="js/sim/walkgraph.js">
   <link rel="modulepreload" href="js/ui/board.js">
   <link rel="modulepreload" href="js/ui/busPanel.js">
+  <link rel="modulepreload" href="js/ui/busSearch.js">
+  <link rel="modulepreload" href="js/ui/chartKeys.js">
   <link rel="modulepreload" href="js/ui/controls.js">
+  <link rel="modulepreload" href="js/ui/dom.js">
   <link rel="modulepreload" href="js/ui/draw.js">
   <link rel="modulepreload" href="js/ui/guide.js">
   <link rel="modulepreload" href="js/ui/i18n.js">
   <link rel="modulepreload" href="js/ui/icons.js">
   <link rel="modulepreload" href="js/ui/intro.js">
+  <link rel="modulepreload" href="js/ui/keyboard.js">
   <link rel="modulepreload" href="js/ui/labels.js">
   <link rel="modulepreload" href="js/ui/lineLegend.js">
   <link rel="modulepreload" href="js/ui/marey.js">
@@ -161,6 +178,11 @@
   <meta name="apple-mobile-web-app-title" content="MetroIstanbul">
 </head>
 <body>
+  <!-- For the keyboard: past the bar, to the map or the panel (app/mapKeys.js). Seen while they have the focus. -->
+  <div class="skips">
+    <button type="button" id="skip-map" data-i18n>Go to the map</button>
+    <button type="button" id="skip-panel" data-i18n>Go to the details</button>
+  </div>
   <header class="topbar">
     <h1 class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
@@ -171,11 +193,11 @@
       </svg>
       <span class="brand-text">Metro<span>Istanbul</span></span>
     </h1>
-    <div class="search" role="combobox" aria-haspopup="listbox">
+    <div class="search">
       <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
-      <input id="search" type="search" placeholder="Find a station or a place" autocomplete="off" spellcheck="false" aria-label="Find a station or a place" data-i18n-attr="placeholder,aria-label" aria-controls="search-results" aria-expanded="false">
+      <input id="search" type="search" placeholder="Find a station or a place" autocomplete="off" spellcheck="false" aria-label="Find a station or a place" data-i18n-attr="placeholder,aria-label">
       <kbd class="search-kbd" aria-hidden="true">/</kbd>
-      <ul id="search-results" class="search-results" role="listbox" hidden></ul>
+      <ul id="search-results" class="search-results" hidden></ul>
     </div>
     <button type="button" id="menu-toggle" class="tb-button icon-only menu-toggle" aria-expanded="false" aria-controls="topbar-actions" aria-label="Menu" title="Menu" data-i18n-attr="title,aria-label">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -190,12 +212,12 @@
             <span data-i18n>Lines</span>
             <button type="button" id="lines-all" class="link-button" data-i18n>Hide all</button>
           </div>
-          <ul id="legend" class="legend" aria-label="Lines"></ul>
+          <ul id="legend" class="legend" aria-label="Lines" data-i18n-attr="aria-label"></ul>
           <div class="legend-head legend-head-sub">
             <span data-i18n>Under construction</span>
             <button type="button" id="construction-all" class="link-button" data-i18n>Hide all</button>
           </div>
-          <ul id="legend-construction" class="legend construction" aria-label="Lines under construction"></ul>
+          <ul id="legend-construction" class="legend construction" aria-label="Lines under construction" data-i18n-attr="aria-label"></ul>
           <p class="legend-hint" data-i18n-html="legendHint">Click a line to show or hide it. Lines under construction are drawn dashed; <strong>Open</strong> runs one as if it were finished, to compare travel times with today.</p>
         </div>
       </div>
@@ -252,15 +274,18 @@
 
   <main id="map-wrap" class="map-wrap">
     <div id="stage" class="stage">
-      <svg id="map" class="map" role="img" aria-label="Istanbul rail network map" data-i18n-attr="aria-label"></svg>
+      <svg id="map" class="map" aria-hidden="true"></svg>
       <canvas id="trains" class="train-canvas" aria-hidden="true"></canvas>
     </div>
-    <canvas id="columns" class="columns-canvas" aria-hidden="true"></canvas>
+    <canvas id="flat" class="flat-canvas" aria-hidden="true"></canvas>
     <div id="fog" class="fog" aria-hidden="true"></div>
     <canvas id="weather" class="weather-canvas" aria-hidden="true"></canvas>
+    <!-- The map with the keyboard and said aloud: a ring that goes from station to station (app/mapKeys.js) -->
+    <div id="map-keys" class="map-keys" tabindex="0" role="application" aria-label="Istanbul rail network map" aria-describedby="map-keys-hint" data-i18n-attr="aria-label"><span class="map-ring" aria-hidden="true"></span></div>
+    <p id="map-keys-hint" class="map-keys-hint" data-i18n-html="mapKeys"><span><kbd aria-label="Arrow keys">← ↑ ↓ →</kbd> to the next station</span> <span><kbd>Enter</kbd> its details</span> <span><kbd>⇧ Enter</kbd> a route</span> <span><kbd>⇧</kbd> with an arrow: anywhere</span></p>
     <div id="scale-bar" class="scale-bar" aria-hidden="true"><span class="scale-line"></span><span class="scale-label"></span></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <div id="follow-banner" class="follow-banner" role="status" aria-live="polite" hidden>
+    <div id="follow-banner" class="follow-banner" hidden>
       <span class="f-badge"></span>
       <span class="f-text"><span class="f-now"></span><span class="f-next"></span></span>
       <button type="button" class="f-stop" aria-label="Stop following" title="Stop following" data-i18n-attr="title,aria-label">×</button>
@@ -295,9 +320,9 @@
       <span class="flow-scale muted"></span>
     </div>
 
-    <div id="line-legend" class="line-legend" aria-label="Lines" data-i18n-attr="aria-label"></div>
+    <div id="line-legend" class="line-legend" role="group" aria-label="Lines" data-i18n-attr="aria-label"></div>
 
-    <div id="sim-controls" class="sim-controls" aria-label="Simulation controls" data-i18n-attr="aria-label"></div>
+    <div id="sim-controls" class="sim-controls" role="group" aria-label="Simulation controls" data-i18n-attr="aria-label"></div>
 
     <!-- The map's buttons (bottom right): the tools in a menu, where I am, then zoom. The
          buttons keep their ids (main.js); the menu opens and closes in main.js mapToolsMenu. -->
@@ -340,7 +365,7 @@
     <div id="error" class="error" hidden></div>
   </main>
 
-  <dialog id="help" class="help">
+  <dialog id="help" class="help" aria-label="Help" data-i18n-attr="aria-label">
     <header><h2 class="key-only" data-i18n>Keyboard shortcuts</h2><h2 class="touch-only" data-i18n>Help</h2><button type="button" class="p-close" data-close aria-label="Close" data-i18n-attr="aria-label">×</button></header>
     <dl class="key-only">
       <dt><kbd>F</kbd></dt><dd data-i18n>Full screen</dd>
@@ -363,6 +388,17 @@
       <dt><kbd>Esc</kbd></dt><dd data-i18n>Back to the overview / close menus</dd>
       <dt><kbd>?</kbd></dt><dd data-i18n>Show this help</dd>
     </dl>
+    <label class="help-switch key-only"><input type="checkbox" id="shortcuts-on"><span data-i18n>Shortcuts with a single key</span></label>
+    <p class="help-note key-only" data-i18n>Turn them off if they start things by accident, as with voice control.</p>
+    <h3 class="key-only" data-i18n>The map with the keyboard</h3>
+    <dl class="key-only">
+      <dt><kbd>Tab</kbd></dt><dd data-i18n>To the map, which the ring then shows</dd>
+      <dt><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></dt><dd data-i18n>To the next station that way</dd>
+      <dt><kbd>Page Up</kbd> <kbd>Page Down</kbd></dt><dd data-i18n>To the next station along the line</dd>
+      <dt><kbd>Enter</kbd></dt><dd data-i18n>Show the station’s details</dd>
+      <dt><kbd>⇧ Enter</kbd></dt><dd data-i18n>A route from or to that point</dd>
+      <dt><kbd>⇧</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd data-i18n>Anywhere on the map, not only to stations</dd>
+    </dl>
     <h3 data-i18n>Mouse and touch</h3>
     <dl>
       <dt data-i18n>Scroll / pinch</dt><dd data-i18n>Zoom</dd>
@@ -371,7 +407,7 @@
       <dt data-i18n>Click a station, train or line</dt><dd data-i18n>Show its details; a line is highlighted</dd>
       <dt data-i18n>Right-click / press and hold</dt><dd data-i18n>A route from or to that point</dd>
     </dl>
-    <h3 id="about" data-i18n>About</h3>
+    <h3 id="about" tabindex="-1" data-i18n>About</h3>
     <div class="about" data-i18n-html="about"><p>MetroIstanbul is an independent project. It is not an official app and has no connection with Metro İstanbul, İBB, İETT, Şehir Hatları or TCDD. The vehicles, passengers and crowds are a simulation: check times and fares with the operators before you travel.</p>
       <p>Data: stations, tracks, streets and coastline © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL) · boardings, İETT buses and traffic: <a href="https://data.ibb.gov.tr/" target="_blank" rel="noopener">İBB Açık Veri Portalı</a> (İBB Açık Veri Lisansı) · timetables: Metro İstanbul and Şehir Hatları · elevators, escalators and disruptions: Metro İstanbul · parking lots: İSPARK · population: European Commission JRC, <a href="https://human-settlement.emergency.copernicus.eu/" target="_blank" rel="noopener">GHSL</a> (CC BY 4.0) · land cover: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0) · relief: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · weather forecast: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) · terrain and satellite tiles: Esri</p></div>
   </dialog>
@@ -386,6 +422,9 @@
       <button type="button" role="menuitem" data-save="work" data-i18n>My work is here</button>
     </div>
   </div>
+
+  <!-- What is only said, by a screen reader (ui/keyboard.js announce) -->
+  <div class="said sr-only" role="status" aria-live="polite"></div>
 
   <script type="module" src="js/main.js"></script>
 </body>

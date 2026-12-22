@@ -3,6 +3,7 @@
 import { formatClock } from '../sim/clock.js';
 import { WEEKDAYS } from '../sim/config.js';
 import { t as tr, weekdayShort } from '../ui/i18n.js';
+import { announce } from '../ui/keyboard.js';
 import { DAY, hideTooltip, wrap } from './page.js';
 import { expose } from '../share.js';
 
@@ -12,23 +13,44 @@ export function createRecording(hub) {
     get rec() { return rec; },
   });
   const {
-    clock, controls, setTilt, showToast,
+    clock, controls, showToast,
   } = hub;
 
   // ---- Picture of the map (photo button): the map, vehicles and overlays as a PNG ----
   // html-to-image (loaded on first use) copies the page into an image; panels and buttons
   // are left out, and a caption with the day and time is added.
+  // The 3D view draws the map itself: it is copied from its canvas, and the page's own parts
+  // are laid over it, taken without the map and without a ground.
+  const DRAWN = ['stage', 'scene-canvas', 'flat-canvas', 'weather-canvas'];
+  function pageAsCanvas(lib, pixelRatio, skip) {
+    const over = Boolean(hub.scene);
+    const out = over ? [...skip, ...DRAWN] : skip;
+    return lib.toCanvas(wrap, {
+      pixelRatio,
+      skipFonts: true,
+      ...(over ? {} : { backgroundColor: getComputedStyle(document.body).backgroundColor }),
+      filter: (node) => !(node.classList && out.some((c) => node.classList.contains(c))),
+    });
+  }
+  // now: the time of the frame being drawn, if it is in one (the view drew itself in it already).
+  function copyScene(g, w, h, now) {
+    hub.scene.copyTo(g, 0, 0, w, h, now);
+    const weather = document.getElementById('weather');
+    if (weather.width && weather.offsetParent) g.drawImage(weather, 0, 0, w, h);
+  }
   async function takePhoto() {
     showToast(tr('Preparing the picture…'));
     try {
       const lib = await import('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm');
       const skip = ['side-panel', 'line-legend', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro'];
-      const canvas = await lib.toCanvas(wrap, {
-        pixelRatio: Math.min(3, Math.max(2, window.devicePixelRatio || 1)),
-        skipFonts: true,
-        backgroundColor: getComputedStyle(document.body).backgroundColor,
-        filter: (node) => !(node.classList && skip.some((c) => node.classList.contains(c))),
-      });
+      const inScene = Boolean(hub.scene);
+      let canvas = await pageAsCanvas(lib, Math.min(3, Math.max(2, window.devicePixelRatio || 1)), skip);
+      if (inScene && hub.scene) {
+        const page = canvas;
+        canvas = Object.assign(document.createElement('canvas'), { width: page.width, height: page.height });
+        copyScene(canvas.getContext('2d'), canvas.width, canvas.height);
+        canvas.getContext('2d').drawImage(page, 0, 0);
+      }
       const day = weekdayShort(((Math.floor(clock.time / DAY) % 7) + 7) % 7);
       const caption = `MetroIstanbul · ${day} ${formatClock(clock.time).slice(0, 5)}`;
       const g = canvas.getContext('2d');
@@ -61,13 +83,14 @@ export function createRecording(hub) {
   // ---- Video: the day's time-lapse recorded as a film (button, V key) ----
   // The map behind (drawn with html-to-image like the picture, again and again in the
   // background, so the light and the crowds follow the day) with the vehicles and the
-  // weather copied over it every frame, and the day and time in the corner. Recording runs
+  // weather copied over it every frame (in 3D the whole view, and the page's parts over it),
+  // and the day and time in the corner. Recording runs
   // the time-lapse from now and stops with it (or on a second click); the film is saved as
   // MP4 where the browser can make one (Safari, recent Chrome), WebM otherwise.
   const RECORD_FPS = 30;
   const RECORD_MAX_WIDTH = 1600;
   const recordButton = document.getElementById('record');
-  let rec = null; // { recorder, chunks, canvas, g, k, bg, type, startedAt }
+  let rec = null; // { recorder, chunks, canvas, g, k, bg, over (bg goes over the 3D view), type, startedAt }
   const recordHint = document.createElement('div');
   recordHint.className = 'tour-hint record-hint';
   recordHint.hidden = true;
@@ -91,7 +114,6 @@ export function createRecording(hub) {
       return;
     }
     hub.stopTour();
-    if (hub.tiltOn) setTilt(false); // the 3D view can't be copied frame by frame
     hideTooltip();
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
@@ -106,11 +128,12 @@ export function createRecording(hub) {
     const chunks = [];
     // Named after the day it starts on (in English, for a plain file name).
     const name = `metroistanbul-${WEEKDAYS[((Math.floor(clock.time / DAY) % 7) + 7) % 7].toLowerCase()}-${formatClock(clock.time).slice(0, 5).replace(':', '')}`;
-    rec = { recorder, chunks, canvas, g, k, bg: null, type, name, startedAt: performance.now(), lib };
+    rec = { recorder, chunks, canvas, g, k, bg: null, over: false, type, name, startedAt: performance.now(), lib };
     recorder.addEventListener('dataavailable', (e) => e.data.size && chunks.push(e.data));
     recordButton.setAttribute('aria-pressed', 'true');
     wrap.classList.add('recording');
     recordHint.hidden = false;
+    announce(tr('Recording a video of the day. The same button or V stops it.'));
     await snapBackground(); // a first picture of the map before the film starts
     if (rec?.recorder !== recorder) return; // stopped meanwhile
     recorder.start(1000);
@@ -118,17 +141,13 @@ export function createRecording(hub) {
     requestAnimationFrame(recordFrame);
     backgroundLoop();
   }
-  const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'tour-hint', 'tour-caption', 'train-canvas', 'columns-canvas', 'weather-canvas'];
+  const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'tour-hint', 'tour-caption', 'map-keys', 'map-keys-hint', 'train-canvas', 'weather-canvas'];
   async function snapBackground() {
     if (!rec) return;
     try {
-      const c = await rec.lib.toCanvas(wrap, {
-        pixelRatio: rec.k,
-        skipFonts: true,
-        backgroundColor: getComputedStyle(document.body).backgroundColor,
-        filter: (node) => !(node.classList && SKIP_IN_FILM.some((c) => node.classList.contains(c))),
-      });
-      if (rec) rec.bg = c;
+      const over = Boolean(hub.scene);
+      const bg = await pageAsCanvas(rec.lib, rec.k, SKIP_IN_FILM);
+      if (rec) Object.assign(rec, { bg, over });
     } catch (err) {
       console.warn('Video background failed:', err);
     }
@@ -139,13 +158,15 @@ export function createRecording(hub) {
       await new Promise((r) => setTimeout(r, 150));
     }
   }
-  function recordFrame() {
+  function recordFrame(now) {
     if (!rec) return;
     const { g, canvas, k } = rec;
-    if (rec.bg) g.drawImage(rec.bg, 0, 0, canvas.width, canvas.height);
-    // Vehicles and weather, where they sit over the map.
+    const inScene = Boolean(hub.scene);
+    if (inScene) copyScene(g, canvas.width, canvas.height, now);
+    if (rec.bg && rec.over === inScene) g.drawImage(rec.bg, 0, 0, canvas.width, canvas.height);
+    // Vehicles and weather, where they sit over the flat map.
     const box = wrap.getBoundingClientRect();
-    for (const id of ['trains', 'weather']) {
+    for (const id of inScene ? [] : ['trains', 'weather']) {
       const c = document.getElementById(id);
       if (!c?.width || !c.offsetParent) continue;
       const r = c.getBoundingClientRect();

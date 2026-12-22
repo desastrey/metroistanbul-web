@@ -3,7 +3,7 @@
 // Close in only (PLAIN_ZOOM): zoomed out they crowded the map.
 //
 //   walkerLayer — people walking between two stations to change (passengers.js
-//                 forEachWalker): a small dot each (one person, or two
+//                 walkersNow): a small dot each (one person, or two
 //                 when less close), close in;
 //   flowLayer   — passengers on the move along the busy stretches: dots running along the
 //                 track each way, on the right of the direction of travel, closer together
@@ -12,6 +12,9 @@
 //   shipLayer   — the Bosphorus' own traffic: tankers and cargo ships along the middle of the
 //                 strait (SHIP_LANE) by the simulation clock, and gulls wheeling over the
 //                 ferries, drawn over them, when zoomed in.
+//
+// Each has two pens: draw(env) with a 2D canvas, solid(env) for the 3D view, where env.at(x, y) is
+// the place on the ground of a px and env.put (gl/vehicles.js) takes the bodies, shapes and lights.
 
 import { signalStates } from '../sim/dispatch.js';
 import { makePath, pointAlong } from '../model/path.js';
@@ -23,47 +26,70 @@ const TAU = Math.PI * 2;
 // stations is in it, and where, is worked out once a frame for everyone on it. Less close in than
 // EVERYONE only every second person is drawn.
 const EVERYONE = 1.6; // (size of the vehicles: about zoom 16)
+const WALKERS_EVERY = 400; // ms between two looks at who is walking (all the passengers are gone through)
 export function walkerLayer({ network, passengers, time, visible }) {
   let frame = 0;
+  let list = [];
+  let looked = { now: -Infinity, t: -Infinity };
+  const radius = (size) => 0.8 + 0.45 * Math.min(size, 2);
+  // Everyone in view: put(x, y).
+  function each({ size, toScreen, width, height }, put) {
+    frame++;
+    const r = radius(size);
+    const one = size >= EVERYONE ? 1 : 2;
+    const edge = 10 + 4 * r * 1.6;
+    // Where the way is on the screen: on it as { ax, ay, dx, dy, nx, ny }, or on = false.
+    function place(way) {
+      way.frame = frame;
+      way.on = false;
+      const a = network.stations.get(way.from);
+      const b = network.stations.get(way.to);
+      if (!a || !b) return;
+      const [ax, ay] = toScreen(a.x, a.y);
+      const [bx, by] = toScreen(b.x, b.y);
+      if (Math.max(ax, bx) < -edge || Math.max(ay, by) < -edge || Math.min(ax, bx) > width + edge || Math.min(ay, by) > height + edge) return;
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      Object.assign(way, { on: true, ax, ay, dx: bx - ax, dy: by - ay, nx: -(by - ay) / len, ny: (bx - ax) / len });
+    }
+    const [now, t] = [performance.now(), time()];
+    if (now - looked.now > WALKERS_EVERY || Math.abs(t - looked.t) > 120) {
+      list = passengers.walkersNow();
+      looked = { now, t };
+    }
+    for (const { way, start, at, p } of list) {
+      if (way.frame !== frame) place(way);
+      if (!way.on || at < t) continue;
+      const f = Math.max(0, (t - start) / (at - start));
+      // (By when each set out: the same people from frame to frame.)
+      const who = Math.floor(Math.abs(p.born) * 1000);
+      if (one > 1 && who % one) continue;
+      // Side by side across the way rather than one on top of the other.
+      // Keep each dot on its side as the arrival queue changes order.
+      const side = ((Math.floor(who / one) % 9) - 4) * r * 1.6;
+      const x = way.ax + way.dx * f + way.nx * side;
+      const y = way.ay + way.dy * f + way.ny * side;
+      if (x < -10 || y < -10 || x > width + 10 || y > height + 10) continue;
+      put(x, y);
+    }
+  }
   return {
-    draw({ ctx, size, plain, alpha, toScreen, width, height, colors }) {
+    draw(env) {
+      const { ctx, size, plain, alpha, colors } = env;
       if (!visible() || plain) return;
-      frame++;
-      const r = 0.8 + 0.45 * Math.min(size, 2);
-      const one = size >= EVERYONE ? 1 : 2;
-      const edge = 10 + 4 * r * 1.6;
-      // Where the way is on the screen: on it as { ax, ay, dx, dy, nx, ny }, or on = false.
-      function place(way) {
-        way.frame = frame;
-        way.on = false;
-        const a = network.stations.get(way.from);
-        const b = network.stations.get(way.to);
-        if (!a || !b) return;
-        const [ax, ay] = toScreen(a.x, a.y);
-        const [bx, by] = toScreen(b.x, b.y);
-        if (Math.max(ax, bx) < -edge || Math.max(ay, by) < -edge || Math.min(ax, bx) > width + edge || Math.min(ay, by) > height + edge) return;
-        const len = Math.hypot(bx - ax, by - ay) || 1;
-        Object.assign(way, { on: true, ax, ay, dx: bx - ax, dy: by - ay, nx: -(by - ay) / len, ny: (bx - ax) / len });
-      }
+      const r = radius(size);
       ctx.globalAlpha = 0.55 * alpha;
       ctx.fillStyle = colors.ink;
       ctx.beginPath();
-      passengers.forEachWalker(time(), (way, f, born) => {
-        if (way.frame !== frame) place(way);
-        if (!way.on) return;
-        // (By when each set out: the same people from frame to frame.)
-        const who = Math.floor(Math.abs(born) * 1000);
-        if (one > 1 && who % one) return;
-        // Side by side across the way rather than one on top of the other.
-        // Keep each dot on its side as the arrival queue changes order.
-        const side = ((Math.floor(who / one) % 9) - 4) * r * 1.6;
-        const x = way.ax + way.dx * f + way.nx * side;
-        const y = way.ay + way.dy * f + way.ny * side;
-        if (x < -10 || y < -10 || x > width + 10 || y > height + 10) return;
+      each(env, (x, y) => {
         ctx.moveTo(x + r, y);
         ctx.arc(x, y, r, 0, TAU);
       });
       ctx.fill();
+    },
+    solid(env) {
+      if (!visible() || env.plain) return;
+      const look = { r: radius(env.size), fill: env.rgba(env.colors.ink), alpha: 0.6 * env.alpha };
+      each(env, (x, y) => env.put.under.add(...env.at(x, y), look));
     },
   };
 }
@@ -123,44 +149,48 @@ export function flowLayer({ network, services, passengers, scale, time, visible,
     return level;
   }
 
-  return {
-    draw({ ctx, size, plain, now, alpha, toScreen, width, height, view }) {
-      if (!visible() || plain) return; // (zoomed out they read as trains)
-      const lv = levels(time());
-      if (!lv.size) return;
-      const off = 2 + 1.5 * Math.min(size, 1.5); // px to the right of travel
-      // Short dashes along the way they go (a dark casing, then white), so they read as
-      // movement rather than as stops.
-      const dashes = new Path2D();
-      let any = false;
-      for (const s of stretches(now)) {
-        const q = lv.get(s.key);
-        if (q === undefined || s.type === 'ferry') continue;
-        const lenPx = s.path.length / view.upp;
-        if (lenPx < 6) continue;
-        const [x0, y0] = toScreen(...s.path.pts[0]);
-        const [x1, y1] = toScreen(...s.path.pts[s.path.pts.length - 1]);
-        if (Math.max(x0, x1) < -20 || Math.min(x0, x1) > width + 20 || Math.max(y0, y1) < -20 || Math.min(y0, y1) > height + 20) continue;
-        const spacing = 44 - 28 * q; // px between dashes
-        const speed = 18 + 42 * q; // px a second
-        const half = 2 + 2 * q; // half a dash's length
-        const dir = Number(s.key.slice(s.key.indexOf('|') + 1)) % 2; // 0: down the line's station list
-        const phase = ((motion() / 1000) * speed) % spacing;
-        for (let d = phase; d < lenPx; d += spacing) {
-          // With the trains: forward along the track for direction 0, back for 1.
-          const f = dir === 0 ? d / lenPx : 1 - d / lenPx;
-          const p = pointAlong(s.path, f);
-          const [sx, sy] = toScreen(p.x, p.y);
-          const a = ((p.angle + (dir === 0 ? 0 : 180)) * Math.PI) / 180;
-          const ca = Math.cos(a);
-          const sa = Math.sin(a);
-          const x = sx - sa * off;
-          const y = sy + ca * off;
-          dashes.moveTo(x - ca * half, y - sa * half);
-          dashes.lineTo(x + ca * half, y + sa * half);
-          any = true;
-        }
+  // Short dashes along the way they go, so they read as movement rather than as stops:
+  // put(x, y, cosine and sine of the way, half its length).
+  function each({ size, now, toScreen, width, height, view }, put) {
+    const lv = levels(time());
+    if (!lv.size) return;
+    const off = 2 + 1.5 * Math.min(size, 1.5); // px to the right of travel
+    for (const s of stretches(now)) {
+      const q = lv.get(s.key);
+      if (q === undefined || s.type === 'ferry') continue;
+      const lenPx = s.path.length / view.upp;
+      if (lenPx < 6) continue;
+      const [x0, y0] = toScreen(...s.path.pts[0]);
+      const [x1, y1] = toScreen(...s.path.pts[s.path.pts.length - 1]);
+      if (Math.max(x0, x1) < -20 || Math.min(x0, x1) > width + 20 || Math.max(y0, y1) < -20 || Math.min(y0, y1) > height + 20) continue;
+      const spacing = 44 - 28 * q; // px between dashes
+      const speed = 18 + 42 * q; // px a second
+      const half = 2 + 2 * q; // half a dash's length
+      const dir = Number(s.key.slice(s.key.indexOf('|') + 1)) % 2; // 0: down the line's station list
+      const phase = ((motion() / 1000) * speed) % spacing;
+      for (let d = phase; d < lenPx; d += spacing) {
+        // With the trains: forward along the track for direction 0, back for 1.
+        const f = dir === 0 ? d / lenPx : 1 - d / lenPx;
+        const p = pointAlong(s.path, f);
+        const [sx, sy] = toScreen(p.x, p.y);
+        const a = ((p.angle + (dir === 0 ? 0 : 180)) * Math.PI) / 180;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        put(sx - sa * off, sy + ca * off, ca, sa, half);
       }
+    }
+  }
+  return {
+    draw(env) {
+      const { ctx, plain, alpha } = env;
+      if (!visible() || plain) return; // (zoomed out they read as trains)
+      const dashes = new Path2D(); // (a dark casing, then white)
+      let any = false;
+      each(env, (x, y, ca, sa, half) => {
+        dashes.moveTo(x - ca * half, y - sa * half);
+        dashes.lineTo(x + ca * half, y + sa * half);
+        any = true;
+      });
       if (!any) return;
       ctx.globalAlpha = 0.9 * alpha;
       ctx.lineCap = 'round';
@@ -170,6 +200,10 @@ export function flowLayer({ network, services, passengers, scale, time, visible,
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2.2;
       ctx.stroke(dashes);
+    },
+    solid(env) {
+      if (!visible() || env.plain) return;
+      each(env, (x, y, ca, sa, half) => env.put.under.add(...env.at(x, y), { r: 1.1, half, dir: [ca, sa], fill: [1, 1, 1, 1], edge: [0.08, 0.09, 0.13, 0.7], line: 1, alpha: 0.9 * env.alpha }));
     },
   };
 }
@@ -204,10 +238,13 @@ export function shipLayer({ project, time, visible, metresPerUnit, closed = () =
     return ((Math.imul(x, 0xc2b2ae35) ^ (x >>> 16)) >>> 0) / 4294967296;
   };
 
-  function drawShip(ctx, x, y, angle, kind, upp) {
+  // A ship's length and beam on the screen, px.
+  function sizeOf(kind, upp) {
     const k = 1 / (metresPerUnit() * upp); // px per metre
-    const L = Math.max(14, kind.len * k);
-    const B = Math.max(3.2, kind.beam * k);
+    return [Math.max(14, kind.len * k), Math.max(3.2, kind.beam * k)];
+  }
+  function drawShip(ctx, x, y, angle, kind, upp) {
+    const [L, B] = sizeOf(kind, upp);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
@@ -232,33 +269,44 @@ export function shipLayer({ project, time, visible, metresPerUnit, closed = () =
     ctx.restore();
   }
 
-  return {
-    draw({ ctx, dpr, plain, alpha, toScreen, width, height, view }) {
-      if (!visible() || plain) return;
-      const t = time();
-      const path = laneOf();
-      const metres = path.length * metresPerUnit();
-      const duration = (metres / 1000 / SHIP_KMH) * 3600;
-      // Ships under way now: those that set off in the last `duration` seconds, each way.
-      ctx.globalAlpha = alpha;
-      for (let way = 0; way < 2; way++) {
-        const first = Math.ceil((t - duration) / SHIP_EVERY);
-        for (let n = first; n * SHIP_EVERY <= t; n++) {
-          const id = n * 2 + way;
-          const jitter = hash(id) * SHIP_EVERY * 0.6; // not on the dot
-          const e = t - n * SHIP_EVERY - jitter;
-          if (e < 0 || e > duration || closed(t - e)) continue;
-          const f = way === 0 ? e / duration : 1 - e / duration;
-          const p = pointAlong(path, f);
-          // Keep to the right of the channel (ships pass port to port).
-          const a = ((p.angle + (way === 0 ? 0 : 180)) * Math.PI) / 180;
-          const lane = 90 / metresPerUnit(); // m off the middle
-          const [x, y] = toScreen(p.x - Math.sin(a) * lane, p.y + Math.cos(a) * lane);
-          if (x < -60 || y < -60 || x > width + 60 || y > height + 60) continue;
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          drawShip(ctx, x, y, a, SHIPS[id % SHIPS.length], view.upp);
-        }
+  // Ships under way in view: put(x, y, angle, kind).
+  function each({ toScreen, width, height }, put) {
+    const t = time();
+    const path = laneOf();
+    const metres = path.length * metresPerUnit();
+    const duration = (metres / 1000 / SHIP_KMH) * 3600;
+    // Ships under way now: those that set off in the last `duration` seconds, each way.
+    for (let way = 0; way < 2; way++) {
+      const first = Math.ceil((t - duration) / SHIP_EVERY);
+      for (let n = first; n * SHIP_EVERY <= t; n++) {
+        const id = n * 2 + way;
+        const jitter = hash(id) * SHIP_EVERY * 0.6; // not on the dot
+        const e = t - n * SHIP_EVERY - jitter;
+        if (e < 0 || e > duration || closed(t - e)) continue;
+        const f = way === 0 ? e / duration : 1 - e / duration;
+        const p = pointAlong(path, f);
+        // Keep to the right of the channel (ships pass port to port).
+        const a = ((p.angle + (way === 0 ? 0 : 180)) * Math.PI) / 180;
+        const lane = 90 / metresPerUnit(); // m off the middle
+        const [x, y] = toScreen(p.x - Math.sin(a) * lane, p.y + Math.cos(a) * lane);
+        if (x < -60 || y < -60 || x > width + 60 || y > height + 60) continue;
+        put(x, y, a, SHIPS[id % SHIPS.length]);
       }
+    }
+  }
+  return {
+    draw(env) {
+      const { ctx, dpr, plain, alpha, view } = env;
+      if (!visible() || plain) return;
+      ctx.globalAlpha = alpha;
+      each(env, (x, y, a, kind) => {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawShip(ctx, x, y, a, kind, view.upp);
+      });
+    },
+    solid(env) {
+      if (!visible() || env.plain) return;
+      each(env, (x, y, a, kind) => env.put.ship(...env.at(x, y), a, ...sizeOf(kind, env.view.upp), kind, env.alpha));
     },
   };
 }
@@ -266,43 +314,61 @@ export function shipLayer({ project, time, visible, metresPerUnit, closed = () =
 // Gulls wheeling over each ferry, close up: one each, closer in three, on circles behind the boat (still,
 // wings and all, while the clock is paused: motion() as for flowLayer).
 export function gullLayer({ vehicles, visible, motion }) {
+  const wingOf = (size) => 5 + 3 * Math.min(size, 2); // px
+  // Each in view: put(x, y, how far up its wings are).
+  function each({ size, toScreen, width, height }, put) {
+    const now = motion();
+    for (const v of vehicles()) {
+      if (v.line.type !== 'ferry') continue;
+      const [x, y] = toScreen(v.x, v.y);
+      if (x < -40 || y < -40 || x > width + 40 || y > height + 40) continue;
+      const back = ((v.angle + 180) * Math.PI) / 180;
+      const seed = (typeof v.id === 'string' ? v.id.length * 31 + v.id.charCodeAt(v.id.length - 1) : v.id) || 0;
+      for (let g = 0; g < (size < 1.8 ? 1 : 3); g++) {
+        const w = now / (1400 + g * 260) + g * 2.1 + seed;
+        const R = (14 + g * 7) * Math.min(size, 2);
+        const cx = x + Math.cos(back) * R * 1.2;
+        const cy = y + Math.sin(back) * R * 1.2;
+        const gx = cx + Math.cos(w) * R;
+        const gy = cy + Math.sin(w) * R * 0.7;
+        put(gx, gy, Math.sin(now / 120 + g * 1.7 + seed) * 0.35);
+      }
+    }
+  }
   return {
     over: true,
-    draw({ ctx, size, plain, alpha, toScreen, width, height }) {
+    draw(env) {
+      const { ctx, size, plain, alpha } = env;
       if (!visible() || plain) return;
-      const now = motion();
       ctx.globalAlpha = 0.95 * alpha;
-      ctx.lineWidth = 1.4;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#ffffff';
-      const wing = 5 + 3 * Math.min(size, 2);
-      for (const v of vehicles()) {
-        if (v.line.type !== 'ferry') continue;
-        const [x, y] = toScreen(v.x, v.y);
-        if (x < -40 || y < -40 || x > width + 40 || y > height + 40) continue;
-        const back = ((v.angle + 180) * Math.PI) / 180;
-        const seed = (typeof v.id === 'string' ? v.id.length * 31 + v.id.charCodeAt(v.id.length - 1) : v.id) || 0;
-        for (let g = 0; g < (size < 1.8 ? 1 : 3); g++) {
-          const w = now / (1400 + g * 260) + g * 2.1 + seed;
-          const R = (14 + g * 7) * Math.min(size, 2);
-          const cx = x + Math.cos(back) * R * 1.2;
-          const cy = y + Math.sin(back) * R * 1.2;
-          const gx = cx + Math.cos(w) * R;
-          const gy = cy + Math.sin(w) * R * 0.7;
-          const flap = Math.sin(now / 120 + g * 1.7 + seed) * 0.35;
-          ctx.beginPath();
-          ctx.moveTo(gx - wing, gy - wing * (0.25 + flap));
-          ctx.quadraticCurveTo(gx - wing * 0.45, gy - wing * 0.55, gx, gy);
-          ctx.quadraticCurveTo(gx + wing * 0.45, gy - wing * 0.55, gx + wing, gy - wing * (0.25 + flap));
-          ctx.strokeStyle = 'rgba(30, 34, 40, 0.55)';
-          ctx.lineWidth = 2.6;
-          ctx.stroke();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.3;
-          ctx.stroke();
+      const wing = wingOf(size);
+      each(env, (gx, gy, flap) => {
+        ctx.beginPath();
+        ctx.moveTo(gx - wing, gy - wing * (0.25 + flap));
+        ctx.quadraticCurveTo(gx - wing * 0.45, gy - wing * 0.55, gx, gy);
+        ctx.quadraticCurveTo(gx + wing * 0.45, gy - wing * 0.55, gx + wing, gy - wing * (0.25 + flap));
+        ctx.strokeStyle = 'rgba(30, 34, 40, 0.55)';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      });
+    },
+    // (In the air, over the boats: two wings each.)
+    solid(env) {
+      if (!visible() || env.plain) return;
+      const wing = wingOf(env.size) * 0.55;
+      each(env, (gx, gy, flap) => {
+        const slope = 0.25 + flap;
+        const len = Math.hypot(1, slope);
+        for (const side of [-1, 1]) {
+          const at = env.at(gx + side * wing * 0.5, gy - wing * 0.5 * slope);
+          env.put.rings.add(...at, { r: 0.7, half: wing * 0.5, dir: [side / len, -slope / len], fill: [1, 1, 1, 1], edge: [0.12, 0.14, 0.16, 0.5], line: 0.8, up: 24 * Math.min(env.size, 2), alpha: 0.95 * env.alpha });
         }
-      }
+      });
     },
   };
 }
@@ -312,39 +378,50 @@ export function signalLayer(services, time, visible) {
   const colors = ['#42dc9a', '#ffca54', '#ff656c'];
   let second;
   let states;
+  // Each in view: put(x, y, its aspect).
+  function each({ toScreen, width, height }, put) {
+    const now = Math.floor(time());
+    if (second !== now) {
+      second = now;
+      states = services.map((s) => signalStates(s, now));
+    }
+    services.forEach((s, i) => {
+      if (!visible(s)) return;
+      const { stops } = s.profile;
+      states[i].forEach((aspect, j) => {
+        const a = stops[j].station;
+        const b = stops[j + 1].station;
+        const [x, y] = toScreen(a.x, a.y);
+        if (x < -30 || x > width + 30 || y < -30 || y > height + 30) return;
+        const [nx, ny] = toScreen(b.x, b.y);
+        const len = Math.hypot(nx - x, ny - y);
+        if (len < 55) return;
+        const dx = (nx - x) / len;
+        const dy = (ny - y) / len;
+        put(x + dx * 20 - dy * 14, y + dy * 20 + dx * 14, colors[aspect]);
+      });
+    });
+  }
   return {
-    draw({ ctx, plain, alpha, toScreen, width, height }) {
+    draw(env) {
+      const { ctx, plain, alpha } = env;
       if (plain || !services.length) return;
-      const now = Math.floor(time());
-      if (second !== now) {
-        second = now;
-        states = services.map((s) => signalStates(s, now));
-      }
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = '#162538';
       ctx.lineWidth = 2;
-      services.forEach((s, i) => {
-        if (!visible(s)) return;
-        const { stops } = s.profile;
-        states[i].forEach((aspect, j) => {
-          const a = stops[j].station;
-          const b = stops[j + 1].station;
-          const [x, y] = toScreen(a.x, a.y);
-          if (x < -30 || x > width + 30 || y < -30 || y > height + 30) return;
-          const [nx, ny] = toScreen(b.x, b.y);
-          const len = Math.hypot(nx - x, ny - y);
-          if (len < 55) return;
-          const dx = (nx - x) / len;
-          const dy = (ny - y) / len;
-          ctx.fillStyle = colors[aspect];
-          ctx.beginPath();
-          ctx.arc(x + dx * 20 - dy * 14, y + dy * 20 + dx * 14, 4, 0, TAU);
-          ctx.fill();
-          ctx.stroke();
-        });
+      each(env, (x, y, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
       });
       ctx.restore();
+    },
+    solid(env) {
+      if (env.plain || !services.length) return;
+      each(env, (x, y, color) => env.put.rings.add(...env.at(x, y), { r: 4, fill: env.rgba(color), edge: [0.09, 0.15, 0.22, 1], line: 2, up: 9, alpha: env.alpha }));
     },
   };
 }

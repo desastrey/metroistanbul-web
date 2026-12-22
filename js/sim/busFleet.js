@@ -1,307 +1,176 @@
-// İETT buses on the map: every bus of a link (network.buses, data/buses.json) between its
-// departure from the link's first rail station (İETT's GTFS timetable, buses.js) and its
-// arrival at the last, placed by the timetabled seconds along its bus stops (link.path) and
-// drawn on its street route (link.road: its variant's route shape, and link.roadAt: where each
-// stop is along it, tools/build_buses.py; without roadAt, each stop goes to the nearest place
-// on the road after the stop before's).
-// On the real map only buses whose way is known are drawn: a link without a road, or whose
-// stops don't lie along it, is left out rather than cut straight across the blocks between
-// its stops. On the schematic map they go from station to station in a straight line.
+// İETT's buses on the map: every bus between its first stop and its last, by the timetable
+// (busnet.js: each trip of each line, in the traffic of the hour it sets off), on the streets its
+// route takes. A real map's only: the schematic one has no place for them.
 //
-// busesAt(network, t, project, box, keep) -> [{ id, bus: true, link, line, x, y, angle, state,
-//   at, next, nextIn, dep, arrive }] in map units, shaped like the trains of simulation.js so
-//   trainRenderer.js can draw them (at / next: the rail stations it is between, nextIn: seconds
-//   to the next, dep: when it left the link's first station, arrive: when it gets to its last);
-//   project(lng, lat) -> [x, y] (null: the schematic map, straight between stations); box: only
-//   links whose street passes through { x0, y0, x1, y1 } (map units; null: all); keep(link):
-//   only the links it is true for (one line's, the bus panel). A bus's id is the same whichever
-//   of these are given.
+// busesAt(net, t, project, { box, code }) -> [{ id, bus: true, code, line, pattern, dep, x, y,
+//   angle, state, i (which of its pattern's stops it comes to next), nextIn (s) }] in map units,
+//   shaped like the trains of simulation.js so trainRenderer.js can draw them. project(lng, lat) ->
+//   [x, y]; box: only those in { x0, y0, x1, y1 } (map units); code: one line's.
+//   A bus stands a few seconds at each stop (state: 'dwelling'), then goes on at an even speed.
+// busById(net, id, t, project) -> the same for one, or null: not on its way at t
+// busPlace(net, pattern, dep, t, project) -> { x, y, angle, i, nextIn, state }: one that left its
+//   first stop at dep (before that, or once it is there: at that end)
+// busRoad(net, pattern, i, j, project) -> [[x, y]]: its streets from its stop i to its stop j
+// linkRoad(net, link, a, b, project) -> the same for a bus between two rail stations ({ lat, lng };
+//   link: network.buses, buses.js), from the stop nearest to a to the one nearest to b, or null
 
-import { dayNumber } from './calendar.js';
-import { busDepartures, busPace, busPaceMax } from './buses.js';
+import { metresBetween } from './points.js';
 
-const DAY = 86400;
+const STAND = 14; // s at a stop, at most a third of the time to the next one
 // One look for every İETT bus (trainRenderer.js LOOKS.cityBus).
 export const IETT = { code: 'İETT', type: 'cityBus', color: '#1E6FD9', name: 'İETT' };
 
-// link -> { x, y, s: Float64Arrays } (map units, seconds from the first station), per projection.
-const paths = new WeakMap();
-function pathOf(link, project) {
-  if (!link.path) return null;
-  let p = paths.get(link);
-  if (!p || p.project !== project) {
-    const n = link.path.length;
-    p = { project, x: new Float64Array(n), y: new Float64Array(n), s: new Float64Array(n), x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-    let lng = 0;
-    let lat = 0;
-    let sec = 0;
-    link.path.forEach(([a, b, c], i) => {
-      lng += a;
-      lat += b;
-      sec += c;
-      [p.x[i], p.y[i]] = project(lng / 1e5, lat / 1e5);
-      p.s[i] = sec;
-      p.x0 = Math.min(p.x0, p.x[i]);
-      p.y0 = Math.min(p.y0, p.y[i]);
-      p.x1 = Math.max(p.x1, p.x[i]);
-      p.y1 = Math.max(p.y1, p.y[i]);
-    });
-    paths.set(link, p);
+// The hops' streets in map units, each point with how far along its hop it is, and the box each
+// pattern stays in (x0, y0, x1, y1).
+let made = null;
+function streetsOf(net, project) {
+  if (made?.net === net && made.project === project) return made;
+  const { hops, ptStart, ptLng, ptLat, hopFrom, hopTo, lat, lng, patterns, pStart, seqHop } = net;
+  const start = new Uint32Array(hops + 1);
+  // (A hop whose street isn't known goes straight.)
+  for (let h = 0; h < hops; h++) start[h + 1] = start[h] + Math.max(2, ptStart[h + 1] - ptStart[h]);
+  const x = new Float64Array(start[hops]);
+  const y = new Float64Array(start[hops]);
+  const far = new Float64Array(start[hops]);
+  for (let h = 0; h < hops; h++) {
+    const n = ptStart[h + 1] - ptStart[h];
+    for (let k = 0; k < Math.max(2, n); k++) {
+      const o = start[h] + k;
+      const end = k ? hopTo[h] : hopFrom[h];
+      const at = n < 2 ? project(lng[end], lat[end]) : project(ptLng[ptStart[h] + k] / 1e5, ptLat[ptStart[h] + k] / 1e5);
+      x[o] = at[0];
+      y[o] = at[1];
+      if (k) {
+        const dx = x[o] - x[o - 1];
+        const dy = y[o] - y[o - 1];
+        far[o] = far[o - 1] + Math.sqrt(dx * dx + dy * dy);
+      }
+    }
   }
-  return p;
+  const hopBox = new Float64Array(hops * 4);
+  for (let h = 0; h < hops; h++) {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let o = start[h]; o < start[h + 1]; o++) grow(b, 0, x[o], y[o], x[o], y[o]);
+    hopBox.set(b, h * 4);
+  }
+  const box = new Float64Array(patterns * 4);
+  for (let p = 0; p < patterns; p++) {
+    box.set([Infinity, Infinity, -Infinity, -Infinity], p * 4);
+    for (let s = pStart[p]; s < pStart[p + 1] - 1; s++) grow(box, p * 4, ...hopBox.subarray(seqHop[s] * 4, seqHop[s] * 4 + 4));
+  }
+  made = { net, project, start, x, y, far, box };
+  return made;
+}
+function grow(b, o, x0, y0, x1, y1) {
+  if (x0 < b[o]) b[o] = x0;
+  if (y0 < b[o + 1]) b[o + 1] = y0;
+  if (x1 > b[o + 2]) b[o + 2] = x1;
+  if (y1 > b[o + 3]) b[o + 3] = y1;
 }
 
-// ---- A link on its street route ----
-// Its road with each of its bus stops' distance along it (metres): { x, y, m (Float64Arrays:
-// map units, metres from the start), at (per bus stop) }, or null when the stops don't follow
-// it (one further than STOP_OFF from it, or going back).
-const STOP_OFF = 90; // m (a stop may stand back from the road the shape follows, across a square)
-const BACK_OFF = 40; // m a stop may fall short of the one before (stops across the road)
-const M_LNG = 111320 * Math.cos((41 * Math.PI) / 180); // metres per degree, Istanbul
-const M_LAT = 110570;
-const routes = new WeakMap(); // link -> { project, route }
-function routeOf(link, project) {
-  const cached = routes.get(link);
-  if (cached && cached.project === project) return cached.route;
-  const route = buildRoute(link, project);
-  routes.set(link, { project, route });
-  return route;
-}
-function buildRoute(link, project) {
-  if (!link.road || link.road.length < 2 || !link.path) return null;
-  const coords = [];
-  let rx = 0;
-  let ry = 0;
-  for (const [a, b] of link.road) {
-    rx += a;
-    ry += b;
-    coords.push([rx / 1e5, ry / 1e5]);
-  }
-  // The bus stops, in degrees.
-  const stops = [];
-  let lng = 0;
-  let lat = 0;
-  for (const [a, b] of link.path) {
-    lng += a;
-    lat += b;
-    stops.push([lng / 1e5, lat / 1e5]);
-  }
-  // (the road runs the link's way: its stops must follow it in order)
-  for (const pts of [coords]) {
-    const n = pts.length;
-    const m = new Float64Array(n);
-    for (let i = 1; i < n; i++) m[i] = m[i - 1] + Math.hypot((pts[i][0] - pts[i - 1][0]) * M_LNG, (pts[i][1] - pts[i - 1][1]) * M_LAT);
-    const placed = () => {
-      const x = new Float64Array(n);
-      const y = new Float64Array(n);
-      pts.forEach(([a, b], i) => ([x[i], y[i]] = project(a, b)));
-      return { x, y };
-    };
-    // Where the stops are along it, found when buses.json was built (link.roadAt).
-    if (link.roadAt?.length === stops.length) {
-      let a = 0;
-      const at = link.roadAt.map((d) => (a += d));
-      return { ...placed(), m, at };
-    }
-    const at = [];
-    let ok = true;
-    let from = 0; // search on from the segment of the stop before (a route may pass a place twice)
-    for (const [sx, sy] of stops) {
-      let best = Infinity;
-      let bestM = 0;
-      let bestI = from;
-      for (let i = from; i < n - 1; i++) {
-        const ax = (pts[i][0] - sx) * M_LNG;
-        const ay = (pts[i][1] - sy) * M_LAT;
-        const bx = (pts[i + 1][0] - sx) * M_LNG;
-        const by = (pts[i + 1][1] - sy) * M_LAT;
-        const dx = bx - ax;
-        const dy = by - ay;
-        const len2 = dx * dx + dy * dy;
-        const f = len2 > 0 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / len2)) : 0;
-        const d = Math.hypot(ax + dx * f, ay + dy * f);
-        if (d < best - 1e-6) {
-          best = d;
-          bestM = m[i] + f * (m[i + 1] - m[i]);
-          bestI = i;
-        }
-      }
-      if (best > STOP_OFF || (at.length && bestM < at.at(-1) - BACK_OFF)) {
-        ok = false;
-        break;
-      }
-      at.push(Math.max(bestM, at.at(-1) ?? 0));
-      from = Math.max(0, bestI - 1);
-    }
-    if (!ok) continue;
-    return { ...placed(), m, at };
-  }
-  return null;
-}
-// The point `metres` along a route, and the heading there: [x, y, angle].
-function pointAlong(r, metres) {
+const at = { x: 0, y: 0, angle: 0, i: 0, nextIn: 0, state: 'moving' };
+function place(net, g, p, dep, t) {
+  const { pStart, seqHop, offset } = net;
+  const s0 = pStart[p];
+  // The last stop it was at by t (the one before its last, at most).
   let lo = 0;
-  let hi = r.m.length - 2;
+  let hi = pStart[p + 1] - s0 - 2;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (r.m[mid] <= metres) lo = mid;
+    if (dep + offset(s0 + mid, dep) <= t) lo = mid;
     else hi = mid - 1;
   }
-  const span = r.m[lo + 1] - r.m[lo];
-  const f = span > 0 ? Math.min(1, Math.max(0, (metres - r.m[lo]) / span)) : 0;
-  const dx = r.x[lo + 1] - r.x[lo];
-  const dy = r.y[lo + 1] - r.y[lo];
-  return [r.x[lo] + dx * f, r.y[lo] + dy * f, (Math.atan2(dy, dx) * 180) / Math.PI];
+  const t0 = dep + offset(s0 + lo, dep);
+  const t1 = dep + offset(s0 + lo + 1, dep);
+  const stand = lo ? Math.min(STAND, (t1 - t0) / 3) : 0;
+  const h = seqHop[s0 + lo];
+  const end = g.start[h + 1] - 1;
+  const f = t1 > t0 + stand ? Math.min(1, Math.max(0, (t - t0 - stand) / (t1 - t0 - stand))) : 1;
+  const far = g.far[end] * f;
+  let o = g.start[h] + 1;
+  while (o < end && g.far[o] < far) o++;
+  // (Two points in one place have no heading: the next piece's.)
+  let a = o;
+  while (a < end && g.far[a] === g.far[a - 1]) a++;
+  const dx = g.x[a] - g.x[a - 1];
+  const dy = g.y[a] - g.y[a - 1];
+  const long = g.far[o] - g.far[o - 1];
+  const k = long > 0 ? (far - g.far[o - 1]) / long : 0;
+  at.x = g.x[o - 1] + (g.x[o] - g.x[o - 1]) * k;
+  at.y = g.y[o - 1] + (g.y[o] - g.y[o - 1]) * k;
+  at.angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  at.i = lo + 1;
+  at.nextIn = Math.max(0, t1 - t);
+  at.state = t < t0 + stand ? 'dwelling' : 'moving';
+  return at;
 }
+const vehicle = (net, p, dep, id) => ({ id, bus: true, code: net.lines[net.pLine[p]].code, line: IETT, pattern: p, dep, ...at });
 
-// A bus leg's way on the street (planner.js: link, from and to among link.stops): [x, y] points
-// in map units from the bus stop at its first station to the one at its last, along its road;
-// null when the road isn't known (or the stops don't follow it). project(lng, lat) -> [x, y].
-// The bus stops of its path at its stations fromId and toId: [qi, qj], or null.
-function legStops(link, path, fromId, toId) {
-  const i = link.stops.findIndex(([id]) => id === fromId);
-  const j = link.stops.findIndex(([id], k) => k > i && id === toId);
-  if (i < 0 || j < 0) return null;
-  // Each station's bus stop: the one its seconds are (path and stops count from the same one).
-  const stopOf = (sec, from) => {
-    let best = from;
-    for (let q = from; q < path.s.length; q++) {
-      if (Math.abs(path.s[q] - sec) < Math.abs(path.s[best] - sec)) best = q;
-      if (path.s[q] > sec) break;
-    }
-    return best;
-  };
-  const qi = stopOf(link.stops[i][1], 0);
-  return [qi, stopOf(link.stops[j][1], qi)];
-}
-
-// Its bus stops from the one at station fromId to the one at toId, on its street: [x, y] each
-// (map units), or null when the road isn't known.
-export function busLegStops(link, fromId, toId, project) {
-  const route = routeOf(link, project);
-  const path = route && pathOf(link, project);
-  const q = path && legStops(link, path, fromId, toId);
-  if (!q) return null;
+export function busesAt(net, t, project, { box = null, code = null } = {}) {
   const out = [];
-  for (let k = q[0]; k <= q[1]; k++) out.push(pointAlong(route, route.at[k]).slice(0, 2));
+  if (!net) return out;
+  const only = code === null ? null : net.lines[net.lineOf(code)];
+  if (code !== null && !only) return out;
+  const g = streetsOf(net, project);
+  net.prepare(t);
+  for (let p = only?.first ?? 0; p < (only?.end ?? net.patterns); p++) {
+    if (box && (g.box[p * 4] > box.x1 || g.box[p * 4 + 1] > box.y1 || g.box[p * 4 + 2] < box.x0 || g.box[p * 4 + 3] < box.y0)) continue;
+    net.eachOnWay(p, t, (dep, day, k) => {
+      place(net, g, p, dep, t);
+      if (box && (at.x < box.x0 || at.x > box.x1 || at.y < box.y0 || at.y > box.y1)) return;
+      out.push(vehicle(net, p, dep, `bus-${p}-${day}-${k}`));
+    });
+  }
   return out;
 }
 
-export function busLegRoad(link, fromId, toId, project) {
-  const route = routeOf(link, project);
-  const path = route && pathOf(link, project);
-  const q = path && legStops(link, path, fromId, toId);
-  if (!q) return null;
-  const [qi, qj] = q;
-  const m0 = route.at[qi];
-  const m1 = route.at[qj];
-  if (!(m1 > m0)) return null;
-  const [x0, y0] = pointAlong(route, m0);
-  const pts = [[x0, y0]];
-  for (let k = 0; k < route.m.length; k++) if (route.m[k] > m0 && route.m[k] < m1) pts.push([route.x[k], route.y[k]]);
-  const [x1, y1] = pointAlong(route, m1);
-  pts.push([x1, y1]);
-  return pts;
+export function busById(net, id, t, project) {
+  const m = /^bus-(\d+)-(-?\d+)-(\d+)$/.exec(id ?? '');
+  const p = Number(m?.[1]);
+  if (!net || !m || p >= net.patterns) return null;
+  net.prepare(t);
+  let found = null;
+  net.eachOnWay(p, t, (dep, day, k) => {
+    if (day !== Number(m[2]) || k !== Number(m[3])) return;
+    place(net, streetsOf(net, project), p, dep, t);
+    found = vehicle(net, p, dep, id);
+  });
+  return found;
 }
 
-export function busesAt(network, t, project = null, box = null, keep = null) {
+export function busPlace(net, p, dep, t, project) {
+  net.prepare(t);
+  return { ...place(net, streetsOf(net, project), p, dep, t) };
+}
+
+export function busRoad(net, p, i, j, project) {
+  const g = streetsOf(net, project);
   const out = [];
-  for (const [n, link] of network.buses.entries()) {
-    if (keep && !keep(link)) continue;
-    // On the real map, only the buses whose streets are known.
-    const route = project ? routeOf(link, project) : null;
-    if (project && !route) continue;
-    if (box && project) {
-      const p = pathOf(link, project);
-      if (p && (p.x1 < box.x0 || p.x0 > box.x1 || p.y1 < box.y0 || p.y0 > box.y1)) continue; // off the screen
-    }
-    const stops = link.stops;
-    const length = stops[stops.length - 1][1] * busPaceMax(link); // (the slowest it goes)
-    if (!(length > 0)) continue;
-    const d0 = Math.floor(t / DAY);
-    for (let d = d0 - 1; d <= d0; d++) {
-      const deps = busDepartures(link, dayNumber(d));
-      if (!deps) break;
-      const base = d * DAY;
-      // Buses on the way: left the first station in [t − length, t].
-      let lo = 0;
-      let hi = deps.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (base + deps[mid] < t - length) lo = mid + 1;
-        else hi = mid;
-      }
-      for (let k = lo; k < deps.length && base + deps[k] <= t; k++) {
-        // Where it would be at a weekday noon (traffic stretches the way: busPace).
-        const pace = busPace(link, base + deps[k]);
-        const e = (t - base - deps[k]) / pace;
-        if (e > stops[stops.length - 1][1]) continue; // there already
-        // The last station at or before e (binary search; at most the one before the last).
-        let j = 0;
-        for (let lo2 = 0, hi2 = stops.length - 2; lo2 <= hi2; ) {
-          const mid = (lo2 + hi2) >> 1;
-          if (stops[mid][1] <= e) {
-            j = mid;
-            lo2 = mid + 1;
-          } else hi2 = mid - 1;
-        }
-        const a = network.stations.get(stops[j][0]);
-        const b = network.stations.get(stops[j + 1][0]);
-        const timing = { nextIn: (stops[j + 1][1] - e) * pace, dep: base + deps[k], arrive: base + deps[k] + stops[stops.length - 1][1] * pace };
-        let x0 = a.x;
-        let y0 = a.y;
-        let x1 = b.x;
-        let y1 = b.y;
-        let f;
-        const path = project ? pathOf(link, project) : null;
-        if (path && route) {
-          // Between the bus stops it is passing (the last one at or before e), on the street.
-          let i = 0;
-          for (let lo2 = 0, hi2 = path.s.length - 2; lo2 <= hi2; ) {
-            const mid = (lo2 + hi2) >> 1;
-            if (path.s[mid] <= e) {
-              i = mid;
-              lo2 = mid + 1;
-            } else hi2 = mid - 1;
-          }
-          const span = path.s[i + 1] - path.s[i];
-          const g = span > 0 ? Math.min(1, Math.max(0, (e - path.s[i]) / span)) : 1;
-          const [x, y, angle] = pointAlong(route, route.at[i] + (route.at[i + 1] - route.at[i]) * g);
-          out.push({ id: `bus-${n}-${d}-${k}`, bus: true, link, line: IETT, x, y, angle, state: 'moving', at: a, next: b, ...timing });
-          continue;
-        }
-        if (path) {
-          // Between the bus stops it is passing (the last one at or before e).
-          let i = 0;
-          for (let lo2 = 0, hi2 = path.s.length - 2; lo2 <= hi2; ) {
-            const mid = (lo2 + hi2) >> 1;
-            if (path.s[mid] <= e) {
-              i = mid;
-              lo2 = mid + 1;
-            } else hi2 = mid - 1;
-          }
-          [x0, y0, x1, y1] = [path.x[i], path.y[i], path.x[i + 1], path.y[i + 1]];
-          const span = path.s[i + 1] - path.s[i];
-          f = span > 0 ? Math.min(1, Math.max(0, (e - path.s[i]) / span)) : 1;
-        } else {
-          const span = stops[j + 1][1] - stops[j][1];
-          f = span > 0 ? Math.min(1, Math.max(0, (e - stops[j][1]) / span)) : 1;
-        }
-        out.push({
-          id: `bus-${n}-${d}-${k}`,
-          bus: true,
-          link,
-          line: IETT,
-          x: x0 + (x1 - x0) * f,
-          y: y0 + (y1 - y0) * f,
-          angle: (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI,
-          state: 'moving',
-          at: a,
-          next: b,
-          ...timing,
-        });
-      }
+  for (let s = net.pStart[p] + i; s < net.pStart[p] + j; s++) {
+    const h = net.seqHop[s];
+    for (let o = g.start[h]; o < g.start[h + 1]; o++) {
+      const last = out.at(-1);
+      if (!last || last[0] !== g.x[o] || last[1] !== g.y[o]) out.push([g.x[o], g.y[o]]);
     }
   }
   return out;
+}
+
+const LINK_NEAR = 650; // m: from a station to its stop (at the airports' terminals the furthest)
+export function linkRoad(net, link, a, b, project) {
+  const line = net.lines[net.lineOf(link.code)];
+  for (let p = line?.first ?? 0; p < (line?.end ?? 0); p++) {
+    if (net.pWay[p] !== (link.dir === 'G' ? 0 : 1)) continue;
+    let best = null;
+    let from = null; // the nearest so far
+    for (let s = net.pStart[p]; s < net.pStart[p + 1]; s++) {
+      const here = { lat: net.lat[net.seqStop[s]], lng: net.lng[net.seqStop[s]] };
+      const da = metresBetween(a, here);
+      const db = metresBetween(b, here);
+      if (from && db <= LINK_NEAR && !(best?.metres <= from.metres + db)) best = { i: from.i, j: s - net.pStart[p], metres: from.metres + db };
+      if (da <= LINK_NEAR && !(from?.metres <= da)) from = { i: s - net.pStart[p], metres: da };
+    }
+    if (best) return busRoad(net, p, best.i, best.j, project);
+  }
+  return null;
 }

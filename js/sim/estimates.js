@@ -8,7 +8,8 @@
 // The worker builds its own networks from the same data the page started from:
 //   setup = { current: { data, tracks, ridership }  the network running (what-if lines and
 //                                                    closures applied; ridership moved off
-//                                                    closed stations),
+//                                                    closed stations), with { dispatch, orders,
+//                                                    repairs, depots } of its extra trains,
 //             before:  { data, tracks, ridership } | null  without the closures,
 //             today:   { data, tracks } | null      today's network (what-if comparisons),
 //             closures: those for part of the day (timedClosures.js), on the network running for
@@ -21,17 +22,20 @@
 //        'closure' args { dayStart }              -> estimateClosure result
 //        'suggest' args { dayStart, time }        -> suggestLines result
 //        'critical' args { dayStart }             -> findCritical result
-//        'access'  args { t, cells (data/access.bin's bytes) } -> { now, base }: accessMap
-//                  results on the network running and (what-if, past year) today's, or null
+//        'access'  args { t, cells (data/access.bin's bytes), buses (data/busnet.bin's, or null: a
+//                  past year) } -> { now, base }: accessMap results on the network running and
+//                  (what-if, past year) today's, or null
 // Results hold station ids and numbers only.
 
 import { attachTracks, buildNetwork } from '../data/loader.js';
+import { busNet, setBusNet } from './busnet.js';
 import { calendarState } from './calendar.js';
 import { BASE_SPAWN_RATE } from './config.js';
 import { demandFactor } from './demand.js';
 import { createPassengerSim } from './passengers.js';
 import { createRouter } from './routing.js';
 import { configureDispatch } from './dispatch.js';
+import { createFleet } from './fleet.js';
 import { buildServices } from './scheduler.js';
 import { applyTimedClosures } from './timedClosures.js';
 import { estimateImpact } from './impact.js';
@@ -59,7 +63,7 @@ export function createEstimateState(setup) {
       attachTracks(network, s.tracks);
       const timed = applyTimedClosures(network, buildServices(network), name === 'timed' ? setup.closures : []);
       const { services } = timed;
-      if (s.dispatch?.length || s.orders?.length || Object.keys(s.fleets ?? {}).length) configureDispatch(services, s.ridership, new Set(s.dispatch), new Set(), s.orders, s.fleets);
+      if (s.dispatch?.length || s.orders?.length) configureDispatch(services, s.ridership, new Set(s.dispatch), new Set(), s.orders, s.repairs, createFleet(services, s.depots, s.repairs));
       const router = createRouter(network, services);
       const x = { network, services, router, timed };
       if (s.ridership !== undefined && name !== 'timed') {
@@ -124,6 +128,7 @@ export function runEstimate(state, kind, args, { samples, onProgress = () => {} 
   if (kind === 'access') {
     state.cells ??= readAccess(args.cells);
     if (!state.cells) throw new Error('data/access.bin is not one');
+    if (args.buses && !busNet()) setBusNet(args.buses);
     const both = Boolean(state.setup.today);
     const run = (x, from, part, points) => {
       x.planner ??= createPlanner(x.network, x.services, { closed: x.timed });

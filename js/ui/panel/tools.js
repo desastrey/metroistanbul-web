@@ -6,6 +6,8 @@ import { ASIA, EUROPE, MODES } from '../../sim/crossings.js';
 import { DAY, weekdayOf } from '../../sim/scheduler.js';
 import { monthName, t, tn, weekdayName } from '../i18n.js';
 import { formatCount, lineLabel, uniqueByLabel } from '../labels.js';
+import { readable } from '../chartKeys.js';
+import { announce } from '../keyboard.js';
 import { SVG_NS, dayWords, h, hhmm, patch, pct, rankBar, rowSummary } from './parts.js';
 import { expose } from '../../share.js';
 
@@ -218,6 +220,8 @@ export function createOverviewTools(hub) {
   let cross = null; // the section on show
   let crossMapAt = null; // { now, period } the map's arrows were last worked out for
 
+  // An hour of the columns: shown, and picked again the last hour once more.
+  const pickHour = (hr) => setCrossPeriod(crossPeriod === hr ? 'hour' : hr);
   function setCrossPeriod(p) {
     crossPeriod = p;
     updateCross();
@@ -260,7 +264,7 @@ export function createOverviewTools(hub) {
       className: 'cx-chart',
       onclick: (e) => {
         const g = e.target.closest?.('[data-hour]');
-        if (g) setCrossPeriod(crossPeriod === Number(g.dataset.hour) ? 'hour' : Number(g.dataset.hour));
+        if (g) pickHour(Number(g.dataset.hour));
       },
     });
     const onMap = h('button', {
@@ -324,6 +328,10 @@ export function createOverviewTools(hub) {
       const yr = up ? y1 + r : y1 - r;
       return `M${f(x)},${f(y0)}V${f(yr)}Q${f(x)},${f(y1)} ${f(x + r)},${f(y1)}H${f(x + w - r)}Q${f(x + w)},${f(y1)} ${f(x + w)},${f(yr)}V${f(y0)}Z`;
     };
+    const tipAt = ({ hr, v }) => {
+      const way = (d) => formatCount(roundPeople(modes.reduce((a, m) => a + v[m * 2 + d], 0)));
+      return t('{from}–{to}: {eu} to Europe, {as} to Asia, an hour', { ...hourSpan(hr), eu: way(EUROPE), as: way(ASIA) });
+    };
     const cols = hours
       .map(({ hr, v }) => {
         const dim = typeof crossPeriod === 'number' && hr !== crossPeriod;
@@ -339,10 +347,7 @@ export function createOverviewTools(hub) {
             y = y1;
           });
         }
-        const eu = modes.reduce((a, m) => a + v[m * 2 + EUROPE], 0);
-        const as = modes.reduce((a, m) => a + v[m * 2 + ASIA], 0);
-        const tip = t('{from}–{to}: {eu} to Europe, {as} to Asia, an hour', { ...hourSpan(hr), eu: formatCount(roundPeople(eu)), as: formatCount(roundPeople(as)) });
-        return `<g class="cx-hr${dim ? ' dim' : ''}" data-hour="${hr}"><rect class="hit" x="${X(hr).toFixed(1)}" y="${pad.t}" width="${bw.toFixed(1)}" height="${(H - pad.t - pad.b).toFixed(1)}"/>${parts}<title>${tip}</title></g>`;
+        return `<g class="cx-hr${dim ? ' dim' : ''}" data-hour="${hr}"><rect class="hit" x="${X(hr).toFixed(1)}" y="${pad.t}" width="${bw.toFixed(1)}" height="${(H - pad.t - pad.b).toFixed(1)}"/>${parts}<title>${tipAt({ hr, v })}</title></g>`;
       })
       .join('');
     const win = crossPeriod === 'hour' ? `<rect class="win" x="${X(Math.max(0, nowH - 1)).toFixed(1)}" y="${pad.t}" width="${(X(nowH) - X(Math.max(0, nowH - 1))).toFixed(1)}" height="${(H - pad.t - pad.b).toFixed(1)}"/>` : '';
@@ -361,7 +366,7 @@ export function createOverviewTools(hub) {
       label(H - pad.b + 12, `↓ ${t('to Asia')}`) +
       label(H - pad.b + 12, t('{n} an hour', { n: formatCount(top) }), 'end', W - pad.r) +
       ticks;
-    return svg;
+    return readable(svg, { name: 'crossings', label: t('Bosphorus crossings hour by hour'), count: hours.length, textAt: (i) => tipAt(hours[i]), idAt: (i) => hours[i].hr, xAt: (i) => (X(hours[i].hr) + bw / 2) / W, start: hours.length - 1, onPick: (i) => pickHour(hours[i].hr) });
   }
 
   // The arrows on the map for the period chosen (worked out at most once a simulated minute).
@@ -435,25 +440,26 @@ export function createOverviewTools(hub) {
     const c = ctx.critical;
     if (!c) return null;
     const body = h('div', { className: 'crit-body' });
+    const set = (...nodes) => patch(body, nodes);
     const round = (n) => (n >= 10000 ? Math.round(n / 1000) * 1000 : n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10);
     const render = (run) => {
       if (run.status === 'idle') {
-        body.replaceChildren(
+        set(
           h('p', { className: 'p-note muted' }, t('Which stretch of line would cost the most time if it closed? Each one is closed in turn and the trips that ride it are sent around it; it takes a few seconds.')),
           h('button', { type: 'button', className: 'btn', onclick: () => render(c.run(update)) }, t('Find the critical stretches')),
         );
       } else if (run.status === 'running') {
-        body.replaceChildren(
+        set(
           h('p', { className: 'muted' }, t('Closing each stretch in turn… {p}', { p: pct(run.progress * 100) })),
-          h('div', { className: 'bar' }, h('div', { className: 'bar-fill', style: { width: `${(run.progress * 100).toFixed(1)}%`, background: 'var(--crit-2)' } })),
+          h('div', { className: 'bar', ariaHidden: 'true' }, h('div', { className: 'bar-fill', style: { width: `${(run.progress * 100).toFixed(1)}%`, background: 'var(--crit-2)' } })),
         );
       } else if (run.status === 'failed' || !run.result?.stretches.length) {
-        body.replaceChildren(h('p', { className: 'muted' }, t('Not enough trips to estimate.')));
+        set(h('p', { className: 'muted' }, t('Not enough trips to estimate.')));
       } else {
         const { result } = run;
         const shown = c.shown()?.result === result;
         const days = dayWords(ctx.now());
-        body.replaceChildren(
+        set(
           h('div', { className: 'p-actions' }, h('button', { type: 'button', className: `btn${shown ? ' on' : ''}`, ariaPressed: String(shown), onclick: () => { c.show(shown ? null : result); render(run); } }, t(shown ? 'Hide from the map' : 'Show on the map'))),
           h(
             'ol',
@@ -477,7 +483,9 @@ export function createOverviewTools(hub) {
     };
     // (A run started from an earlier overview reports here now.)
     const update = (run) => {
-      if (body.isConnected) render(run);
+      if (!body.isConnected) return;
+      render(run);
+      if (run.status !== 'running') announce(`${t('Critical stretches')}: ${run.status === 'failed' ? t('Not enough trips to estimate.') : t('ready')}`);
     };
     const run = c.state();
     if (run.status === 'running') c.run(update);
@@ -486,12 +494,14 @@ export function createOverviewTools(hub) {
   }
 
   // The access map (overview): the share of the workplaces within ACCESS_CUT minutes of every
-  // station and for the average resident, worked out in the worker (main.js accessMapCtl).
+  // station, of every place people live in and for the average resident, worked out in the worker
+  // (main.js accessMapCtl).
   const ACCESS_LIST = 6;
   function accessMapSection() {
     const c = ctx.accessMap;
     if (!c) return null;
     const body = h('div', { className: 'crit-body' });
+    const set = (...nodes) => patch(body, nodes);
     const w = ctx.whatIf;
     const name = w?.past ? String(w.past) : w?.names;
     // What the change adds at a station (a past year: what today's network adds); a station the
@@ -500,17 +510,17 @@ export function createOverviewTools(hub) {
     const gainOf = (r, id) => (w?.past ? baseOf(r, id) - r.now.stations[id] : r.now.stations[id] - baseOf(r, id));
     const render = (run) => {
       if (run.status === 'idle' || (run.status !== 'running' && !c.ready())) {
-        body.replaceChildren(
-          h('p', { className: 'p-note muted' }, t('From every station, the share of the area’s workplaces within {n} minutes leaving now, and how much of them the average resident reaches from home. It takes a few seconds.', { n: c.cut })),
-          h('button', { type: 'button', className: 'btn', onclick: () => (c.ready() ? render(c.run(update)) : body.prepend(h('p', { className: 'muted' }, t('Still loading where people live and work; try again in a moment.')))) }, t('Work out the access map')),
+        set(
+          h('p', { className: 'p-note muted' }, t('From everywhere people live, the share of the area’s workplaces within {n} minutes leaving now, by rail, ferry, Metrobüs and bus, and how much of them the average resident reaches. It takes a few seconds.', { n: c.cut })),
+          h('button', { type: 'button', className: 'btn', onclick: () => (c.ready() ? render(c.run(update)) : body.prepend(h('p', { className: 'muted' }, t('Still loading where people live and work and the buses; try again in a moment.')))) }, t('Work out the access map')),
         );
       } else if (run.status === 'running') {
-        body.replaceChildren(
-          h('p', { className: 'muted' }, t('Working out every station’s reach… {p}', { p: pct(run.progress * 100) })),
-          h('div', { className: 'bar' }, h('div', { className: 'bar-fill', style: { width: `${(run.progress * 100).toFixed(1)}%`, background: 'var(--acc-2)' } })),
+        set(
+          h('p', { className: 'muted' }, t('Working out every neighborhood’s reach… {p}', { p: pct(run.progress * 100) })),
+          h('div', { className: 'bar', ariaHidden: 'true' }, h('div', { className: 'bar-fill', style: { width: `${(run.progress * 100).toFixed(1)}%`, background: 'var(--acc-2)' } })),
         );
       } else if (run.status === 'failed' || !run.result) {
-        body.replaceChildren(h('p', { className: 'muted' }, t('Could not work it out.')));
+        set(h('p', { className: 'muted' }, t('Could not work it out.')));
       } else {
         const { now, base } = run.result;
         const shown = c.shown();
@@ -549,19 +559,21 @@ export function createOverviewTools(hub) {
             stat(t('Average resident'), hub.share(now.average), vs(base && hub.share(base.average))),
             stat(t('Within a walk of a station'), pct(now.covered * 100), vs(base && pct(base.covered * 100))),
           ),
-          h('p', { className: 'p-note muted' }, t('Average resident: the share of the workplaces they reach within {n} minutes from home, walking to the best station for them (counted as none beyond a 15-minute walk of every station). Within a walk: residents within 15 minutes’ walk of a station.', { n: now.cut })),
+          h('p', { className: 'p-note muted' }, t(w?.past ? 'Average resident: the share of the workplaces they reach within {n} minutes from home, on foot, by rail, ferry and Metrobüs. Within a walk: residents within 15 minutes’ walk of a station.' : 'Average resident: the share of the workplaces they reach within {n} minutes from home, on foot, by rail, ferry, Metrobüs and İETT bus. Within a walk: residents within 15 minutes’ walk of a station.', { n: now.cut })),
           ...mapActions,
           stale ? h('div', { className: 'p-actions' }, h('button', { type: 'button', className: 'btn btn-small', onclick: () => render(c.run(update, true)) }, t('Again for {time}', { time: hhmm(ctx.now()) }))) : null,
           gains.length ? list(w.past ? t('Most added by today’s network') : t('Most added by {names}', { names: name }), gains, (id) => t('+{p} pts', { p: Math.round(gainOf(run.result, id) * 100) })) : null,
           list(t('Best connected stations'), best((id) => now.stations[id]), (id) => hub.share(now.stations[id])),
           h('p', { className: 'p-note muted' }, t('By the schedule of this day of the week, with no breakdowns or weather. Workplaces are an estimate (see a station’s travel times).')),
         ];
-        body.replaceChildren(...parts.filter(Boolean));
+        set(...parts);
       }
     };
     // (A run started from an earlier overview reports here now.)
     const update = (run) => {
-      if (body.isConnected) render(run);
+      if (!body.isConnected) return;
+      render(run);
+      if (run.status !== 'running') announce(`${t('Access to work')}: ${run.status === 'failed' ? t('Could not work it out.') : t('ready')}`);
     };
     const run = c.state();
     if (run.status === 'running') c.run(update);

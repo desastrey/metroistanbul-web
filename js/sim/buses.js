@@ -1,5 +1,6 @@
-// İETT buses between rail stations (network.buses, from data/buses.json "links"): how often
-// one comes and how many people it has room for.
+// İETT buses between rail stations (network.buses, from data/buses.json "links"), which the
+// passengers of the simulation take (and the route planner in a past year; else it takes the
+// lines stop by stop: busnet.js): how often one comes and how many people it has room for.
 //
 // A link is one direction of a bus line: { code, dir, headway, trips, departs, stops:
 // [[stationId, seconds from the first]] }. trips: buses reaching its first station in each
@@ -15,8 +16,6 @@
 // nextBus(link, i, t) -> { time, dep, k }: the first bus at stop i at or after t (dep: when it
 //   left the first station; k: its departure, an id), or null within two days
 // busBoard(link, i, t) -> { time, dep } | null: the bus someone there at t takes
-// busBoardAt(link, s, t, within) -> the same at a bus stop s seconds (at a weekday noon) from
-//   the link's first station, one of its path's (by the timetable; null without one)
 // busDepartures(link, dayType) -> seconds after midnight its buses leave the first station
 // busRoom(link, t) -> real passengers an hour the buses can take on top of their own riders
 // busPace(link, t) -> how much longer than at a weekday noon a bus setting off at t takes (traffic:
@@ -79,9 +78,8 @@ function paceBounds(link) {
 // 09:36), and where it eases one can overtake the one before. Every departure that could reach
 // stop i at t or after is looked at (from the slowest way there to the quickest), and the one
 // there first wins.
-export const nextBus = (link, i, t) => nextBusAt(link, link.stops[i][1], t);
-
-function nextBusAt(link, s, t) {
+export function nextBus(link, i, t) {
+  const s = link.stops[i][1];
   const [fast, slow] = paceBounds(link);
   const from = t - s * slow; // leaving earlier than this, no bus is there by t
   let best = null;
@@ -127,12 +125,6 @@ export function busBoard(link, i, t, within = 6 * 3600) {
     }
   }
   return null;
-}
-
-export function busBoardAt(link, s, t, within = 6 * 3600) {
-  if (!link.departs) return null;
-  const next = nextBusAt(link, s, t);
-  return next && next.time - t <= within ? next : null;
 }
 
 // Seconds someone at its stop i at time t waits for a bus (Infinity: none within `within`).
