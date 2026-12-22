@@ -5,7 +5,11 @@
 //
 //   - When: trips start across the network at the rate of real first boardings at that
 //     time of that day of the week, one simulated passenger for every RIDERSHIP.scale real ones.
-//   - Where from: each station's share of the first boardings in that half hour.
+//   - Where from: each station's share of the first boardings in that half hour. Most changes
+//     inside the network aren't marked as such in the data (at the Metrobüs none is), so counting every
+//     entry as a new trip and then adding the simulation's own changes filled the lines twice:
+//     `starts` is the share of a station's entries that begin a trip (calibration.js fitStarts,
+//     written by tools/fit_ridership.py; none: all of them).
 //   - Where to: the data only counts people tapping in, not out. A station attracts trips
 //     in proportion to its boardings at the "return" time of day (whoever boards somewhere
 //     at 18:00 mostly arrived there around 08:30: a business district), blended with its
@@ -66,7 +70,7 @@ export function createRidership(raw, stationIds, sizeWeights) {
   const n = stationIds.length;
   // (A kind of day the file hasn't got, as before the holidays were in it, is like a Sunday.)
   const full = (list) => Array.from({ length: DAY_TYPES }, (_, d) => list[d] ?? list[2]);
-  const known = stationIds.map((id) => (raw.stations[id] ? { origins: full(raw.stations[id].origins), entries: full(raw.stations[id].entries) } : null));
+  const known = stationIds.map((id) => (raw.stations[id] ? { origins: full(raw.stations[id].origins).map((hours) => hours.map((v) => v * (raw.stations[id].starts ?? 1))), entries: full(raw.stations[id].entries) } : null));
   if (!known.some(Boolean)) return null;
 
   // Average shape of a day (shares per hour) over the stations with data, per day type.
@@ -129,7 +133,7 @@ export function createRidership(raw, stationIds, sizeWeights) {
       return pick ? pick() : null;
     },
     destSampler: (t) => destSampler(dayTypeOf(t), slotOf(t)),
-    // A station's real numbers for the day of time t: { hours: first boardings per hour,
+    // A station's real numbers for the day of time t: { hours: trips started per hour (`starts`),
     // entries: all entries that day, estimated: true without data }, or null.
     station(id, t) {
       const i = indexOf.get(id);

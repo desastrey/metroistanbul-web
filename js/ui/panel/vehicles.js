@@ -46,13 +46,18 @@ export function createVehicleViews(hub) {
         h('div', {}, t('Stopped {place} · moves on in {eta}', { place: inc.next ? t('between {a} and {b}', { a: inc.at.name, b: inc.next.name }) : t('at {station}', { station: inc.at.name }), eta: formatEta(tr.resumesIn) })),
         h('button', { type: 'button', className: 'btn', dataset: { resolve: String(inc.id) } }, t('Clear the fault now')),
       );
+    } else if (tr.held?.slow) {
+      alert = h('div', { className: 'p-alert late' },
+        h('strong', {}, t('Waiting longer at the station: trains running late')),
+        h('div', {}, t('Moves on in {eta} · {n} min late', { eta: formatEta(tr.resumesIn), n: Math.max(1, Math.round(tr.late / 60)) })),
+      );
     } else if (tr.held) {
       alert = h('div', { className: 'p-alert held' },
         h('strong', {}, t('Held up by a breakdown ahead')),
         h('div', {}, t('Moves on in {eta} · {n} min late', { eta: formatEta(tr.resumesIn), n: Math.max(1, Math.round(tr.late / 60)) })),
       );
     } else if (tr.late >= 60) {
-      alert = h('div', { className: 'p-alert late' }, t('Running {n} min late after a breakdown', { n: Math.round(tr.late / 60) }));
+      alert = h('div', { className: 'p-alert late' }, t(ctx.incidents?.affectingAt(now0).some((i) => i.kind === 'slow' && i.line === tr.line) ? 'Running {n} min late' : 'Running {n} min late after a breakdown', { n: Math.round(tr.late / 60) }));
     }
 
     const status =

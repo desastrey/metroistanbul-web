@@ -1,7 +1,7 @@
 // What the panel's views say of the lines: breakdowns, weather at sea, works and closures, Metro
 // İstanbul's own announcements (data/live.js), and the lifts and escalators out of order.
 
-import { readFault } from '../../data/faults.js';
+import { readDelay, readFault } from '../../data/faults.js';
 import { DAY } from '../../sim/scheduler.js';
 import { lang, t, tn } from '../i18n.js';
 import { formatEta, incidentLabel, incidentPlace, lineLabel, textOn } from '../labels.js';
@@ -46,6 +46,7 @@ export function createNotices(hub) {
         'ul',
         { className: 'incident-list' },
         list.map((inc) => {
+          if (inc.kind === 'slow') return slowItem(inc, now0);
           const stopped = now0 < inc.t1;
           let status = stopped
             ? t('moves on in {eta}', { eta: formatEta(inc.t1 - now0) })
@@ -62,6 +63,19 @@ export function createNotices(hub) {
       ),
     );
   }
+
+  // Trains running late on a stretch (incidents.js slowDown), with a button to end it.
+  const slowItem = (inc, now0) => {
+    const on = now0 < inc.t1;
+    return h('li', { className: `incident${on ? '' : ' clearing'}` },
+      h('div', { className: 'incident-head' }, badge(inc.line.code), h('strong', {}, incidentLabel('slow'))),
+      h('div', { className: 'incident-place' }, incidentPlace(inc)),
+      h('div', { className: 'incident-meta' }, on
+        ? [t('{n} min late', { n: Math.round(inc.delay / 60) }), inc.listed ? ` · ${t('until Metro İstanbul stops listing it')}` : null]
+        : t('delays clearing · normal again in about {n} min', { n: Math.max(1, Math.round((inc.clearsAt - now0) / 60)) })),
+      on ? h('button', { type: 'button', className: 'link-button', dataset: { resolve: String(inc.id) } }, t('End the delays')) : null,
+    );
+  };
 
   const badge = (code) => {
     const color = lineByCode.get(code).color;
@@ -198,7 +212,10 @@ export function createNotices(hub) {
   // (timedClosures.js), the stretch read from its sentence (data/faults.js) to be checked first. In the
   // overview the form opens under it; elsewhere the button leads there. Not for a line whose
   // service change runs here already (worksNotice).
-  let trying = null; // { name: the line's, line, kind, a, b, hours }
+  // It is either closed or its trains run late; and taken back when Metro İstanbul no longer lists it
+  // (js/app/liveFaults.js).
+  const DELAYS = [3, 5, 10, 15, 20];
+  let trying = null; // { name: the line's, line, kind, how: 'close' | 'late', a, b, hours, minutes, since, auto }
   const tryLine = (x) => {
     if (!ctx.closures?.can() || (ctx.serviceChanges ?? []).some((w) => w.reported && lineLabel(w.line) === x.line)) return null;
     return lines.filter((l) => lineLabel(l.code) === x.line).sort((p, q) => q.stationIds.length - p.stationIds.length)[0] ?? null;
@@ -212,11 +229,14 @@ export function createNotices(hub) {
     if (!line) return null;
     if (hub.view.kind === 'overview' && trying?.name === x.line) return tryForm(line);
     if (ctx.closures.timed().some((c) => [...(c.station ? c.lines : []), c.line].some((code) => code && lineLabel(code) === x.line))) return h('span', { className: 'live-when' }, t('Closed in the simulation too'));
+    if (ctx.incidents?.affectingAt(ctx.now()).some((i) => i.kind === 'slow' && ctx.now() < i.t1 && lineLabel(i.line.code) === x.line)) return h('span', { className: 'live-when' }, t('Late in the simulation too'));
     return h('button', { type: 'button', className: 'link-button live-try', onclick: () => {
       const { kind, a, b } = readFault(x.text, line.stationIds.map((id) => stations.get(id)));
       // From when it was announced, if that was today; for two hours from now, as nobody says how long.
       const since = x.since && x.since <= Date.now() && Date.now() - x.since < 12 * 3600e3 ? x.since : Date.now();
-      trying = { name: x.line, line: line.code, kind, a, b, hours: [clockTime(since), clockTime(Date.now() + 2 * 3600e3)] };
+      const said = readDelay(x.text);
+      const minutes = said ? DELAYS.reduce((p, q) => (Math.abs(q - said) < Math.abs(p - said) ? q : p)) : 5;
+      trying = { name: x.line, line: line.code, kind, how: kind === 'late' ? 'late' : 'close', a, b, hours: [clockTime(since), clockTime(Date.now() + 2 * 3600e3)], minutes, since, auto: true };
       if (hub.view.kind !== 'overview') handlers.onOverview?.();
       else fillLive();
       liveBox.open = true;
@@ -228,23 +248,37 @@ export function createNotices(hub) {
       stretch: t('The stretch is as the announcement says. Check it before closing.'),
       station: t('The station is as the announcement says. Check it before closing.'),
       line: t('The announcement says the whole line is closed.'),
-      late: t('The announcement speaks of delays, not of a closed stretch: the whole of it is chosen. Pick the part to try without trains.'),
+      late: t('The announcement speaks of delays, not of a closed stretch. Pick where the trains are late, and by how much.'),
       unknown: t('The announcement doesn’t say which part is closed: the whole line is chosen. Pick the stretch.'),
     };
     const pick = (key, label) => h('label', {}, h('span', { className: 'muted' }, label), h('select', { className: 'lp-period', onchange: (e) => (trying[key] = e.target.value) },
       line.stationIds.map((id) => h('option', { value: id, selected: id === trying[key] }, stations.get(id).name))));
+    const late = trying.how === 'late';
+    const how = (key, label) => h('button', { type: 'button', className: `seg-btn${trying.how === key ? ' on' : ''}`, ariaPressed: String(trying.how === key), onclick: () => { trying.how = key; fillLive(); } }, label);
     return h('div', { className: 'try-form' },
       h('p', { className: 'p-note muted' }, said[trying.kind]),
       h('div', { className: 'try-ends' }, pick('a', t('From station')), pick('b', t('To station'))),
-      hoursPicker(trying.hours, (v) => (trying.hours = v)),
+      h('div', { className: 'seg', role: 'group', ariaLabel: t('What to try') }, how('close', t('No trains there')), how('late', t('Trains running late'))),
+      late
+        ? h('label', { className: 'try-late' }, h('span', { className: 'muted' }, t('How late')), h('select', { className: 'lp-period', onchange: (e) => (trying.minutes = Number(e.target.value)) },
+            DELAYS.map((n) => h('option', { value: String(n), selected: n === trying.minutes }, t('{n} min', { n })))))
+        : hoursPicker(trying.hours, (v) => (trying.hours = v)),
+      h('label', { className: 'try-auto' }, h('input', { type: 'checkbox', checked: trying.auto, onchange: (e) => (trying.auto = e.target.checked) }), h('span', {}, t('End it here when Metro İstanbul stops listing it'))),
       h('div', { className: 'p-actions' },
         h('button', { type: 'button', className: 'btn btn-primary', onclick: () => {
-          const { a, b, hours } = trying;
-          ctx.closures.tryNow({ ...(a === b ? { station: a } : { line: line.code.replace(/P\d+$/, ''), a, b }), ...(hours ? { hours } : {}) });
-        } }, t('Close it now')),
+          const { a, b, hours, minutes, since, name } = trying;
+          const until = trying.auto ? name : null;
+          if (late) {
+            trying = null;
+            ctx.closures.tryDelays({ line: line.code, a, b, minutes, since }, until);
+            fillLive();
+            return;
+          }
+          ctx.closures.tryNow({ ...(a === b ? { station: a } : { line: line.code.replace(/P\d+$/, ''), a, b }), ...(hours ? { hours } : {}) }, until);
+        } }, late ? t('Delay them now') : t('Close it now')),
         h('button', { type: 'button', className: 'btn', onclick: () => { trying = null; fillLive(); } }, t('Cancel')),
       ),
-      h('p', { className: 'p-note muted' }, t('The clock goes to now, and the overview shows which lines its passengers move to.')),
+      h('p', { className: 'p-note muted' }, late ? t('The clock goes to now, and each train stands longer at the stations there until it is that late.') : t('The clock goes to now, and the overview shows which lines its passengers move to.')),
     );
   }
   const liveNews = (x) =>

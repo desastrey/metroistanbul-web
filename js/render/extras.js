@@ -3,8 +3,8 @@
 // Close in only (PLAIN_ZOOM): zoomed out they crowded the map.
 //
 //   walkerLayer — people walking between two stations to change (passengers.js
-//                 forEachWalker): a small dot each (one person),
-//                 close in;
+//                 forEachWalker): a small dot each (one person, or two
+//                 when less close), close in;
 //   flowLayer   — passengers on the move along the busy stretches: dots running along the
 //                 track each way, on the right of the direction of travel, closer together
 //                 and quicker the more people ride there in the last half hour (loads.js);
@@ -19,26 +19,46 @@ import { makePath, pointAlong } from '../model/path.js';
 const TAU = Math.PI * 2;
 
 // ---- Walkers ----
+// Thousands of people at the morning peak, most of them out of view: whether a way between two
+// stations is in it, and where, is worked out once a frame for everyone on it. Less close in than
+// EVERYONE only every second person is drawn.
+const EVERYONE = 1.6; // (size of the vehicles: about zoom 16)
 export function walkerLayer({ network, passengers, time, visible }) {
+  let frame = 0;
   return {
     draw({ ctx, size, plain, alpha, toScreen, width, height, colors }) {
       if (!visible() || plain) return;
+      frame++;
       const r = 0.8 + 0.45 * Math.min(size, 2);
-      ctx.globalAlpha = 0.55 * alpha;
-      ctx.fillStyle = colors.ink;
-      ctx.beginPath();
-      passengers.forEachWalker(time(), (fromId, toId, f, born) => {
-        const a = network.stations.get(fromId);
-        const b = network.stations.get(toId);
+      const one = size >= EVERYONE ? 1 : 2;
+      const edge = 10 + 4 * r * 1.6;
+      // Where the way is on the screen: on it as { ax, ay, dx, dy, nx, ny }, or on = false.
+      function place(way) {
+        way.frame = frame;
+        way.on = false;
+        const a = network.stations.get(way.from);
+        const b = network.stations.get(way.to);
         if (!a || !b) return;
         const [ax, ay] = toScreen(a.x, a.y);
         const [bx, by] = toScreen(b.x, b.y);
-        // Side by side across the way rather than one on top of the other.
+        if (Math.max(ax, bx) < -edge || Math.max(ay, by) < -edge || Math.min(ax, bx) > width + edge || Math.min(ay, by) > height + edge) return;
         const len = Math.hypot(bx - ax, by - ay) || 1;
+        Object.assign(way, { on: true, ax, ay, dx: bx - ax, dy: by - ay, nx: -(by - ay) / len, ny: (bx - ax) / len });
+      }
+      ctx.globalAlpha = 0.55 * alpha;
+      ctx.fillStyle = colors.ink;
+      ctx.beginPath();
+      passengers.forEachWalker(time(), (way, f, born) => {
+        if (way.frame !== frame) place(way);
+        if (!way.on) return;
+        // (By when each set out: the same people from frame to frame.)
+        const who = Math.floor(Math.abs(born) * 1000);
+        if (one > 1 && who % one) return;
+        // Side by side across the way rather than one on top of the other.
         // Keep each dot on its side as the arrival queue changes order.
-        const side = ((Math.floor(Math.abs(born) * 1000) % 9) - 4) * r * 1.6;
-        const x = ax + (bx - ax) * f + (-(by - ay) / len) * side;
-        const y = ay + (by - ay) * f + ((bx - ax) / len) * side;
+        const side = ((Math.floor(who / one) % 9) - 4) * r * 1.6;
+        const x = way.ax + way.dx * f + way.nx * side;
+        const y = way.ay + way.dy * f + way.ny * side;
         if (x < -10 || y < -10 || x > width + 10 || y > height + 10) return;
         ctx.moveTo(x + r, y);
         ctx.arc(x, y, r, 0, TAU);

@@ -26,8 +26,8 @@ import { isPoint, metresBetween, ROAD_FACTOR, sameSide, walkSeconds } from './po
 export const PARK = '@park';
 export const PARK_LOT = 4 * 60; // s: into the car park, a space, out of the car
 // Half price at İSPARK's park and ride car parks for a car whose plate is in the İstanbulkart app
-// and whose driver goes on by public transport, as the press had it in March 2026 (the campaign
-// to the end of 2026; which of them take part isn't listed): said, not counted.
+// and whose driver goes on by public transport, by İSPARK's campaign page (19 March 2024 –
+// 31 December 2026, no longer date given as of 22 December 2026; which of them take part isn't listed): said, not counted.
 export const PD_HALF_UNTIL = '2026-12-31';
 
 export const MIN_WAY = 4000; // m in a straight line: nearer than that nobody leaves the car half-way

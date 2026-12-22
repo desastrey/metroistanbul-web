@@ -1660,6 +1660,10 @@ button { -webkit-tap-highlight-color: transparent; }
 .try-form .p-note, .try-form .p-actions, .try-form .hours-picker { margin: 0; }
 .try-ends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; font-size: 12px; }
 .try-ends select { width: 100%; margin-top: 3px; }
+.try-form .seg { margin: 0; }
+.try-late { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.try-auto { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+.try-auto input { flex: none; margin: 2px 0 0; }
 .closures-section > .btn { margin-bottom: 12px; }
 .rank li > span:nth-child(2):not(.num) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map.schematic .closures { display: none; }

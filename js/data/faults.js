@@ -41,6 +41,13 @@ function first(text, yes, no) {
   return b < 0 || (a >= 0 && a < b);
 }
 
+// How many minutes late the trains are said to be ("10 dakika gecikme"), or null. (Not "10 dakika
+// arayla": that is how often they run.)
+export function readDelay(text) {
+  const m = plain(text).match(/ (\d{1,2}) (?:dk|dakika)(?:lik|ya varan|ya kadar)?(?: [a-z]+)? (?:gecik|rotar)/);
+  return m && Number(m[1]) > 0 ? Number(m[1]) : null;
+}
+
 export function readFault(text, stations) {
   const s = plain(text);
   const last = stations.length - 1;

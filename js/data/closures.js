@@ -245,12 +245,17 @@ export function moveRidership(raw, substitutes) {
   if (!raw?.stations || !substitutes.size) return raw;
   const stations = { ...raw.stations };
   const add = (a, b) => a.map((v, i) => v + (b?.[i] ?? 0));
+  // The share of the entries that begin a trip (ridership.js): of both together.
+  const startsOfBoth = (a, b) => {
+    const [n, m] = [a, b].map((s) => s.origins[0].reduce((x, y) => x + y, 0));
+    return n + m > 0 ? ((a.starts ?? 1) * n + (b.starts ?? 1) * m) / (n + m) : 1;
+  };
   for (const [id, sub] of substitutes) {
     const from = stations[id];
     if (!from) continue;
     const to = stations[sub.id];
     stations[sub.id] = to
-      ? { ...to, entries: add(to.entries, from.entries), origins: to.origins.map((o, d) => add(o, from.origins[d])) }
+      ? { ...to, entries: add(to.entries, from.entries), origins: to.origins.map((o, d) => add(o, from.origins[d])), starts: startsOfBoth(to, from) }
       : { ...from };
     delete stations[id];
   }

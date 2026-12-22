@@ -84,7 +84,7 @@ export function createOverview(hub) {
     );
   }
 
-  // A station's real first boardings per hour (bars) and the simulation's (line, scaled
+  // The trips a station's real entries begin per hour (bars) and the simulation's (line, scaled
   // up to real people) over the day of time now0.
   function ridershipChart(station, real, now0, color) {
     const r = passengers.ridership;
@@ -113,7 +113,7 @@ export function createOverview(hub) {
     const bars = real.hours
       .map((v, hr) => {
         const simV = sim.find((p) => p[0] === hr)?.[1];
-        const tip = t('{from}–{to}: {real} real', { from: String(hr).padStart(2, '0'), to: String((hr + 1) % 24).padStart(2, '0'), real: formatCount(Math.round(v)) }) + (simV !== undefined ? t(', {sim} simulated', { sim: formatCount(Math.round(simV)) }) : '');
+        const tip = t('{from}–{to}: {real} from the real entries', { from: String(hr).padStart(2, '0'), to: String((hr + 1) % 24).padStart(2, '0'), real: formatCount(Math.round(v)) }) + (simV !== undefined ? t(', {sim} simulated', { sim: formatCount(Math.round(simV)) }) : '');
         return `<rect class="hbar${hr === Math.floor(nowH) ? ' now' : ''}" x="${(X(hr) + 1).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(Y(0) - Y(v)).toFixed(1)}"><title>${tip}</title></rect>`;
       })
       .join('');
@@ -157,7 +157,7 @@ export function createOverview(hub) {
       h(
         'div',
         { className: 'ride-legend' },
-        h('span', {}, h('i', { className: 'sw-bar' }), real.estimated ? t('Estimate') : t('Real, per hour')),
+        h('span', {}, h('i', { className: 'sw-bar' }), real.estimated ? t('Estimate') : t('Trips begun, from the real entries')),
         h('span', {}, h('i', { className: 'sw-line', style: { background: color } }), t('Simulation')),
       ),
     );

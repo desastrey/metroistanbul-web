@@ -223,6 +223,17 @@ export function createPassengerSim(network, services, router, options = {}) {
   let extraTrips = null; // (t0, t1) -> [{ origin, dest, born, event }]: trips on top of the usual ones
   const walkers = createHeap(); // { p, from, start, at, to, bus }: passengers walking to a nearby station (or on a bus)
 
+  // A way walked between two stations, one object for everyone on it: { from, to }. What draws them
+  // (render/extras.js) keeps where it is on the screen there.
+  const ways = new Map(); // from -> Map(to -> way)
+  function wayOf(from, to) {
+    let m = ways.get(from);
+    if (!m) ways.set(from, (m = new Map()));
+    let way = m.get(to);
+    if (!way) m.set(to, (way = { from, to }));
+    return way;
+  }
+
   // One passenger followed ("follow a passenger", the rider panel): what happens to them is
   // written down as it happens, p.log = [{ t, kind, … }]:
   //   start { at } · wait { at, line, svcId, to } · board { at, trip, line, svcId, to, toward }
@@ -272,7 +283,7 @@ export function createPassengerSim(network, services, router, options = {}) {
         seconds = BUS.access + wait + leg.ride * busPace(leg.link, time + BUS.access / 2 + wait - leg.link.stops[leg.at][1]);
         crossings.bus(leg, stationId, time, wait, p);
       }
-      walkers.push(time + seconds, { p, from: stationId, start: time, at: time + seconds, to: leg.to, bus: Boolean(leg.bus) });
+      walkers.push(time + seconds, { p, from: stationId, start: time, at: time + seconds, to: leg.to, bus: Boolean(leg.bus), way: wayOf(stationId, leg.to) });
       note(p, { t: time, kind: leg.bus ? 'bus' : 'walk', from: stationId, to: leg.to, until: time + seconds, code: leg.bus ?? null });
       if (leg.bus) stats.onBus++;
       else stats.walking++;
@@ -702,11 +713,11 @@ export function createPassengerSim(network, services, router, options = {}) {
       const room = roomOf(link, hour);
       return room > 0 ? (busBoarded.get(`${busKey(link)}|${hour}`) ?? 0) / room : 0;
     },
-    // People walking between stations at time t (not those on a bus): calls fn(fromId, toId,
-    // fraction of the way done, trip start time) for each.
+    // People walking between stations at time t (not those on a bus): calls fn(way ({ from, to }: station
+    // ids, the same object for all on it), fraction of the way done, trip start time) for each.
     forEachWalker(t, fn) {
       walkers.forEach((w) => {
-        if (!w.bus && w.at > w.start) fn(w.from, w.to, Math.min(1, Math.max(0, (t - w.start) / (w.at - w.start))), w.p.born);
+        if (!w.bus && w.at > w.start) fn(w.way, Math.min(1, Math.max(0, (t - w.start) / (w.at - w.start))), w.p.born);
       });
     },
     // Stretches of line (each way) that people now choose around for crowding (CROWD).

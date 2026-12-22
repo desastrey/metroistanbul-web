@@ -54,7 +54,7 @@ export function textOn(hex) {
 }
 
 // Breakdowns (sim/incidents.js): what happened, and where the vehicle stopped.
-const INCIDENT_KINDS = { vehicle: 'Vehicle failure', signal: 'Signalling fault', door: 'Door fault', medical: 'Passenger taken ill' };
+const INCIDENT_KINDS = { vehicle: 'Vehicle failure', signal: 'Signalling fault', door: 'Door fault', medical: 'Passenger taken ill', slow: 'Trains running late' };
 export const incidentLabel = (kind) => t(INCIDENT_KINDS[kind] ?? INCIDENT_KINDS.vehicle);
 // "Şişli – Gayrettepe" (between two stations) or "at Şişli".
 export const incidentPlace = (inc) => (inc.next ? `${inc.at.name} – ${inc.next.name}` : t('at {station}', { station: inc.at.name }));

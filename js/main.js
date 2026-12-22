@@ -69,6 +69,7 @@ import { createFollow } from './app/follow.js';
 import { createRecording } from './app/recording.js';
 import { createTour } from './app/tour.js';
 import { createNearMe } from './app/nearMe.js';
+import { createLiveFaults } from './app/liveFaults.js';
 import { createClosuresMap } from './app/closuresMap.js';
 import { createLink } from './app/link.js';
 import { createTimelineView } from './app/timeline.js';
@@ -129,6 +130,7 @@ async function main() {
     get dispatch() { return dispatch; },
     get timed() { return timed; },
     get closedNowAll() { return closedNowAll; },
+    get officialNow() { return officialNow; },
     get planner() { return planner; },
     get passengers() { return passengers; },
     get extras() { return extras; },
@@ -292,7 +294,10 @@ async function main() {
   let panel;
   // Metro İstanbul's lines right now, real (data/live.js): the overview, line, station and route
   // panels show what is wrong on them. On today's network only.
-  const officialNow = pastYear ? null : createLive(() => panel?.liveChanged());
+  const officialNow = pastYear ? null : createLive(() => {
+    panel?.liveChanged();
+    hub.checkFaults?.();
+  });
   // The weather forecast, real (data/weather.js): for the ferries and the rain over the map on the
   // days it covers.
   let forecastChanged = () => {}; // (set with the weather at sea)
@@ -1252,7 +1257,9 @@ async function main() {
         close: (c) => setClosures([...closedNowAll, c]),
         active: () => closed,
         // A fault announced now, closed here too: at the real time and day.
-        tryNow: (c) => setClosures([...closedNowAll.filter((x) => closureKey({ ...x, hours: null }) !== closureKey({ ...c, hours: null })), c], { now: true }),
+        // until: the line's name, to take it back when Metro İstanbul no longer lists it.
+        tryNow: (c, until) => hub.tryClosure(c, until),
+        tryDelays: (d, until) => hub.tryDelays(d, until),
         isShut: (id, t) => timed.isShut(id, t),
         // Those for part of the day: { name, hours, on (shut now), station, line, lines (a station's) }.
         timed: () => timed.applied.map((c) => ({ ...c, name: closureName(c), on: insideWindow(c.window, clock.time), lines: c.station ? network.stations.get(c.station).lines : [] })),
@@ -1432,6 +1439,7 @@ async function main() {
   }
 
   createNearMe(hub); // js/app/nearMe.js
+  createLiveFaults(hub); // js/app/liveFaults.js
 
   // ---- Top bar: lines menu ----
   let lineLegend = null;

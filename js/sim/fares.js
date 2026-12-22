@@ -31,8 +31,8 @@
 // operators' own fares, the other discounted cards (teachers and over 60s, students over 30).
 // The student card has its own amounts for each of these (same page).
 //
-// A new line can be free for its first days (lines.json `freeUntil`, its last free day: M12 to the
-// end of 2026). How its gates count then isn't published. Here they are as if they weren't there:
+// A new line can be free for its first days (lines.json `freeUntil`, its last free day: M12 to
+// 1 January 2027). How its gates count then isn't published. Here they are as if they weren't there:
 // a free boarding is no transfer and starts no window, so a journey can come out dearer here than
 // at the gates. On a public holiday announced as free (data/holidays.js `free: true`) every boarding
 // but the airport buses' is, with an İstanbulkart in one's name.
@@ -127,7 +127,17 @@ export function distanceFare(line) {
 }
 
 // Today in Istanbul, "YYYY-MM-DD".
-export const todayInIstanbul = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' });
+// (Kept for a second: it is asked for several times a frame, and working it out is slow.)
+let todaySecond = -1;
+let todayText = '';
+export function todayInIstanbul() {
+  const second = Math.floor(Date.now() / 1000);
+  if (second !== todaySecond) {
+    todaySecond = second;
+    todayText = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' });
+  }
+  return todayText;
+}
 export const isFree = (line, day = todayInIstanbul()) => Boolean(line?.freeUntil && day && day <= line.freeUntil);
 
 // The fare of a plan (planner.js): { total, legs: [{ index, last, code, fare, kind, n, limits,

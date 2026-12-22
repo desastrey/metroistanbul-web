@@ -12,6 +12,10 @@
 // Trains stay a pure function of the clock: incidents are fixed in advance, and the
 // random ones come from a seeded generator per day, so jumping in time or replaying a
 // day gives the same breakdowns.
+//
+// Slow running (slowDown: a line's delays as Metro İstanbul announces them, js/app/liveFaults.js) is no single
+// vehicle's: every train stands a little longer at each station of a stretch, both ways, for as long as it
+// lasts, until it is `delay` behind at the end of it. Trains keep their order and a gap there and after it.
 
 import { activeTrips, currentHeadway, DAY, forEachTrip } from './scheduler.js';
 import { INCIDENTS } from './config.js';
@@ -48,6 +52,7 @@ export function createIncidents(services, { random = true } = {}) {
   let randomOn = random;
   const days = new Map(); // day index -> random incidents of that day
   const manual = [];
+  const slow = []; // slowDown's: { id, kind: 'slow', line, at, next, a, b, delay, t0, t1, clearsAt, listed }
   let nextId = 1;
 
   // Where a trip of svc is e seconds into its nominal profile: { a, moving } — the last
@@ -119,6 +124,59 @@ export function createIncidents(services, { random = true } = {}) {
     return out;
   }
 
+  // The shifts of slow running: by direction, train after train in order, stop by stop.
+  function slowEffects(inc) {
+    const out = [];
+    const ids = inc.line.stationIds;
+    const [lo, hi] = [ids.indexOf(inc.a), ids.indexOf(inc.b)].sort((x, y) => x - y);
+    inc.clearsAt = inc.t1;
+    for (const svcs of byDirKey.values()) {
+      if (svcs[0].line !== inc.line) continue;
+      // The longest service's times put the trips of all of them in order.
+      const ref = svcs.reduce((x, y) => (y.profile.stops.length > x.profile.stops.length ? y : x));
+      const rate = svcs.reduce((sum, svc) => sum + 1 / (currentHeadway(svc, inc.t0) ?? Infinity), 0);
+      const gap = Math.min(INCIDENTS.gapMin, rate > 0 ? 0.5 / rate : INCIDENTS.gapMin);
+      const runs = [];
+      for (const svc of svcs) {
+        const { stops, duration } = svc.profile;
+        const inside = [];
+        stops.forEach((s, i) => {
+          const n = ids.indexOf(s.station.id);
+          if (i < stops.length - 1 && n >= lo && n <= hi) inside.push(i);
+        });
+        // (Not at the last station of the stretch: the delay is there by then.)
+        const end = ids.indexOf(stops[inside.at(-1)]?.station.id);
+        if (inside.length > 1 && (end === lo || end === hi)) inside.pop();
+        if (!inside.length) continue;
+        const common = stops.findIndex((s) => ref.stopIndex.has(s.station.id));
+        const offset = common < 0 ? 0 : stops[common].depart - ref.profile.stops[ref.stopIndex.get(stops[common].station.id)].depart;
+        forEachTrip(svc, inc.t0 - duration, inc.t1 + INCIDENTS.queueWindow, (k, start) => runs.push({ svc, k, start, inside, order: start + offset }));
+      }
+      runs.sort((x, y) => x.order - y.order);
+      const left = new Map(); // station -> when the train before left it
+      for (const { svc, k, start, inside } of runs) {
+        const { stops } = svc.profile;
+        const each = inc.delay / inside.length;
+        let behind = 0;
+        for (let i = inside[0]; i < stops.length - 1; i++) {
+          const due = start + stops[i].depart + behind;
+          if (due < inc.t0) continue;
+          const want = due < inc.t1 && inside.includes(i) ? each : 0;
+          const before = left.get(stops[i].station.id);
+          const hold = Math.max(want, before === undefined ? 0 : before + gap - due);
+          left.set(stops[i].station.id, due + hold);
+          // (Within a second of it on the timetable: nothing to write down.)
+          if (hold < 1) continue;
+          behind += hold;
+          out.push({ svc, k, from: stops[i].depart, delay: hold, known: inc.t0, slow: true, incident: inc });
+        }
+        if (behind) inc.clearsAt = Math.max(inc.clearsAt, start + stops.at(-1).arrive + behind);
+        else if (start > inc.t1) break;
+      }
+    }
+    return out;
+  }
+
   // The vehicle names and where it stopped: "Şişli – Gayrettepe" / "Şişli".
   function describe(inc) {
     const { a, moving } = placeOf(inc.svc, inc.e0);
@@ -158,6 +216,7 @@ export function createIncidents(services, { random = true } = {}) {
   }
 
   const all = () => [...(randomOn ? [...days.values()].flat() : []), ...manual];
+  const everything = () => [...all(), ...slow];
 
   // Write every incident's shifts onto the services.
   function apply() {
@@ -165,8 +224,8 @@ export function createIncidents(services, { random = true } = {}) {
       s.delays = null;
       s.maxDelay = s.boarding?.size ? 45 : 0;
     }
-    for (const inc of all()) {
-      for (const sh of effects(inc)) {
+    for (const inc of everything()) {
+      for (const sh of inc.kind === 'slow' ? slowEffects(inc) : effects(inc)) {
         const { svc, k } = sh;
         if (!svc.delays) svc.delays = new Map();
         const list = svc.delays.get(k) ?? [];
@@ -206,10 +265,10 @@ export function createIncidents(services, { random = true } = {}) {
     // Incidents in progress at time t (the vehicle still stopped), soonest to clear first.
     activeAt: (t) => all().filter((i) => i.t0 <= t && t < i.t1).sort((a, b) => a.t1 - b.t1),
     // Incidents whose delays are still being felt at t (queue not yet cleared).
-    affectingAt: (t) => all().filter((i) => i.t0 <= t && t < Math.max(i.t1, i.clearsAt ?? i.t1)),
+    affectingAt: (t) => everything().filter((i) => i.t0 <= t && t < Math.max(i.t1, i.clearsAt ?? i.t1)),
     // Incidents that started in (a, b].
     startedIn: (a, b) => all().filter((i) => i.t0 > a && i.t0 <= b),
-    byId: (id) => all().find((i) => i.id === id) ?? null,
+    byId: (id) => everything().find((i) => i.id === id) ?? null,
     // The incident that stopped trip tripId and is still holding it at t, or null.
     ofTrip: (tripId, t) => all().find((i) => i.tripId === tripId && i.t0 <= t && t < i.t1) ?? null,
     // Break a vehicle (from simulation.trainsAt) down now, for `duration` seconds.
@@ -218,6 +277,19 @@ export function createIncidents(services, { random = true } = {}) {
       if (train.held) return null;
       const inc = make({ svc: train.service, k: train.k, start: train.start, e0: train.elapsed, t0: t, duration, kind, isRandom: false });
       manual.push(inc);
+      apply();
+      return inc;
+    },
+    // Trains of a line `delay` seconds late from station a to b, both ways, from t0 to t1. listed: whether
+    // it ends by itself with Metro İstanbul's announcement. In place of any already on the line.
+    slowDown({ line, a, b, delay, t0, t1, listed = false }) {
+      const [x, y] = [a, b].map((id) => line.stationIds.indexOf(id));
+      if (x < 0 || y < 0 || !(delay > 0)) return null;
+      const stationOf = (id) => services.find((s) => s.line === line && s.stopIndex.has(id))?.profile.stops.find((s) => s.station.id === id)?.station;
+      const inc = { id: nextId++, kind: 'slow', line, a, b, at: stationOf(a), next: a === b ? null : stationOf(b), delay, t0, t1, listed };
+      if (!inc.at || (a !== b && !inc.next)) return null;
+      for (const s of slow.filter((s) => s.line === line)) slow.splice(slow.indexOf(s), 1);
+      slow.push(inc);
       apply();
       return inc;
     },

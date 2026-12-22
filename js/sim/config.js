@@ -171,7 +171,7 @@ export const WARMUP_SECONDS = 30 * 60;
 
 // ---- Real passenger numbers (data/ridership.json, ridership.js) ----
 export const RIDERSHIP = {
-  // Real first boardings for each simulated passenger: one for one (~4.4 million trips on a
+  // Real first boardings for each simulated passenger: one for one (~3.9 million trips on a
   // weekday), so every number shown is in people. Vehicle capacities (TRAIN_CAPACITY) are
   // divided by it too.
   scale: 1,
@@ -198,8 +198,8 @@ export const TRIP_LENGTH_KM = 14;
 // changeCost is large because it stands for where people choose to go (mostly somewhere
 // on their own line), not for the time a change takes. Fitted on a weekday so each line
 // carries about what its validations say (sim/calibration.js against ridership.json
-// "lines"): mean error ~18% (it was ~70% with distance alone), 1.2 lines ridden per trip
-// (was 1.85); the Marmaray is still ~1.4× its validations.
+// "lines"): 1.2 lines ridden per trip (1.85 with distance alone); with the share of the entries that
+// begin a trip (tools/fit_ridership.py) mean error ~10%, Marmaray ~1.15×, Metrobüs ~1.08×.
 export const TRIP_CHOICE = { timeScale: 600, changeCost: 3000 };
 
 // ---- Breakdowns and delays (incidents.js) ----
