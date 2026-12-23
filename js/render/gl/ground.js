@@ -1,12 +1,5 @@
-// The ground of the 3D view: the land with its relief, its forests and fields and the lights of the
-// city at night, the sea and the lakes with the shallows along their shores, all in the light of the
-// hour, fading into a haze far off and where the map's data end.
-//
-// createGround(gl, { rings, area, metres, project, redraw }) -> { picture(name, url), land(…), water(…) }
-
 import { buffer, EDGE, picture, program, texture, vertexArray } from './gl.js';
 import { meshOf } from './triangles.js';
-
 const ENDS = `
 ${EDGE}
 vec3 ended(vec3 c, vec2 at) { return mix(c, haze.rgb, outside(at) * haze.a); }
@@ -16,7 +9,6 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y);
 }
 `;
-// A mesh in map units from the fixed point, or the square 0–1 stretched to a rectangle of the map.
 const PLAIN = `
 layout(location = 0) in vec2 a_at;
 uniform vec4 u_rect;   // x, y, width, height (a mesh: 0, 0, 1, 1)
@@ -122,158 +114,144 @@ void main() {
   float a = c.a * u_tint.w * (1. - outside(v_at) * haze.a);
   color = vec4(hazed(clamp(rgb, 0., 1.)) * a, a);
 }`;
-
-// css filters as one matrix (what they do to a color), columns first: 'saturate(1.5) brightness(1.1)'…
 export function filterMatrix(filter) {
-  let m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  const times = (rows) => {
-    const out = [...m];
-    for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) out[c * 4 + r] = rows[r][0] * m[c * 4] + rows[r][1] * m[c * 4 + 1] + rows[r][2] * m[c * 4 + 2];
-    m = out;
-  };
-  const saturate = (s) => times([
-    [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
-    [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
-    [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
-  ]);
-  for (const [, name, text] of (filter ?? '').matchAll(/([a-z-]+)\(([^)]*)\)/g)) {
-    const v = text.endsWith('%') ? parseFloat(text) / 100 : parseFloat(text);
-    if (name === 'saturate') saturate(v);
-    else if (name === 'grayscale') saturate(1 - v);
-    else if (name === 'brightness') times([[v, 0, 0], [0, v, 0], [0, 0, v]]);
-    else if (name === 'hue-rotate') {
-      const c = Math.cos((v * Math.PI) / 180);
-      const s = Math.sin((v * Math.PI) / 180);
-      times([
-        [0.213 + 0.787 * c - 0.213 * s, 0.715 - 0.715 * c - 0.715 * s, 0.072 - 0.072 * c + 0.928 * s],
-        [0.213 - 0.213 * c + 0.143 * s, 0.715 + 0.285 * c + 0.14 * s, 0.072 - 0.072 * c - 0.283 * s],
-        [0.213 - 0.213 * c - 0.787 * s, 0.715 - 0.715 * c + 0.715 * s, 0.072 + 0.928 * c + 0.072 * s],
-      ]);
-    }
-  }
-  return m;
+let m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const times = (rows) => {
+const out = [...m];
+for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) out[c * 4 + r] = rows[r][0] * m[c * 4] + rows[r][1] * m[c * 4 + 1] + rows[r][2] * m[c * 4 + 2];
+m = out;
+};
+const saturate = (s) => times([
+[0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
+[0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
+[0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
+]);
+for (const [, name, text] of (filter ?? '').matchAll(/([a-z-]+)\(([^)]*)\)/g)) {
+const v = text.endsWith('%') ? parseFloat(text) / 100 : parseFloat(text);
+if (name === 'saturate') saturate(v);
+else if (name === 'grayscale') saturate(1 - v);
+else if (name === 'brightness') times([[v, 0, 0], [0, v, 0], [0, 0, v]]);
+else if (name === 'hue-rotate') {
+const c = Math.cos((v * Math.PI) / 180);
+const s = Math.sin((v * Math.PI) / 180);
+times([
+[0.213 + 0.787 * c - 0.213 * s, 0.715 - 0.715 * c - 0.715 * s, 0.072 - 0.072 * c + 0.928 * s],
+[0.213 - 0.213 * c + 0.143 * s, 0.715 + 0.285 * c + 0.14 * s, 0.072 - 0.072 * c - 0.283 * s],
+[0.213 - 0.213 * c - 0.787 * s, 0.715 - 0.715 * c + 0.715 * s, 0.072 + 0.928 * c + 0.072 * s],
+]);
 }
-
+}
+return m;
+}
 export function createGround(gl, { redraw }) {
-  const landPaint = program(gl, PLAIN, LAND);
-  const waterPaint = program(gl, PLAIN, WATER);
-  const flatPaint = program(gl, PLAIN, FLAT);
-  const picturePaint = program(gl, PLAIN, PICTURED);
-  const square = vertexArray(gl, [{ buffer: buffer(gl, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1])), stride: 8, attributes: [[0, 2, 0]] }]);
-  const pictures = new Map(); // name -> { url, texture }
-
-  // A mesh of polygons ([[x, y, x, y, …], …], even-odd), kept on the graphics card; or of several
-  // shapes, each with its own rings.
-  function mesh(rings, ...more) {
-    let { points, index } = meshOf(rings);
-    if (more.length) {
-      const all = [{ points, index }, ...more.map(meshOf)];
-      points = new Float32Array(all.reduce((n, m) => n + m.points.length, 0));
-      index = new Uint32Array(all.reduce((n, m) => n + m.index.length, 0));
-      let [p, i] = [0, 0];
-      for (const m of all) {
-        points.set(m.points, p);
-        for (let k = 0; k < m.index.length; k++) index[i + k] = m.index[k] + p / 2;
-        p += m.points.length;
-        i += m.index.length;
-      }
-    }
-    if (!index.length) return { count: 0, free() {} };
-    const p = buffer(gl, points);
-    const i = buffer(gl, index, { index: true });
-    const vao = vertexArray(gl, [{ buffer: p, stride: 8, attributes: [[0, 2, 0]] }], i);
-    return {
-      vao,
-      count: index.length,
-      free() {
-        gl.deleteBuffer(p);
-        gl.deleteBuffer(i);
-        gl.deleteVertexArray(vao);
-      },
-    };
-  }
-  // A rectangle of the map, [x, y, width, height] from its fixed point, in the program in use.
-  function rectangle(paint, rect) {
-    paint.set({ u_rect: rect });
-    gl.bindVertexArray(square);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-  function shape(paint, m) {
-    paint.set({ u_rect: WHOLE });
-    gl.bindVertexArray(m.vao);
-    gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
-  }
-  const bind = (unit, t) => {
-    gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, t);
-  };
-  const empty = texture(gl, new ImageData(1, 1), { sharp: true });
-
-  return {
-    mesh,
-    // The picture `name` ('cover', 'relief', 'lights') is at this address now (null: none).
-    async picture(name, url) {
-      if (!url || pictures.get(name)?.url === url) return;
-      const was = pictures.get(name);
-      const p = { url, texture: was?.texture ?? null };
-      pictures.set(name, p);
-      try {
-        const pic = await picture(url);
-        if (pictures.get(name) !== p || gl.isContextLost()) return;
-        if (p.texture) gl.deleteTexture(p.texture);
-        p.texture = texture(gl, pic, { flat: name === 'relief', premultiply: name !== 'relief' });
-        redraw();
-      } catch {
-        /* (no picture: the plain land) */
-      }
-    },
-    // box: [x, y, width, height]; how much of each picture shows; multiply: the cover over what is there.
-    land(box, { cover = 0, relief = 0, lights = 0, multiply = false, foliage }) {
-      const has = (name) => pictures.get(name)?.texture;
-      landPaint.use();
-      bind(0, has('cover') ?? empty);
-      bind(1, has('relief') ?? empty);
-      bind(2, has('lights') ?? empty);
-      landPaint.sampler('u_cover', 0);
-      landPaint.sampler('u_relief', 1);
-      landPaint.sampler('u_lights', 2);
-      landPaint.set({ u_parts: [has('cover') ? cover : 0, has('relief') ? relief : 0, has('lights') ? lights : 0, multiply ? 1 : 0] });
-      landPaint.matrix('u_foliage', foliage);
-      if (multiply) gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
-      rectangle(landPaint, box);
-      if (multiply) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    },
-    water(m, { glint, side, fog, gale, metres }) {
-      if (!m.count) return;
-      waterPaint.use();
-      waterPaint.set({ u_glint: glint, u_side: side, u_fog: fog, u_gale: gale, u_metres: metres });
-      shape(waterPaint, m);
-    },
-    // Polygons in one color.
-    fill(m, rgba) {
-      if (!m.count || rgba[3] < 0.003) return;
-      flatPaint.use();
-      flatPaint.set({ u_color: rgba });
-      shape(flatPaint, m);
-    },
-    // A picture lying on the map: box [x, y, width, height].
-    lay(t, box, { alpha = 1 } = {}) {
-      this.many([[t, box, box, 1]], { alpha });
-    },
-    // Many of them: [[texture, its box, the part of that drawn, its own opacity]].
-    many(list, { alpha = 1, bright = 1, contrast = 1, lit = false } = {}) {
-      if (!list.length) return;
-      picturePaint.use();
-      picturePaint.sampler('u_picture', 0);
-      gl.bindVertexArray(square);
-      gl.activeTexture(gl.TEXTURE0);
-      let own = -1;
-      for (const [t, box, part, a] of list) {
-        gl.bindTexture(gl.TEXTURE_2D, t);
-        if (a !== own) picturePaint.set({ u_tint: [bright, contrast, lit ? 1 : 0, alpha * (own = a)] });
-        picturePaint.set({ u_box: box, u_rect: part });
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      }
-    },
-  };
+const landPaint = program(gl, PLAIN, LAND);
+const waterPaint = program(gl, PLAIN, WATER);
+const flatPaint = program(gl, PLAIN, FLAT);
+const picturePaint = program(gl, PLAIN, PICTURED);
+const square = vertexArray(gl, [{ buffer: buffer(gl, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1])), stride: 8, attributes: [[0, 2, 0]] }]);
+const pictures = new Map();
+function mesh(rings, ...more) {
+let { points, index } = meshOf(rings);
+if (more.length) {
+const all = [{ points, index }, ...more.map(meshOf)];
+points = new Float32Array(all.reduce((n, m) => n + m.points.length, 0));
+index = new Uint32Array(all.reduce((n, m) => n + m.index.length, 0));
+let [p, i] = [0, 0];
+for (const m of all) {
+points.set(m.points, p);
+for (let k = 0; k < m.index.length; k++) index[i + k] = m.index[k] + p / 2;
+p += m.points.length;
+i += m.index.length;
+}
+}
+if (!index.length) return { count: 0, free() {} };
+const p = buffer(gl, points);
+const i = buffer(gl, index, { index: true });
+const vao = vertexArray(gl, [{ buffer: p, stride: 8, attributes: [[0, 2, 0]] }], i);
+return {
+vao,
+count: index.length,
+free() {
+gl.deleteBuffer(p);
+gl.deleteBuffer(i);
+gl.deleteVertexArray(vao);
+},
+};
+}
+function rectangle(paint, rect) {
+paint.set({ u_rect: rect });
+gl.bindVertexArray(square);
+gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+function shape(paint, m) {
+paint.set({ u_rect: WHOLE });
+gl.bindVertexArray(m.vao);
+gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+}
+const bind = (unit, t) => {
+gl.activeTexture(gl.TEXTURE0 + unit);
+gl.bindTexture(gl.TEXTURE_2D, t);
+};
+const empty = texture(gl, new ImageData(1, 1), { sharp: true });
+return {
+mesh,
+async picture(name, url) {
+if (!url || pictures.get(name)?.url === url) return;
+const was = pictures.get(name);
+const p = { url, texture: was?.texture ?? null };
+pictures.set(name, p);
+try {
+const pic = await picture(url);
+if (pictures.get(name) !== p || gl.isContextLost()) return;
+if (p.texture) gl.deleteTexture(p.texture);
+p.texture = texture(gl, pic, { flat: name === 'relief', premultiply: name !== 'relief' });
+redraw();
+} catch {
+}
+},
+land(box, { cover = 0, relief = 0, lights = 0, multiply = false, foliage }) {
+const has = (name) => pictures.get(name)?.texture;
+landPaint.use();
+bind(0, has('cover') ?? empty);
+bind(1, has('relief') ?? empty);
+bind(2, has('lights') ?? empty);
+landPaint.sampler('u_cover', 0);
+landPaint.sampler('u_relief', 1);
+landPaint.sampler('u_lights', 2);
+landPaint.set({ u_parts: [has('cover') ? cover : 0, has('relief') ? relief : 0, has('lights') ? lights : 0, multiply ? 1 : 0] });
+landPaint.matrix('u_foliage', foliage);
+if (multiply) gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+rectangle(landPaint, box);
+if (multiply) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+},
+water(m, { glint, side, fog, gale, metres }) {
+if (!m.count) return;
+waterPaint.use();
+waterPaint.set({ u_glint: glint, u_side: side, u_fog: fog, u_gale: gale, u_metres: metres });
+shape(waterPaint, m);
+},
+fill(m, rgba) {
+if (!m.count || rgba[3] < 0.003) return;
+flatPaint.use();
+flatPaint.set({ u_color: rgba });
+shape(flatPaint, m);
+},
+lay(t, box, { alpha = 1 } = {}) {
+this.many([[t, box, box, 1]], { alpha });
+},
+many(list, { alpha = 1, bright = 1, contrast = 1, lit = false } = {}) {
+if (!list.length) return;
+picturePaint.use();
+picturePaint.sampler('u_picture', 0);
+gl.bindVertexArray(square);
+gl.activeTexture(gl.TEXTURE0);
+let own = -1;
+for (const [t, box, part, a] of list) {
+gl.bindTexture(gl.TEXTURE_2D, t);
+if (a !== own) picturePaint.set({ u_tint: [bright, contrast, lit ? 1 : 0, alpha * (own = a)] });
+picturePaint.set({ u_box: box, u_rect: part });
+gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+},
+};
 }

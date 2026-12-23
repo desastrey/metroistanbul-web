@@ -1,15 +1,6 @@
-// Everything with a body in the 3D view that isn't a building: vehicles, ships, cars, columns, parked
-// trains. Each is one or more boxes with rounded corners, a nose at one end and a rounded roof edge,
-// all drawn at once from one list. A roof can have a picture (the 2D livery, vehicles.js); the sides
-// get their windows and doors from the shader.
-//
-// createBoxes(gl) -> { list(), draw(list, { … }) }
-
 import { buffer, instances, packed, program, vertexArray } from './gl.js';
-
 const WORDS = 20;
-const STEPS = 4; // of a corner's quarter turn (a list of small ones: 1)
-
+const STEPS = 4;
 const VERTEX = `
 layout(location = 0) in vec4 a_corner;  // which end and side (-1, 1), cosine and sine round the corner; all 0: the roof's middle
 layout(location = 1) in vec2 a_level;   // 0 the ground, 1 where the roof starts to round, 2 the roof; 1: faces up
@@ -107,103 +98,96 @@ void main() {
   c *= mix(light, 1., own);
   color = vec4(hazed(c) * a, a);
 }`;
-
 function outline(steps) {
-  const v = [];
-  const index = [];
-  const round = []; // [end, side, cos, sin] once round
-  for (const [end, side, back] of [[1, 1, false], [-1, 1, true], [-1, -1, false], [1, -1, true]]) {
-    for (let i = 0; i <= steps; i++) {
-      const t = ((back ? steps - i : i) / steps) * (Math.PI / 2);
-      round.push([end, side, Math.cos(t), Math.sin(t)]);
-    }
-  }
-  const ring = (level, up) => {
-    const from = v.length / 6;
-    for (const p of round) v.push(...p, level, up);
-    return from;
-  };
-  const n = round.length;
-  const [a, b, c] = [ring(0, 0), ring(1, 0), ring(2, 0)];
-  for (const [lo, hi] of [[a, b], [b, c]]) {
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      index.push(lo + i, lo + j, hi + i, lo + j, hi + j, hi + i);
-    }
-  }
-  const top = ring(2, 1);
-  v.push(0, 0, 0, 0, 2, 1);
-  const middle = v.length / 6 - 1;
-  for (let i = 0; i < n; i++) index.push(top + i, top + ((i + 1) % n), middle);
-  return { vertices: Float32Array.from(v), index: Uint16Array.from(index) };
+const v = [];
+const index = [];
+const round = [];
+for (const [end, side, back] of [[1, 1, false], [-1, 1, true], [-1, -1, false], [1, -1, true]]) {
+for (let i = 0; i <= steps; i++) {
+const t = ((back ? steps - i : i) / steps) * (Math.PI / 2);
+round.push([end, side, Math.cos(t), Math.sin(t)]);
 }
-
+}
+const ring = (level, up) => {
+const from = v.length / 6;
+for (const p of round) v.push(...p, level, up);
+return from;
+};
+const n = round.length;
+const [a, b, c] = [ring(0, 0), ring(1, 0), ring(2, 0)];
+for (const [lo, hi] of [[a, b], [b, c]]) {
+for (let i = 0; i < n; i++) {
+const j = (i + 1) % n;
+index.push(lo + i, lo + j, hi + i, lo + j, hi + j, hi + i);
+}
+}
+const top = ring(2, 1);
+v.push(0, 0, 0, 0, 2, 1);
+const middle = v.length / 6 - 1;
+for (let i = 0; i < n; i++) index.push(top + i, top + ((i + 1) % n), middle);
+return { vertices: Float32Array.from(v), index: Uint16Array.from(index) };
+}
 export function createBoxes(gl) {
-  const paint = program(gl, VERTEX, PIECE);
-  const meshes = [STEPS, 1].map((steps) => {
-    const { vertices, index } = outline(steps);
-    return { vertices: buffer(gl, vertices), index: buffer(gl, index, { index: true }), count: index.length };
-  });
-
-  function list(most = 64, small = false) {
-    const mesh = meshes[small ? 1 : 0];
-    const data = instances(gl, WORDS, most);
-    const vao = vertexArray(gl, [
-      { buffer: mesh.vertices, stride: 24, attributes: [[0, 4, 0], [1, 2, 16]] },
-      {
-        buffer: data.buffer, stride: WORDS * 4, each: 1,
-        attributes: [[2, 4, 0], [3, 4, 16], [4, 4, 32], [5, 4, 48, gl.UNSIGNED_BYTE, true], [6, 4, 52, gl.UNSIGNED_BYTE, true], [7, 4, 56, gl.UNSIGNED_SHORT, true], [8, 4, 64]],
-      },
-    ], mesh.index);
-    return {
-      vao,
-      corners: mesh.count,
-      clear: data.clear,
-      count: () => data.n,
-      send: data.send,
-      // cos, sin: the way it points. px: along, aside its middle from (x, y); half its length and
-      // width; corners; from its foot to its top; nose; roof: [u0, v0, u1, v1] 0–1; pitch, door, kind;
-      // bevel: the rounding of its roof's edge; own: how bright it is by itself.
-      add(x, y, cos, sin, { along = 0, aside = 0, half, wide, r = 0, foot = 0, top, nose = 0, color, side = color, alpha = 1, own = 0, roof = null, pitch = 0, door = 0, kind = 0, bevel = 0 }) {
-        const o = data.next();
-        const { f, u } = data;
-        f[o] = x;
-        f[o + 1] = y;
-        f[o + 2] = cos;
-        f[o + 3] = sin;
-        f[o + 4] = along;
-        f[o + 5] = half;
-        f[o + 6] = wide;
-        f[o + 7] = r;
-        f[o + 8] = aside;
-        f[o + 9] = foot;
-        f[o + 10] = top;
-        f[o + 11] = nose;
-        u[o + 12] = packed(color, alpha);
-        u[o + 13] = packed(side, own);
-        u[o + 14] = roof ? (Math.round(roof[0] * 65535) + Math.round(roof[1] * 65535) * 65536) >>> 0 : 0;
-        u[o + 15] = roof ? (Math.round(roof[2] * 65535) + Math.round(roof[3] * 65535) * 65536) >>> 0 : 0;
-        f[o + 16] = pitch;
-        f[o + 17] = door;
-        f[o + 18] = kind;
-        f[o + 19] = bevel;
-      },
-      free() {
-        gl.deleteVertexArray(vao);
-        gl.deleteBuffer(data.buffer);
-      },
-    };
-  }
-
-  function draw(l, { alpha = 1, shadow = false, roofs = null } = {}) {
-    if (!l.count()) return;
-    paint.use();
-    paint.set({ u_pass: [alpha, shadow ? 1 : 0, 0, 0] });
-    paint.sampler('u_roofs', 0);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, roofs);
-    gl.bindVertexArray(l.vao);
-    gl.drawElementsInstanced(gl.TRIANGLES, l.corners, gl.UNSIGNED_SHORT, 0, l.count());
-  }
-  return { list, draw };
+const paint = program(gl, VERTEX, PIECE);
+const meshes = [STEPS, 1].map((steps) => {
+const { vertices, index } = outline(steps);
+return { vertices: buffer(gl, vertices), index: buffer(gl, index, { index: true }), count: index.length };
+});
+function list(most = 64, small = false) {
+const mesh = meshes[small ? 1 : 0];
+const data = instances(gl, WORDS, most);
+const vao = vertexArray(gl, [
+{ buffer: mesh.vertices, stride: 24, attributes: [[0, 4, 0], [1, 2, 16]] },
+{
+buffer: data.buffer, stride: WORDS * 4, each: 1,
+attributes: [[2, 4, 0], [3, 4, 16], [4, 4, 32], [5, 4, 48, gl.UNSIGNED_BYTE, true], [6, 4, 52, gl.UNSIGNED_BYTE, true], [7, 4, 56, gl.UNSIGNED_SHORT, true], [8, 4, 64]],
+},
+], mesh.index);
+return {
+vao,
+corners: mesh.count,
+clear: data.clear,
+count: () => data.n,
+send: data.send,
+add(x, y, cos, sin, { along = 0, aside = 0, half, wide, r = 0, foot = 0, top, nose = 0, color, side = color, alpha = 1, own = 0, roof = null, pitch = 0, door = 0, kind = 0, bevel = 0 }) {
+const o = data.next();
+const { f, u } = data;
+f[o] = x;
+f[o + 1] = y;
+f[o + 2] = cos;
+f[o + 3] = sin;
+f[o + 4] = along;
+f[o + 5] = half;
+f[o + 6] = wide;
+f[o + 7] = r;
+f[o + 8] = aside;
+f[o + 9] = foot;
+f[o + 10] = top;
+f[o + 11] = nose;
+u[o + 12] = packed(color, alpha);
+u[o + 13] = packed(side, own);
+u[o + 14] = roof ? (Math.round(roof[0] * 65535) + Math.round(roof[1] * 65535) * 65536) >>> 0 : 0;
+u[o + 15] = roof ? (Math.round(roof[2] * 65535) + Math.round(roof[3] * 65535) * 65536) >>> 0 : 0;
+f[o + 16] = pitch;
+f[o + 17] = door;
+f[o + 18] = kind;
+f[o + 19] = bevel;
+},
+free() {
+gl.deleteVertexArray(vao);
+gl.deleteBuffer(data.buffer);
+},
+};
+}
+function draw(l, { alpha = 1, shadow = false, roofs = null } = {}) {
+if (!l.count()) return;
+paint.use();
+paint.set({ u_pass: [alpha, shadow ? 1 : 0, 0, 0] });
+paint.sampler('u_roofs', 0);
+gl.activeTexture(gl.TEXTURE0);
+gl.bindTexture(gl.TEXTURE_2D, roofs);
+gl.bindVertexArray(l.vao);
+gl.drawElementsInstanced(gl.TRIANGLES, l.corners, gl.UNSIGNED_SHORT, 0, l.count());
+}
+return { list, draw };
 }
