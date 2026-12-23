@@ -15,7 +15,7 @@ import { formatTL, lineLabel } from '../labels.js';
 import { findLines, findStops } from '../busSearch.js';
 import { announce } from '../keyboard.js';
 import { createSearch } from '../topbar.js';
-import { h, hhmm, patch, signed } from './parts.js';
+import { h, hhmm, ico, patch, signed } from './parts.js';
 import { expose } from '../../share.js';
 
 export function createRouteView(hub) {
@@ -36,6 +36,7 @@ export function createRouteView(hub) {
     get fareCard() { return fareCard; },
     get tl() { return tl; },
     get dayAndMonth() { return dayAndMonth; },
+    get dayOff() { return dayOff; },
     get mins() { return mins; },
     get whenShow() { return whenShow; },
   });
@@ -137,6 +138,7 @@ export function createRouteView(hub) {
       transfers: parts.reduce((a, { p }) => a + p.transfers, 0) + parts.length - 1,
       points: { ...Object.assign({}, ...parts.map(({ p }) => p.points)), [START]: first.points?.[START] ?? null, [END]: last.points?.[END] ?? null },
       stepFree: first.stepFree,
+      lift: last.lift,
     };
   }
   function endName(end) {
@@ -556,6 +558,8 @@ export function createRouteView(hub) {
       return [h('p', { className: 'muted route-hint' }, t(isPoint(route.from) || isPoint(route.to) ? 'No route found.' : 'No route found between these stations.'))];
     }
 
+    // (step-free: the lifts between the street and the train; config.js LIFT)
+    const byLift = (s) => (s ? ` · ${t('about {n} min in elevators', { n: (s / 60).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: 1 }) })}` : '');
     const steps = [];
     const paidAt = new Map((plan.fare?.legs ?? []).map((x) => [x.index, x]));
     const paidTo = new Map((plan.fare?.legs ?? []).map((x) => [x.last, x])); // (by the leg it ends with)
@@ -586,7 +590,7 @@ export function createRouteView(hub) {
         steps.push(
           h('li', { className: 'step walk' },
             h('div', { className: 'step-title' }, leg.to === END ? t('Walk to your destination') : t(stopOfId(leg.to) !== null ? 'Walk to the {name} bus stop' : 'Walk to {name}', { name: nameAt(plan, leg.to) })),
-            h('div', { className: 'step-meta' }, t('about {n} min', { n: mins(leg.end - leg.start) })),
+            h('div', { className: 'step-meta' }, t('about {n} min', { n: mins(leg.end - leg.start) }) + byLift(leg.lift)),
           ),
         );
         return;
@@ -624,7 +628,7 @@ export function createRouteView(hub) {
             h('span', { className: 'num' }, hhmm(leg.board)),
           ),
           h('div', { className: 'step-meta' },
-            tn(leg.stops.length - 1, '{n} stop · {m} min', '{n} stops · {m} min', { m: mins(leg.arrive - leg.board) }) + (leg.wait >= 60 ? t(' · wait {n} min', { n: mins(leg.wait) }) : ''),
+            tn(leg.stops.length - 1, '{n} stop · {m} min', '{n} stops · {m} min', { m: mins(leg.arrive - leg.board) }) + (leg.wait >= 60 ? t(' · wait {n} min', { n: mins(leg.wait) }) : '') + byLift(leg.lift),
             crowd ? h('span', { className: `crowd-chip ${crowd[1]}`, title: t('How full it has been over the last half hour') }, t(crowd[2])) : null,
           ),
           leg.late >= 60 ? h('div', { className: 'step-late' }, signed(t('⚠ {n} min late (breakdown on the line)', { n: mins(leg.late) }))) : null,
@@ -636,7 +640,7 @@ export function createRouteView(hub) {
         ),
       );
     });
-    steps.push(h('li', { className: 'step arrive' }, h('div', { className: 'step-title' }, t('Arrive at {name}', { name: endName(route.to) })), h('div', { className: 'step-meta num' }, hhmm(plan.arrive))));
+    steps.push(h('li', { className: 'step arrive' }, h('div', { className: 'step-title' }, t('Arrive at {name}', { name: endName(route.to) })), h('div', { className: 'step-meta num' }, hhmm(plan.arrive) + byLift(plan.lift))));
 
     return [
       h('div', { className: 'route-summary' },
@@ -666,9 +670,9 @@ export function createRouteView(hub) {
 
   // ---- Play it, go on it live, be reminded to leave ----
   // The live journey plans again from where you are (ui/guide.js) to the same end, through
-  // the stops on the way still to make.
-  function guideReplan(origin, t0, vias) {
-    const opts = { bike: route.bike, calm: route.useCalm, stepFree: route.stepFree, avoid: route.noWayRound ? null : hub.avoiding() };
+  // the stops on the way still to make. more: the planner's inside and shut.
+  function guideReplan(origin, t0, vias, more = {}) {
+    const opts = { ...more, bike: route.bike, calm: route.useCalm, stepFree: route.stepFree, avoid: route.noWayRound ? null : hub.avoiding() };
     // (by car: another car park while still at the start, the trains only from the car park on)
     if (hub.carLeg(route.plan)) {
       const lot = route.plan.points?.[PARK];
@@ -678,6 +682,17 @@ export function createRouteView(hub) {
     const plan = vias.length ? chainPlan([origin, ...vias, route.to], t0, opts) : ctx.plan(origin, route.to, t0, opts);
     // (from a bus stop on the way: by its own id, the start is still where one set off)
     return origin?.stop !== undefined && endKey(origin) !== endKey(route.from) ? fromPark(plan, busStopId(origin.stop)) : plan;
+  }
+  // The day, where it isn't today: " · 27 December".
+  function dayOff(time) {
+    const date = ctx.dateOf?.(time);
+    return date && date !== ctx.holidays?.realDate() ? ` · ${dayAndMonth(date)}` : '';
+  }
+  // The journey in words, to send with its link.
+  function shared(plan) {
+    const title = `${endName(route.from)} → ${endName(route.to)}`;
+    const lines = plan.legs.filter((l) => l.kind === 'ride' || l.kind === 'bus').map((l) => (l.kind === 'bus' ? l.code : lineLabel(l.line.code)));
+    return { title, text: [title + dayOff(plan.depart), `${inShort(plan)} · ${t('{n} min', { n: mins(plan.duration) })}`, lines.join(', ')].filter(Boolean).join('\n') };
   }
   const LEAVE_KEY = 'route:leave';
   const routeKey = () => `${endKey(route.from)}>${endKey(route.to)}|${viaIds().join(',')}|${route.bike}|${route.stepFree}|${route.stepFree && route.avoidLifts}|${route.park}`;
@@ -693,7 +708,8 @@ export function createRouteView(hub) {
               guideKey = routeKey();
               ctx.startGuide(plan, guideReplan);
             } }, signed(t('🧭 Start the journey')))
-        : null);
+        : null,
+      h('button', { type: 'button', className: 'btn btn-icon share-btn', onclick: () => ctx.share(shared(plan)) }, ico('share'), t('Share this')));
     // Be reminded a few minutes before setting off (when that is still to come).
     let remind = null;
     if (ctx.remind && !guiding) {
@@ -792,6 +808,7 @@ export function createRouteView(hub) {
     if (next.stepFree) route.stepFree = true; // (a shared link's; not remembered)
     if (next.park) route.park = true;
     if (next.now) route.when = { mode: 'now', at: null };
+    if (next.when) route.when = { ...next.when }; // (a shared link's)
     const from = stationField(t('From'), 'from');
     const to = stationField(t('To'), 'to');
     route.inputs = { from: from.input, to: to.input };

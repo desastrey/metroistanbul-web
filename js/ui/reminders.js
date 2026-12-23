@@ -9,7 +9,7 @@
 // time in Istanbul (Near me, or "Use the real time"). Then a timer is set for it too: the page
 // draws nothing in a background tab, so the clock would not reach it there.
 //
-// createReminders({ clock, t, wrap }) -> { add({ key, at, title, body }), remove(key),
+// createReminders({ clock, t, wrap }) -> { add({ key, at, title, body, fired() }), remove(key),
 //   removeWhere(prefix), get(key), notify(title, body), tick(), ask() }
 
 const LATE_DROP = 10 * 60; // s of simulated time
@@ -54,6 +54,7 @@ export function createReminders({ clock, t: tr, wrap }) {
   function fire(r) {
     list.delete(r.key);
     notify(r.title, r.body);
+    r.fired?.();
   }
 
   function tick() {

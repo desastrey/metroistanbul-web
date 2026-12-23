@@ -107,8 +107,12 @@ export function readLink() {
   const out = {};
   const m = /^([\d.]+)\/(-?[\d.]+)\/(-?[\d.]+)$/.exec(p.get('map') ?? '');
   if (m) out.map = { zoom: Number(m[1]), lat: Number(m[2]), lng: Number(m[3]) };
-  const t = /^(\d{2})(\d{2})$/.exec(p.get('t') ?? '');
-  if (t && Number(t[1]) < 24 && Number(t[2]) < 60) out.t = Number(t[1]) * 3600 + Number(t[2]) * 60;
+  // "0830" as seconds into the day; undefined when it isn't a time.
+  const hour = (key) => {
+    const m = /^(\d{2})(\d{2})$/.exec(p.get(key) ?? '');
+    return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? Number(m[1]) * 3600 + Number(m[2]) * 60 : undefined;
+  };
+  if (hour('t') !== undefined) out.t = hour('t');
   const day = WEEKDAYS.findIndex((d) => d.toLowerCase() === (p.get('day') ?? '').toLowerCase());
   if (day >= 0) out.weekday = day;
   // A date (sim/calendar.js): its day of the week and its month go before day and month.
@@ -125,8 +129,12 @@ export function readLink() {
   if (p.get('via')) out.via = p.get('via').split(',').filter(Boolean);
   out.stepFree = p.get('stepfree') === '1';
   out.park = p.get('park') === '1'; // (park and ride: sim/parkRide.js)
+  // A route setting off, or there, at a time.
+  for (const mode of ['leave', 'arrive']) if (hour(mode) !== undefined) out.when = { mode, at: hour(mode) };
   if (p.get('reach')) out.reach = p.get('reach');
   if (p.get('meet')) out.meet = p.get('meet').split(',').filter(Boolean);
+  if (p.get('place')) out.place = p.get('place'); // (the meeting place chosen: a station's id or "spot:…")
+  out.at = hour('at'); // (when to meet)
   out.schematic = p.get('view') === 'schematic';
   // Map style (View menu): clean, terrain or satellite; standard when left out.
   if (['standard', 'clean', 'terrain', 'satellite'].includes(p.get('style'))) out.style = p.get('style');

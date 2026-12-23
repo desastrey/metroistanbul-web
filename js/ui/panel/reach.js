@@ -26,6 +26,34 @@ export function createReachView(hub) {
   // 'time': minutes from the start; 'saved': minutes saved against today's network (what-if).
   let reachMode = 'time';
 
+  // Step-free: the stations with a lift out of order now, and going round them or not (the route
+  // planner's own choice: routeWays.js avoiding). Not known which lift it is, so they count unless asked.
+  function liftBox(station) {
+    const { route } = hub;
+    if (!route.stepFree) return null;
+    const facilities = hub.facilities();
+    const equipment = hub.equipment();
+    if (!facilities || !equipment) return ctx.live ? h('p', { className: 'p-note muted' }, t('Which elevators are out of order isn’t known right now.')) : null;
+    const ids = new Set(facilities.faults(equipment).filter((x) => x.kind === 'lift' && stations.has(x.id)).map((x) => x.id));
+    if (!ids.size) return null;
+    const here = ids.has(station.id) ? h('p', { className: 'p-note' }, t('An elevator is out of order at {names}.', { names: station.name })) : null;
+    const swap = (on, label) => h('button', { type: 'button', className: 'btn btn-small', onclick: () => {
+      route.avoidLifts = on;
+      patch(hub.liveEl, renderReachLive(station));
+      handlers.onReachSteps?.();
+    } }, label);
+    if (route.avoidLifts) {
+      return h('div', { className: 'lift-round' },
+        h('span', { className: 'muted' }, tn(ids.size, 'Avoids {n} station with an elevator out of order', 'Avoids {n} stations with an elevator out of order')),
+        ' ', swap(false, t('Don’t go round them')), here);
+    }
+    return h('section', { className: 'disruptions live-notice lift-notice' },
+      h('h3', {}, tn(ids.size, 'An elevator is out of order at {n} station', 'Elevators are out of order at {n} stations')),
+      here,
+      h('p', { className: 'p-note muted' }, t('Metro İstanbul doesn’t say which elevator it is, so the times count these stations as open.')),
+      swap(true, t('Go round these stations')));
+  }
+
   function renderSavedLive(station) {
     const saved = ctx.whatIf.reachSaved(station.id);
     const counts = SAVED_BANDS.map(() => 0);
@@ -50,6 +78,7 @@ export function createReachView(hub) {
         SAVED_BANDS.map((b, i) => h('li', {}, h('span', { className: 'sw', style: { background: b.color } }), h('span', {}, t(b.label)), h('span', { className: 'n' }, tn(counts[i], '{n} station', '{n} stations')))),
       ),
       fresh && past ? h('p', { className: 'p-note muted' }, tn(fresh, '{n} station was out of reach within 2 hours in {year} (counted as 20+ min).', '{n} stations were out of reach within 2 hours in {year} (counted as 20+ min).', { year: past })) : null,
+      liftBox(station),
       fresh && !past ? h('p', { className: 'p-note muted' }, tn(fresh, '{n} station is new or out of reach within 2 hours today (counted as 20+ min).', '{n} stations are new or out of reach within 2 hours today (counted as 20+ min).')) : null,
       h(
         'section',
@@ -162,8 +191,10 @@ export function createReachView(hub) {
           prev = b.max;
           return h('li', {}, h('span', { className: 'sw', style: { background: b.color } }), h('span', {}, label), h('span', { className: 'n' }, tn(counts[i], '{n} station', '{n} stations')));
         }),
-        h('li', {}, h('span', { className: 'sw', style: { background: 'var(--border)' } }), h('span', {}, t('Over {n} min', { n: REACH_BANDS.at(-1).max })), h('span', { className: 'n' }, tn(unreached, '{n} station', '{n} stations'))),
+        h('li', {}, h('span', { className: 'sw', style: { background: 'var(--border)' } }), h('span', {}, t(hub.route.stepFree ? 'Over {n} min, or not step-free' : 'Over {n} min', { n: REACH_BANDS.at(-1).max })), h('span', { className: 'n' }, tn(unreached, '{n} station', '{n} stations'))),
       ),
+      hub.route.stepFree ? h('p', { className: 'p-note muted' }, t('Step-free: only lines and buses boarded without steps, with the time the elevators take (an estimate). The walks from the last station to homes and workplaces are as on foot.')) : null,
+      liftBox(station),
       accessSection(station),
     ];
   }
@@ -202,7 +233,11 @@ export function createReachView(hub) {
         }, label);
       shapeSeg = h('div', { className: 'seg', role: 'group', ariaLabel: t('Map shape') }, btn(false, t('Real map')), btn(true, t('Map by travel time')));
     }
-    setRoot(header({ title: t('Travel times'), sub: t('From {name}', { name: station.name }), back: true }), shapeSeg, modes, hub.liveEl);
+    const steps = hub.stepFreeRow(() => {
+      showReach(station);
+      handlers.onReachSteps?.();
+    });
+    setRoot(header({ title: t('Travel times'), sub: t('From {name}', { name: station.name }), back: true }), shapeSeg, modes, steps, hub.liveEl);
     patch(hub.liveEl, renderReachLive(station));
     if (station !== saidFrom) announce(t('From {name}', { name: station.name }));
     saidFrom = station;

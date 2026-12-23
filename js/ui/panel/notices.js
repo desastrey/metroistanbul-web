@@ -441,7 +441,8 @@ export function createNotices(hub) {
   const stationLink = (st) => h('button', { type: 'button', className: 'link', dataset: { station: st.id } }, st.name);
 
   // star: the station whose favourite button goes beside the × (data/saved.js).
-  function header({ title, badges, sub, back, star = null, color = null }) {
+  // share: what to send of it ({ title, text }: app/link.js shareView), with a button for that.
+  function header({ title, badges, sub, back, star = null, color = null, share = null }) {
     const accent = star ? lineByCode.get(star.lines[0])?.color ?? 'var(--accent)' : color;
     return h(
       'header',
@@ -454,6 +455,7 @@ export function createNotices(hub) {
         badges?.length ? h('div', { className: 'p-badges' }, badges) : null,
         sub ? h('div', { className: 'p-sub' }, sub) : null,
       ),
+      share ? h('button', { type: 'button', className: 'p-close p-share', ariaLabel: t('Share this'), title: t('Share this'), onclick: () => ctx.share(share) }, ico('share')) : null,
       star ? starButton(star) : null,
       h('button', { type: 'button', className: 'p-close', ariaLabel: t('Close panel'), title: t('Close'), onclick: () => handlers.onClose?.() }, ico('close')),
     );

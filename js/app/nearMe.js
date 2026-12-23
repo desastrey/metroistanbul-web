@@ -1,12 +1,13 @@
 // Near me: the stations closest to where you are.
 
 import { busNet } from '../sim/busnet.js';
+import { metresBetween, onFoot } from '../sim/points.js';
 import { t as tr } from '../ui/i18n.js';
 
 export function createNearMe(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
-    nearMe,
+    nearMe, stationsNear,
   });
   const {
     bounds, frameBox, goHome, goRealTime, isRealTime, map, network, pastYear, setFollow, setPanelOpen, showToast, stopTour,
@@ -19,28 +20,34 @@ export function createNearMe(hub) {
     if (document.hidden) liveWhenHidden = isRealTime();
     else if (liveWhenHidden && !isRealTime()) goRealTime();
   });
-  const metresBetween = (a, b) => Math.hypot((b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180) * 111320, (b.lat - a.lat) * 110574);
+  const FAR = 30000; // m
+  // The four stations soonest on foot, along the streets (an interchange with stations of the same
+  // name counts once): [{ station, metres, seconds, street }].
+  function stationsNear(here) {
+    const near = [];
+    let first = null;
+    for (const x of onFoot(network.stations, here)) {
+      first ??= x.metres;
+      if (near.length >= 4 || x.metres > Math.min(FAR, Math.max(3000, first * 2))) break;
+      const station = network.stations.get(x.id);
+      if (near.some((n) => n.station.name === station.name && metresBetween(n.station, station) < 500)) continue;
+      near.push({ station, metres: x.metres, seconds: x.seconds, street: Boolean(x.street) });
+    }
+    return near;
+  }
   function showNearMe(lat, lng, accuracy = 0) {
     const here = { lat, lng };
-    const list = [...network.stations.values()].map((s) => ({ station: s, metres: metresBetween(here, s) })).sort((a, b) => a.metres - b.metres);
-    const FAR = 30000; // m
-    if (!(list[0]?.metres <= FAR) && !busNet()?.near(lat, lng, 1000).length) {
+    const near = stationsNear(here);
+    if (!near.length && !busNet()?.near(lat, lng, 1000).length) {
       showToast(tr('You seem to be outside Istanbul: no station near you on this network.'));
       return;
-    }
-    // Four places (an interchange with stations of the same name counts once).
-    const near = [];
-    for (const x of list) {
-      if (near.length >= 4 || x.metres > Math.min(FAR, Math.max(3000, list[0].metres * 2))) break;
-      if (near.some((n) => n.station.name === x.station.name && metresBetween(n.station, x.station) < 500)) continue;
-      near.push(x);
     }
     stopTour();
     setFollow(null);
     goRealTime();
     const [x, y] = bounds.project(lng, lat);
     map.showHere({ x, y });
-    const span = Math.max(1500, (near.at(-1)?.metres ?? 0) * 2.4) / bounds.metresPerUnit;
+    const span = Math.max(1500, ...near.map((n) => metresBetween(here, n.station) * 2.4)) / bounds.metresPerUnit;
     frameBox({ minX: x - span / 2, maxX: x + span / 2, minY: y - span / 2, maxY: y + span / 2 });
     hub.panel.show({ kind: 'near', here, stations: near, accuracy });
     setPanelOpen(true);

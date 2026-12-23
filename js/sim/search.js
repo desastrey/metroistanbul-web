@@ -22,12 +22,16 @@
 //     to: a station's id; or egress: the same as start, from there to a point, and goal: where
 //       that is ({ lat, lng })
 //     bound: no way as late as this counted time is worth finding
-//     crowd(svc, i), avoid(stationId, lineCode): planner.js
+//     crowd(svc, i), avoid(stationId, lineCode): planner.js; crowd Infinity: no train runs there
+//     inside: start is a station one is in already, on its platforms (no lift down to the first train)
 //   way: { time, key, steps: [{ kind: 'walk' | 'bike' | 'ride' | 'link' | 'bus', from, to (station
-//     ids, busStopId()s, or null: the point), start, end, … }] }
-//   all(start, t, { maxSeconds }) -> { ids: the stations', seconds, net, stops: seconds }: from
+//     ids, busStopId()s, or null: the point), start, end, lift (s of it in lifts, or before the
+//     train), … }], lift (s in lifts after the last one, to the street) }
+//   all(start, t, { maxSeconds, avoid }) -> { ids: the stations', seconds, net, stops: seconds }: from
 //     t to each station and each bus stop (Infinity: not within maxSeconds) by the best way
 // }
+// options.lifts(stationId, line) -> seconds by lift between that line's platform there and the street
+//   (config.js liftSeconds): counted on the way in and out, and half of each at a change (null: none).
 // busStopId(stop) -> 'stop:123', stopOfId(id) -> 123 or null: a bus stop as the end of a leg.
 
 import { changeSeconds } from '../data/loader.js';
@@ -107,7 +111,7 @@ function stationWalksOf(net, stations) {
   return w;
 }
 
-export function createSearch(network, services, { changeTime, transferWeight, sameLineChange, buses = true } = {}) {
+export function createSearch(network, services, { changeTime, transferWeight, sameLineChange, buses = true, lifts = null } = {}) {
   const { stations } = network;
   const ids = [...stations.keys()];
   const list = [...stations.values()];
@@ -115,6 +119,7 @@ export function createSearch(network, services, { changeTime, transferWeight, sa
   const nodeOf = new Map(ids.map((id, k) => [id, k]));
   const xy = (lat, lng) => [lng * 111320 * Math.cos((41.03 * Math.PI) / 180), lat * 110574]; // m
   const rail = services.map((svc) => Int32Array.from(svc.profile.stops, (s) => nodeOf.get(s.station.id)));
+  const liftAt = lifts && services.map((svc) => Float32Array.from(svc.profile.stops, (s) => lifts(s.station.id, svc.line)));
   // Walks from station to station (walkingTransfers), one after another too.
   const between = (() => {
     const next = ids.map(() => []);
@@ -216,7 +221,7 @@ export function createSearch(network, services, { changeTime, transferWeight, sa
     return l;
   }
 
-  function explore(start, t0, { to = null, egress = null, goal = null, maxSeconds = HORIZON, bound = Infinity, crowd = null, avoid = null } = {}) {
+  function explore(start, t0, { to = null, egress = null, goal = null, maxSeconds = HORIZON, bound = Infinity, crowd = null, avoid = null, inside = false } = {}) {
     const net = buses ? busNet() : null;
     const { links, linkNodes, N, calls, walks, doors } = routesFor(net);
     const { bestKey, bestTime, best, out, outBike, at, rest, first, routes, firstBus, buses: patterns } = work;
@@ -268,22 +273,41 @@ export function createSearch(network, services, { changeTime, transferWeight, sa
         end = l;
       }
     }
+    // By lift from where a label ends up to the street (off a train), and the soonest in the street at
+    // each station (for all).
+    const upFrom = (l) => (liftAt && L.kind[l] === RAIL ? liftAt[L.route[l]][L.j[l]] : 0);
+    const street = liftAt && { key: new Float64Array(S).fill(Infinity), time: new Float64Array(S).fill(Infinity) };
+    const inStreet = (node, time, key) => {
+      if (node < S && key < street.key[node]) [street.key[node], street.time[node]] = [key, time];
+    };
     const better = (node, time, key) => key + rest[node] < endKey - EPS && (key < bestKey[node] - EPS || time < bestTime[node] - EPS);
     function arrive(node, time, rides, pen, kind, prev, route, i, j, trip) {
       const key = time + (rides > 1 ? transferWeight * (rides - 1) : 0) + pen;
+      const up = liftAt && kind === RAIL ? liftAt[route][j] : 0;
+      if (liftAt) {
+        inStreet(node, time + up, key + up);
+        // (the end: whichever line has one out of the station first)
+        if (node === dest) {
+          if (key + up >= endKey - EPS) return;
+          end = label(node, time, key, pen, rides, kind, prev, route, i, j, trip);
+          endKey = key + up;
+          return;
+        }
+      }
       if (!better(node, time, key)) return;
       const had = ride1[node];
       if (had >= 0 && L.key[had] <= key) return;
       const l = label(node, time, key, pen, rides, kind, prev, route, i, j, trip);
       keep(node, time, key, l, ride1, walk1);
-      if (key + out[node] < endKey) {
-        endKey = key + out[node];
+      if (key + up + out[node] < endKey) {
+        endKey = key + up + out[node];
         end = l;
       }
     }
     function stroll(node, prev, seconds, kind = WALK) {
       const time = L.time[prev] + seconds;
       const key = L.key[prev] + seconds;
+      if (street) inStreet(node, time, key);
       if (time > until || !better(node, time, key)) return;
       const had = walk1[node];
       if (had >= 0 && L.key[had] <= key) return;
@@ -308,12 +332,13 @@ export function createSearch(network, services, { changeTime, transferWeight, sa
         const node = nodes[i];
         if (trip) {
           const time = trip.start + realTime(trip.shifts, stops[i].arrive);
-          if (crowd) {
-            const more = Math.max(0, stops[i].arrive - stops[i - 1].depart) * crowd(svc, i - 1);
+          const full = crowd ? crowd(svc, i - 1) : 0;
+          if (full && full < Infinity) {
+            const more = Math.max(0, stops[i].arrive - stops[i - 1].depart) * full;
             pen += more;
             base += more;
           }
-          if (time > until) trip = null;
+          if (time > until || full === Infinity) trip = null;
           else if (!avoid || !avoid(ids[node], code)) arrive(node, time, rides, pen, RAIL, prev, r, boarded, i, tripAt);
         }
         if (i === n - 1) break;
@@ -330,8 +355,8 @@ export function createSearch(network, services, { changeTime, transferWeight, sa
             const last = services[L.route[l]];
             const sameLine = last.dirKey === svc.dirKey;
             if (sameLine && L.j[l] === last.profile.stops.length - 1) more = 0;
-            else ready += sameLine ? sameLineChange : changeSeconds(list[node], last.line.code, code, changeTime);
-          }
+            else ready += sameLine ? sameLineChange : changeSeconds(list[node], last.line.code, code, changeTime) + (liftAt ? (upFrom(l) + liftAt[r][i]) / 2 : 0);
+          } else if (liftAt && !(inside && L.kind[l] === ORIGIN)) ready += liftAt[r][i];
           const r2 = L.rides[l] + more;
           const base2 = L.pen[l] + (r2 > 1 ? transferWeight * (r2 - 1) : 0);
           const leaves = trip ? trip.start + realTime(trip.shifts, stops[i].depart) : Infinity;
@@ -423,6 +448,7 @@ export function createSearch(network, services, { changeTime, transferWeight, sa
     // ---- The start ----
     if (typeof start === 'string') {
       const node = nodeOf.get(start);
+      if (street) inStreet(node, t0, t0);
       keep(node, t0, t0, label(node, t0, t0, 0, 0, ORIGIN, -1, -1, 0, 0, -1), ride1, walk1);
     } else {
       const root = label(-1, t0, t0, 0, 0, ORIGIN, -1, -1, 0, 0, -1);
@@ -437,7 +463,7 @@ export function createSearch(network, services, { changeTime, transferWeight, sa
         if (l < 0) continue;
         if (node < S) {
           for (let x = between.start[node]; x < between.start[node + 1]; x++) stroll(between.to[x], l, between.seconds[x]);
-          if (doors) for (let x = doors.down.start[node]; x < doors.down.start[node + 1]; x++) stroll(S + doors.down.to[x], l, doors.down.seconds[x]);
+          if (doors) for (let x = doors.down.start[node]; x < doors.down.start[node + 1]; x++) stroll(S + doors.down.to[x], l, doors.down.seconds[x] + upFrom(l));
         } else {
           const i = node - S;
           for (let x = doors.up.start[i]; x < doors.up.start[i + 1]; x++) stroll(doors.up.to[x], l, doors.up.seconds[x]);
@@ -483,41 +509,49 @@ export function createSearch(network, services, { changeTime, transferWeight, sa
     // (left clean for the next search)
     for (let m = 0; m < n0; m++) ride0[marks0[m]] = walk0[marks0[m]] = -1;
     for (let m = 0; m < n1; m++) ride1[marks1[m]] = walk1[marks1[m]] = -1;
-    const way = end < 0 ? null : trace(end, net, out, outBike, dest, endKey);
+    const way = end < 0 ? null : trace(end, net, out, outBike, dest, endKey, inside);
     for (const n of egressNodes) out[n] = Infinity;
-    return { way, net, best, N };
+    return { way, net, best, N, street };
   }
 
   // The way to a label, step by step.
-  function trace(end, net, out, outBike, dest, key) {
+  function trace(end, net, out, outBike, dest, key, inside) {
     const idOf = (node) => (node < 0 ? null : node < S ? ids[node] : busStopId(node - S));
     const steps = [];
     let time = L.time[end];
+    let lift = liftAt && L.kind[end] === RAIL ? liftAt[L.route[end]][L.j[end]] : 0;
+    time += lift;
     if (L.node[end] !== dest) {
       const node = L.node[end];
       time += out[node];
-      steps.push({ kind: outBike[node] ? 'bike' : 'walk', from: idOf(node), to: null, start: L.time[end], end: time });
+      steps.push({ kind: outBike[node] ? 'bike' : 'walk', from: idOf(node), to: null, start: L.time[end], end: time, lift });
+      lift = 0; // (in that walk)
     }
     for (let l = end; L.prev[l] >= 0; l = L.prev[l]) {
       const p = L.prev[l];
       const step = { from: idOf(L.node[p]), to: idOf(L.node[l]), start: L.time[p], end: L.time[l], i: L.i[l], j: L.j[l] };
       const kind = L.kind[l];
       const x = L.trip[l];
+      if (liftAt && kind === RAIL) {
+        const down = liftAt[L.route[l]][L.i[l]];
+        const last = L.kind[p] === RAIL ? L.route[p] : -1;
+        step.lift = last < 0 ? (inside && L.kind[p] === ORIGIN ? 0 : down) : services[last].dirKey === services[L.route[l]].dirKey ? 0 : (liftAt[last][L.j[p]] + down) / 2;
+      } else if (liftAt && kind === WALK && L.kind[p] === RAIL && L.node[l] >= S) step.lift = liftAt[L.route[p]][L.j[p]];
       if (kind === WALK) steps.push({ kind: 'walk', ...step });
       else if (kind === BIKE) steps.push({ kind: 'bike', ...step });
       else if (kind === RAIL) steps.push({ kind: 'ride', ...step, svc: services[L.route[l]], trip: trips[x] });
       else if (kind === LINK) steps.push({ kind: 'link', ...step, link: made.links[L.route[l]], board: trips[x].time });
       else steps.push({ kind: 'bus', ...step, net, pattern: L.route[l], dep: B.dep[x], day: B.day[x], k: B.k[x] });
     }
-    return { time, key, steps: steps.reverse() };
+    return { time, key, lift, steps: steps.reverse() };
   }
 
   return {
     run: (start, t, options) => explore(start, t, options).way,
-    all(start, t, { maxSeconds = HORIZON } = {}) {
-      const { net, best, N } = explore(start, t, { maxSeconds });
+    all(start, t, { maxSeconds = HORIZON, avoid = null } = {}) {
+      const { net, best, N, street } = explore(start, t, { maxSeconds, avoid });
       const seconds = new Float64Array(N);
-      for (let n = 0; n < N; n++) seconds[n] = best[n] < 0 ? Infinity : L.time[best[n]] - t;
+      for (let n = 0; n < N; n++) seconds[n] = best[n] < 0 ? Infinity : (street && street.time[n] < Infinity ? street.time[n] : L.time[best[n]]) - t;
       return { ids, seconds: seconds.subarray(0, S), net, stops: seconds.subarray(S) };
     },
   };

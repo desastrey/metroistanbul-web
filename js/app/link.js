@@ -15,7 +15,7 @@ import { DAY, wrap } from './page.js';
 export function createLink(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
-    toggleSchematic, writeLink,
+    shareView, toggleSchematic, writeLink,
   });
   const {
     badgeEl, bounds, clock, closedNowAll, dispatch, drawCtx, drawMode, drawn, drawnRun, dwell, repairs, frameLine, freeMiddle, geometry, linkState,
@@ -24,6 +24,7 @@ export function createLink(hub) {
   } = hub;
 
   // ---- Shareable link: #map=zoom/lat/lng&t=HHMM&station=id | &line=code ----
+  const hourOf = (at) => `${String(Math.floor(at / 3600)).padStart(2, '0')}${String(Math.floor(at / 60) % 60).padStart(2, '0')}`;
   let urlTimer = null;
   function writeLink() {
     urlTimer = null;
@@ -46,7 +47,10 @@ export function createLink(hub) {
     else if (view.kind === 'line') p.set('line', view.code);
     else if (view.kind === 'bus') p.set('bus', view.code);
     else if (view.kind === 'stop') p.set('stop', busNet().code[view.stop]); // (İETT's number of it)
-    else if (view.kind === 'reach') p.set('reach', view.station.id);
+    else if (view.kind === 'reach') {
+      p.set('reach', view.station.id);
+      if (hub.panel.stepFree()) p.set('stepfree', '1');
+    }
     else if (view.kind === 'route') {
       const r = hub.panel.route();
       const end = (x) => (isPoint(x) ? formatPoint(x) : x);
@@ -55,10 +59,15 @@ export function createLink(hub) {
       if (r.vias.length) p.set('via', r.vias.join(','));
       if (r.stepFree) p.set('stepfree', '1');
       if (r.park) p.set('park', '1');
+      if (r.when.mode !== 'now' && r.when.at !== null) p.set(r.when.mode, hourOf(r.when.at)); // (leave=0830, arrive=0830)
     } else if (view.kind === 'meet') {
       // (a point as "lat:lng", the commas part the people)
       const ids = hub.panel.meetIds().map((x) => (isPoint(x) ? formatPoint(x).replace(',', ':') : x));
       if (ids.length) p.set('meet', ids.join(','));
+      const { place, at } = hub.panel.meetChoice();
+      if (place) p.set('place', place);
+      if (at !== null) p.set('at', hourOf(at));
+      if (hub.panel.stepFree()) p.set('stepfree', '1');
     }
     const inRepair = Object.entries(repairs).map((x) => x.join('-'));
     if (inRepair.length) p.set('repair', inRepair.join(','));
@@ -83,7 +92,28 @@ export function createLink(hub) {
     if (!urlTimer) urlTimer = setTimeout(writeLink, 400);
   };
 
+  // The phone's own share menu with the view's link (title, text: what it is, in words); where the
+  // browser has none, the link is copied.
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      showToast(tr('Link copied — it opens this view at this time'));
+    } catch {
+      showToast(tr('Copy the address bar to share this view'));
+    }
+  }
+  async function shareView({ title, text }) {
+    writeLink();
+    if (!navigator.share) return copyLink();
+    try {
+      await navigator.share({ title, text, url: location.href });
+    } catch (err) {
+      if (err?.name !== 'AbortError') await copyLink(); // (closed without sending it: nothing to say)
+    }
+  }
+
   // Restore the view from the link (after everything exists).
+  if (linkState.stepFree && (linkState.reach || linkState.meet)) hub.panel.setStepFree();
   if (linkState.map) {
     const [x, y] = bounds.project(linkState.map.lng, linkState.map.lat);
     hub.initialView = () => {
@@ -109,7 +139,7 @@ export function createLink(hub) {
       const p = parsePoint(id.replace(':', ','));
       return p ? makePoint(p.lat, p.lng, p.label ?? undefined, { named: Boolean(p.label) }) : null;
     };
-    openMeet({ ids: linkState.meet.map(person) });
+    openMeet({ ids: linkState.meet.map(person), place: linkState.place, at: linkState.at });
   }
   else if (linkState.from || linkState.to) {
     // A station, or a point ("lat,lng").
@@ -119,7 +149,7 @@ export function createLink(hub) {
       const p = parsePoint(id);
       return p ? makePoint(p.lat, p.lng, p.label ?? undefined, { named: Boolean(p.label) }) : null;
     };
-    openRoute({ from: ok(linkState.from), to: ok(linkState.to), vias: (linkState.via ?? []).filter((id) => network.stations.has(id)), stepFree: linkState.stepFree, park: linkState.park });
+    openRoute({ from: ok(linkState.from), to: ok(linkState.to), vias: (linkState.via ?? []).filter((id) => network.stations.has(id)), stepFree: linkState.stepFree, park: linkState.park, when: linkState.when });
   }
 
   // Schematic map: button, S key, and from the link.
@@ -225,13 +255,8 @@ export function createLink(hub) {
     document.getElementById('palette-toggle').addEventListener('click', () => palette.open());
     for (const k of document.querySelectorAll('.palette-kbd')) k.textContent = PALETTE_KEYS;
   }
-  document.getElementById('share-link').addEventListener('click', async () => {
+  document.getElementById('share-link').addEventListener('click', () => {
     writeLink();
-    try {
-      await navigator.clipboard.writeText(location.href);
-      showToast(tr('Link copied — it opens this view at this time'));
-    } catch {
-      showToast(tr('Copy the address bar to share this view'));
-    }
+    copyLink();
   });
 }

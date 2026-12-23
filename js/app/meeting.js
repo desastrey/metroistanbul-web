@@ -34,23 +34,25 @@ export function createMeeting(hub) {
   const MEET_RESULTS = 6;
   const meetFair = (a, b) => a.worst - b.worst || a.total - b.total;
   // The places, as points ({ lat, lng, label, x, y…, spot: { id, kind }, links }), with the
-  // stations within walking distance (made when first asked for: makePoint needs the map).
-  let meetSpotList = null;
-  function meetSpots() {
-    meetSpotList ??= (hub.meetSpotsData?.spots ?? []).map((s) => ({ ...makePoint(s.lat, s.lng, s.name), spot: { id: `spot:${s.id}`, kind: s.kind }, links: walkLinks(network.stations, s) })).filter((p) => p.links.length);
-    return meetSpotList;
+  // stations within walking distance (made when first asked for: makePoint needs the map); and with
+  // those reached without steps, for a step-free meeting. null: to be made again.
+  let meetSpotList = null; // { any, free }
+  function meetSpots(stepFree = false) {
+    meetSpotList ??= {};
+    return (meetSpotList[stepFree ? 'free' : 'any'] ??= (hub.meetSpotsData?.spots ?? []).map((s) => ({ ...makePoint(s.lat, s.lng, s.name), spot: { id: `spot:${s.id}`, kind: s.kind }, links: walkLinks(network.stations, s, stepFree) })).filter((p) => p.links.length));
   }
   // A meeting place by the id the panel keeps: a station id as it is, a place's point.
   const meetPlace = (id) => (typeof id === 'string' && id.startsWith('spot:') ? meetSpots().find((p) => p.spot.id === id) ?? null : id);
   const SHORT_WALK = 6 * 60; // s from the station: "Little walking"
   // ids: where each person starts, a station id or a point (sim/points.js).
   // opts: { t (setting off, default now), fewChanges, side (EUROPE / ASIA, or null: either),
-  //   kinds (Set of place kinds, or null: all), shortWalk (places near a station only) }.
+  //   kinds (Set of place kinds, or null: all), shortWalk (places near a station only), stepFree,
+  //   keep (a station's or a place's id to have in the lists wherever it comes, if all can get there) }.
   // -> { all (the best stations and places together), stations, places }: [{ id, times, worst,
   //    total, place? (a place's point), walk? ({ id, seconds }: from its nearest station) }].
-  function meetCandidates(ids, { t = clock.time, fewChanges = false, side = null, kinds = null, shortWalk = false } = {}) {
-    const plan = plannerFor({ fewChanges });
-    const all = ids.map((id) => (!fewChanges && t === clock.time && !isPoint(id) && id === hub.reach?.id ? reachTimes(id) : plan.reach(id, t)));
+  function meetCandidates(ids, { t = clock.time, fewChanges = false, side = null, kinds = null, shortWalk = false, stepFree = false, keep = null } = {}) {
+    const plan = plannerFor({ fewChanges, stepFree });
+    const all = ids.map((id) => (!fewChanges && t === clock.time && !isPoint(id) && id === hub.reach?.id && stepFree === hub.reach.stepFree && !hub.reach.avoid ? reachTimes(id) : plan.reach(id, t)));
     const onSide = (p) => side === null || sideOf(p.lat, p.lng) === side;
     const out = [];
     for (const [sid, first] of all[0]) {
@@ -62,20 +64,22 @@ export function createMeeting(hub) {
     out.sort(meetFair);
     // Stations with the same name (Sirkeci on Marmaray, T1 and the pier) count once.
     const seen = new Set();
-    const stations = out.filter((c) => {
+    // (the first n, and the one to keep)
+    const top = (list, n) => list.filter((c, i) => i < n || c.id === keep);
+    const stations = top(out.filter((c) => {
       const name = network.stations.get(c.id).name;
-      return !seen.has(name) && seen.add(name);
-    }).slice(0, MEET_RESULTS);
+      return c.id === keep || (!seen.has(name) && seen.add(name));
+    }), MEET_RESULTS);
     // A place: by train to a station near it and the walk from there, or on foot all the way.
     const places = [];
-    for (const p of meetSpots()) {
+    for (const p of meetSpots(stepFree)) {
       if (!onSide(p) || (kinds && !kinds.has(p.spot.kind)) || (shortWalk && p.links[0].seconds > SHORT_WALK)) continue;
       const times = all.map((m, i) => {
         let best = Infinity;
         for (const l of p.links) if (m.has(l.id)) best = Math.min(best, m.get(l.id) + l.seconds);
         const from = isPoint(ids[i]) ? ids[i] : network.stations.get(ids[i]);
         const metres = from && sameSide(from, p) ? pointMetres(from, p) : Infinity;
-        if (metres <= WALK_FAR) best = Math.min(best, allTheWay(from, p, 'walk')?.seconds ?? walkSeconds(metres));
+        if (metres <= WALK_FAR) best = Math.min(best, allTheWay(from, p, 'walk', undefined, stepFree)?.seconds ?? (stepFree ? Infinity : walkSeconds(metres)));
         return best;
       });
       if (times.some((x) => x === Infinity)) continue;
@@ -83,7 +87,7 @@ export function createMeeting(hub) {
     }
     places.sort(meetFair);
     const half = MEET_RESULTS / 2;
-    return { all: [...stations.slice(0, half), ...places.slice(0, half)].sort(meetFair), stations, places: places.slice(0, MEET_RESULTS) };
+    return { all: [...top(stations, half), ...top(places, half)].sort(meetFair), stations, places: top(places, MEET_RESULTS) };
   }
   // plans: everyone's journey there (the panel's, set off now or arriving by a time).
   function showMeetRoutes(ids, focus, plans = null) {

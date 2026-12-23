@@ -1,6 +1,5 @@
 // Near me: the closest stations and their next trains, and the buses from the stops around.
 
-import { WALK_M_PER_MIN } from '../../sim/points.js';
 import { nextArrivals } from '../../sim/scheduler.js';
 import { t } from '../i18n.js';
 import { formatEta } from '../labels.js';
@@ -16,7 +15,7 @@ export function createNearView(hub) {
   } = hub;
 
   // ---------------- Near me ----------------
-  // The stations closest to the person (view.stations: [{ station, metres }]) and the next
+  // The stations soonest on foot (view.stations: app/nearMe.js stationsNear) and the next
   // trains from each, then the İETT buses from the stops around them (view.here), by their
   // timetables at Istanbul's time now (not live data).
   const STOPS_NEAR = [400, 1000]; // m in a straight line: the bus stops, or else those further
@@ -26,6 +25,7 @@ export function createNearView(hub) {
     setRoot(
       header({ title: t('Near me'), sub: v.accuracy > 150 ? t('Your position is known to about {n} m', { n: Math.round(v.accuracy / 50) * 50 }) : t('Closest stations'), back: true }),
       h('p', { className: 'near-note' }, t('Times are by schedule at the time in Istanbul now, not live: Metro İstanbul’s and Şehir Hatları’s own for their lines, an estimate for the others. A crossed-out train leaves before you could walk there.')),
+      v.stations.some((x) => x.street) ? h('p', { className: 'p-note muted' }, t('The walks are along the streets and paths, to the middle of the station.')) : null,
       hub.liveEl,
     );
     patch(hub.liveEl, renderNearLive(v));
@@ -84,8 +84,8 @@ export function createNearView(hub) {
       h(
         'ul',
         { className: 'near-list' },
-        v.stations.map(({ station, metres }) => {
-          const walk = Math.max(1, Math.round(metres / WALK_M_PER_MIN));
+        v.stations.map(({ station, metres, seconds }) => {
+          const walk = Math.max(1, Math.round(seconds / 60));
           const dist = metres < 1000 ? t('{n} m', { n: Math.round(metres / 10) * 10 }) : t('{n} km', { n: (metres / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) });
           return h(
             'li',

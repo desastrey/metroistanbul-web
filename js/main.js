@@ -22,6 +22,7 @@ import { createViewport } from './render/viewport.js';
 import { PEOPLE_COLORS, createJourneyPlayer } from './render/journeyPlayer.js';
 import { createGuide } from './ui/guide.js';
 import { createReminders } from './ui/reminders.js';
+import { canSpeak, hush, say } from './ui/speech.js';
 import { busById, busesAt } from './sim/busFleet.js';
 import { busNet } from './sim/busnet.js';
 import { loadWalkGraph } from './sim/walkgraph.js';
@@ -40,6 +41,7 @@ import { createPlanner, timesOf } from './sim/planner.js';
 import { readAccess } from './sim/access.js';
 import { distanceFare, todayInIstanbul } from './sim/fares.js';
 import { isPoint } from './sim/points.js';
+import { readFaults } from './sim/faultsOnWay.js';
 import { createPassengerSim } from './sim/passengers.js';
 import { createIncidents } from './sim/incidents.js';
 import { createControls } from './ui/controls.js';
@@ -712,13 +714,15 @@ async function main() {
     const has = (id) => baseNetwork.stations.has(id);
     // Today's from a station (planner.reachAll); one today's network hasn't got: from its place,
     // walking to today's stations.
-    let baseReach = null; // { id, minute, all, times }
+    let baseReach = null; // { id, stepFree, avoid, minute, all, times }
     const baseFrom = (id) => {
       const minute = minuteNow();
-      if (baseReach?.id === id && baseReach.minute === minute && baseReach.all.net === busNet()) return baseReach;
+      const stepFree = Boolean(panel?.stepFree());
+      const avoid = panel?.avoiding() ?? null;
+      if (baseReach?.id === id && baseReach.stepFree === stepFree && baseReach.avoid === avoid && baseReach.minute === minute && baseReach.all.net === busNet()) return baseReach;
       const { lat, lng } = network.stations.get(id);
-      const all = basePlanner.reachAll(has(id) ? id : { lat, lng }, clock.time);
-      return (baseReach = { id, minute, all, times: has(id) ? timesOf(all) : new Map() });
+      const all = basePlannerFor({ stepFree }).reachAll(has(id) ? id : { lat, lng }, clock.time, undefined, { avoid });
+      return (baseReach = { id, stepFree, avoid, minute, all, times: has(id) ? timesOf(all) : new Map() });
     };
     whatIf = {
       names: scenario.opened.map((o) => (drawnIndex(o.code) >= 0 ? o.name : o.code)).join(' + '),
@@ -772,7 +776,6 @@ async function main() {
     vehicles: () => hub.trainList,
     legRoad: (leg, plan) => map.legRoad(leg, plan),
     busAt: (leg, t) => hub.busLegAt(leg, t),
-    busAt: hub.busLegAt,
     jumpTo: (t) => jumpTo(t, true),
     // (in the part of the map nothing floats over: the panels, and the player's own box)
     frame: (b) => {
@@ -798,6 +801,14 @@ async function main() {
   });
   // Reminders on the simulation clock (ui/reminders.js), and the live journey that sets them.
   const reminders = createReminders({ clock, t: tr, wrap });
+  // What Metro İstanbul announces of its lines now, as places here (read again with each answer).
+  // (Works the network runs by already, lines.json serviceChanges, are no news.)
+  let faultsRead = { of: null, list: [] };
+  const announcedFaults = () => {
+    const said = officialNow?.now()?.lines ?? null;
+    if (faultsRead.of !== said) faultsRead = { of: said, list: readFaults(said, network, lineLabel).filter((f) => f.closed || !serviceChanges.some((w) => w.reported && lineLabel(w.line) === f.line)) };
+    return faultsRead.list;
+  };
   guide = createGuide({
     stations: network.stations,
     clock,
@@ -837,6 +848,8 @@ async function main() {
     isLive: () => isRealTime(),
     goLive: () => goRealTime(),
     point: (lat, lng) => hub.makePoint(lat, lng, 'My location'),
+    faults: () => announcedFaults(),
+    voice: { canSpeak, say, hush },
   });
 
   // Night hours without metro, shaded on the time slider (none after a night-metro night).
@@ -1284,6 +1297,8 @@ async function main() {
       showLoad: (spec) => map.showLoad(spec),
       showRouteEnds: (ends) => map.showRouteEnds(ends),
       locate: hub.locatePoint,
+      stationsNear: (here) => hub.stationsNear(here),
+      share: (what) => hub.shareView(what),
       closures: {
         can: () => !pastYear,
         close: (c) => setClosures([...closedNowAll, c]),
@@ -1321,6 +1336,11 @@ async function main() {
       onBoard: (station) => board.open(station),
       onFollow: (id) => setFollow(id),
       onReachMode: () => hub.updateReachMap(),
+      onReachSteps: () => {
+        hub.updateReachMap();
+        if (hub.timeOrigin) hub.updateTimeMap({ force: true });
+        scheduleUrlUpdate();
+      },
       onMeet: hub.openMeet,
       onMeetChange: hub.showMeetRoutes,
       onRouteChange: (from, to, plan) => {

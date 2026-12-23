@@ -3,7 +3,7 @@
 import { metresBetween } from '../../sim/points.js';
 import { nextArrivals } from '../../sim/scheduler.js';
 import { lang, t } from '../i18n.js';
-import { formatCount, formatEta, transferLabel, uniqueByLabel } from '../labels.js';
+import { formatCount, formatEta, lineLabel, transferLabel, uniqueByLabel } from '../labels.js';
 import { insideStation, passengerMode, railWays } from '../railViews.js';
 import { h, hhmm, ico, loadColor, patch, shortName, signed } from './parts.js';
 
@@ -204,7 +204,7 @@ export function createStationView(hub) {
     const ways = railWays(services, station);
     hub.liveEl = h('div', { className: 'p-live' });
     setRoot(
-      header({ title: station.name, badges: uniqueByLabel(station.lines).map(badge), sub: stationSub(station), back: true, star: station }),
+      header({ title: station.name, badges: uniqueByLabel(station.lines).map(badge), sub: stationSub(station), back: true, star: station, share: { title: station.name, text: `${station.name} · ${uniqueByLabel(station.lines).map(lineLabel).join(', ')}` } }),
       h(
         'div',
         { className: 'p-routes' },

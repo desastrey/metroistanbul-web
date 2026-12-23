@@ -348,8 +348,8 @@ export function createMapStyleSwitch(panel, onChange, initial = null) {
 const TR_FOLD = { ı: 'i', İ: 'i', ş: 's', Ş: 's', ğ: 'g', Ğ: 'g', ü: 'u', Ü: 'u', ö: 'o', Ö: 'o', ç: 'c', Ç: 'c', â: 'a' };
 export const fold = (s) => s.replace(/[ıİşŞğĞüÜöÖçÇâ]/g, (c) => TR_FOLD[c]).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-// Station name matching shared by the search box and the route planner:
-// prefix matches on any word first, then substring matches; folds Turkish letters.
+// Station name matching shared by the search box and the route planner: the whole name first, then
+// prefix matches on any word, then substring matches; folds Turkish letters.
 export function makeStationMatcher(stations) {
   const index = stations.map((s) => ({ s, key: fold(s.name) })).sort((a, b) => a.s.name.localeCompare(b.s.name, 'tr'));
   return (query, limit = 8) => {
@@ -357,9 +357,8 @@ export function makeStationMatcher(stations) {
     if (!q) return [];
     const scored = [];
     for (const it of index) {
-      const words = it.key.split(' ');
-      const score = it.key.startsWith(q) ? 0 : words.some((w) => w.startsWith(q)) ? 1 : it.key.includes(q) ? 2 : -1;
-      if (score >= 0) scored.push({ ...it, score });
+      const score = matchScore(it.key, null, q);
+      if (score !== NO_MATCH) scored.push({ ...it, score });
     }
     scored.sort((a, b) => a.score - b.score || b.s.lines.length - a.s.lines.length);
     return scored.slice(0, limit).map((m) => m.s);
@@ -393,7 +392,10 @@ function kindLabel(p) {
   const label = tr(KIND_LABEL[p.kind] ?? 'Place');
   return p.key.includes(fold(label)) ? null : label; // ("Kanyon AVM", "Moda Parkı", "… Hastanesi")
 }
-export const matchScore = (key, words, q) => (key.startsWith(q) ? 0 : (words ?? key.split(' ')).some((w) => w.startsWith(q)) ? 1 : key.includes(q) ? 2 : -1);
+// How well a name (folded: key, and its words) matches what was typed, the lower the better: it is
+// the name, it starts with it, a word of it does, it has it somewhere; or NO_MATCH.
+export const NO_MATCH = Infinity;
+export const matchScore = (key, words, q) => (key === q ? -0.5 : key.startsWith(q) ? 0 : (words ?? key.split(' ')).some((w) => w.startsWith(q)) ? 1 : key.includes(q) ? 2 : NO_MATCH);
 
 // stations: [{ id, name, lines }]; badge(code) -> element; onPick(station)
 // options.keepValue: show the picked name in the box; options.shortcut: focus with "/";
@@ -534,7 +536,7 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
     if (onPlace && places && q.length >= 2) {
       for (const p of places) {
         const score = matchScore(p.key, p.words, q);
-        if (score >= 0) placesOut.push({ place: p, score });
+        if (score !== NO_MATCH) placesOut.push({ place: p, score });
       }
       placesOut.sort((a, b) => a.score - b.score || KIND_RANK[a.place.kind] - KIND_RANK[b.place.kind] || a.place.name.length - b.place.name.length);
     }

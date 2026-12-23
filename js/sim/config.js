@@ -121,6 +121,18 @@ export const TRANSFER_PENALTY = 240;
 // planner's change time, and the walk inside TRANSFER_PENALTY. Stations where it takes
 // longer carry their own (lines.json "changeTimes"); the router adds the difference.
 export const CHANGE_TIME = 120;
+// By lift between the street and a platform (seconds: waiting for two of them, one after the other,
+// riding, and the way between them), which a step-free journey takes at each end of its trains; half of
+// it between a platform and the hall, at a change. On foot the planner counts nothing for the
+// escalators. An estimate: nothing is published on the lifts' times. deep: the platforms far below
+// the street (M11's Gayrettepe is 72 m down; the others by lines.json's changeTimes notes).
+export const LIFT = {
+  seconds: 90,
+  deepSeconds: 180,
+  types: ['metro', 'marmaray', 'funicular'], // (trams, the Metrobüs and piers: ramps, or a lift to a footbridge)
+  deep: { gayrettepe: ['M11'], kagithane: ['M7', 'M11'], uskudar: ['MARMARAY'], sirkeci: ['MARMARAY'], yenikapi: ['MARMARAY'] },
+};
+export const liftSeconds = (stationId, line) => (!LIFT.types.includes(line.type) ? 0 : LIFT.deep[stationId]?.includes(line.code) ? LIFT.deepSeconds : LIFT.seconds);
 
 // Ferries in the passengers' route choice (routing.js): a minute on board counts as `ride` of
 // a minute on a train (a seat, the view, no crowd), so people take them a little out of

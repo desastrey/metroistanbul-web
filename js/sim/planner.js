@@ -35,13 +35,16 @@
 //           to its stop j), dep (when it left its first stop), times (when it is at each of stops),
 //           head (the name on its front), trip (busFleet.js: the bus on the map) }
 //           — or with link (network.buses) instead of the last ones, between stations
-//   crowd(svc, i) -> seconds of penalty per second ridden from stop i to i + 1 (0: none): a
+//   crowd(svc, i) -> seconds of penalty per second ridden from stop i to i + 1 (0: none; Infinity: no
+//   train there, one has to get off before it): a
 //   journey through crowded stretches counts as that much longer when choosing (main.js, the
 //   route planner's "Less crowded"); the times shown are still the real ones.
 //   avoid(stationId, lineCode) -> true where that line isn't to be boarded or left (its lifts are
 //   out of order: data/facilities.js liftsToAvoid).
+//   shut: { stretch(svc, i), station(id, code) }: where no train is to be counted on (faultsOnWay.js).
+//   inside: from is a station one is in already, on its platforms (step-free: no lift to the first train).
 // reach(from, t, maxSeconds) -> Map(stationId -> seconds from t to arrival)
-// reachAll(from, t, maxSeconds) -> the same to the bus stops too (search.js all), and
+// reachAll(from, t, maxSeconds, { avoid }) (not avoided: the station one is at) -> the same to the bus stops too (search.js all), and
 //   timesOf(it) -> that map of the stations
 //
 // Step-free (createPlanner's stepFree: the route planner's "Step-free"): no line whose vehicles
@@ -49,8 +52,11 @@
 // trams, the private motorboats, the cable cars); İETT's buses are low-floor; walks along
 // streets without steps (points.js, walkgraph.js), never by bicycle. A station of none of the
 // lines left is a place at its door, walked to and from. Its plans have stepFree: true.
+// The lifts take their time (config.js LIFT): in to the first train and out of the last, from and to
+// the street, and at a change. A leg's `lift` is how long: before the train (not part of its
+// `wait`), or in the walk; the plan's `lift` is the way out after the last one.
 
-import { BUS, CHANGE_TIME } from './config.js';
+import { BUS, CHANGE_TIME, liftSeconds } from './config.js';
 import { busesInHour } from './buses.js';
 import { busNet } from './busnet.js';
 import { accessLinks, allTheWay, isPoint, onOwn, walkLinks } from './points.js';
@@ -83,7 +89,7 @@ export function createPlanner(network, services, { changeTime = CHANGE_TIME, tra
   if (stepFree) services = services.filter((svc) => svc.line.stepFree !== false);
   // Stations a step-free journey can board or leave something at (the others: a place).
   const servedFree = stepFree ? new Set(services.flatMap((svc) => svc.profile.stops.map((st) => st.station.id))) : null;
-  const search = createSearch(network, services, { changeTime, transferWeight, sameLineChange: SAME_LINE_CHANGE, buses });
+  const search = createSearch(network, services, { changeTime, transferWeight, sameLineChange: SAME_LINE_CHANGE, buses, lifts: stepFree ? liftSeconds : null });
 
   // What is walked (or cycled) to around a point: stations and bus stops (search.js start).
   function around(point, bike) {
@@ -121,7 +127,7 @@ export function createPlanner(network, services, { changeTime = CHANGE_TIME, tra
     const legs = way.steps.map((x) => {
       const from = x.from ?? START;
       const to = x.to ?? END;
-      if (x.kind === 'walk' || x.kind === 'bike') return { kind: x.kind, from, to, start: x.start, end: x.end };
+      if (x.kind === 'walk' || x.kind === 'bike') return { kind: x.kind, from, to, start: x.start, end: x.end, ...(x.lift ? { lift: x.lift } : {}) };
       if (x.kind === 'link') {
         const { link, i, j, board } = x;
         const stops = link.stops.slice(i, j + 1).map(([id]) => id);
@@ -155,7 +161,7 @@ export function createPlanner(network, services, { changeTime = CHANGE_TIME, tra
       const late = x.end - (start + svc.profile.stops[j].arrive);
       // trip: the vehicle's id in the simulation (scheduler.js), to find it on the map.
       // (k, start: the trip itself, for its delays known later: ui/guide.js)
-      return { kind: 'ride', line: svc.line, svc, trip: `${svc.id}-${k}`, k, start, from, to, stops, wait: board - x.start, board, arrive: x.end, late };
+      return { kind: 'ride', line: svc.line, svc, trip: `${svc.id}-${k}`, k, start, from, to, stops, wait: board - x.start - (x.lift ?? 0), board, arrive: x.end, late, ...(x.lift ? { lift: x.lift } : {}) };
     });
 
     // A loop line's trip ends back at its first station, but in reality you stay on
@@ -174,7 +180,7 @@ export function createPlanner(network, services, { changeTime = CHANGE_TIME, tra
     // Walking to the first train or bus, the wait for it is time to spare.
     const first = rides[0];
     const leaveBy = first?.kind === 'ride' ? t0 + first.wait : first && !first.link ? Math.max(t0, t0 + first.wait - BUS.early) : t0 + 60;
-    return { legs, depart: t0, firstBoard, leaveBy, arrive: way.time, duration: way.time - t0, transfers: Math.max(0, rides.length - 1), points };
+    return { legs, depart: t0, firstBoard, leaveBy, arrive: way.time, duration: way.time - t0, transfers: Math.max(0, rides.length - 1), points, ...(way.lift ? { lift: way.lift } : {}) };
   }
 
   // A station no step-free line stops at, as a place at its door ({ lat, lng, label, station }).
@@ -201,7 +207,12 @@ export function createPlanner(network, services, { changeTime = CHANGE_TIME, tra
       const near = api.planBetween(start, placeOf(to), t, opts);
       return near && (!plan || near.arrive < plan.arrive) ? near : plan;
     },
-    planBetween(from, to, t, { bike = false, crowd = null, avoid = null } = {}) {
+    planBetween(from, to, t, { bike = false, crowd = null, avoid = null, inside = false, shut = null } = {}) {
+      if (shut) {
+        const [full, not] = [crowd, avoid];
+        crowd = (svc, i) => (shut.stretch(svc, i) ? Infinity : (full?.(svc, i) ?? 0));
+        avoid = (id, code) => shut.station(id, code) || Boolean(not?.(id, code));
+      }
       if (stepFree) {
         bike = false;
         from = doorOf(from);
@@ -221,7 +232,7 @@ export function createPlanner(network, services, { changeTime = CHANGE_TIME, tra
         if (secs < Infinity) own = { kind, secs };
       }
       const start = isPoint(from) ? around(from, bike) : from;
-      const way = search.run(start, t, { ...(isPoint(to) ? { egress: around(to, bike), goal: to } : { to }), bound: own ? t + own.secs : Infinity, crowd, avoid });
+      const way = search.run(start, t, { ...(isPoint(to) ? { egress: around(to, bike), goal: to } : { to }), bound: own ? t + own.secs : Infinity, crowd, avoid, inside });
       let plan = way ? toPlan(way, t) : null;
       if (own && !way) {
         // (all: the whole way, points.js legStreetPath)
@@ -236,9 +247,9 @@ export function createPlanner(network, services, { changeTime = CHANGE_TIME, tra
     },
     reach: (from, t, maxSeconds) => timesOf(api.reachAll(from, t, maxSeconds)),
     // (from may be a point: then times are from there, walking to the first station)
-    reachAll(from, t, maxSeconds = 2 * 3600) {
-      const start = shutAt(from, t) ? placeOf(from) : from;
-      return search.all(isPoint(start) ? around(start, false) : start, t, { maxSeconds });
+    reachAll(from, t, maxSeconds = 2 * 3600, { avoid = null } = {}) {
+      const start = doorOf(shutAt(from, t) ? placeOf(from) : from);
+      return search.all(isPoint(start) ? around(start, false) : start, t, { maxSeconds, avoid: avoid && ((id, code) => id !== from && avoid(id, code)) });
     },
   };
   return api;

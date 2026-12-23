@@ -19,17 +19,20 @@ export function createReachMap(hub) {
     get accessBuf() { return accessBuf; }, set accessBuf(v) { accessBuf = v; },
   });
   const {
-    clock, map, minuteNow, network, pastYear, planner,
+    clock, map, minuteNow, network, pastYear, plannerFor,
   } = hub;
 
   // ---- Travel-time map from a station (recomputed each simulated minute) ----
-  let reach = null; // { id, minute, all (planner.reachAll), times: Map(stationId -> seconds) }
+  // (step-free, and round the lifts out of order, as the route planner is: ui/panel/routeWays.js)
+  let reach = null; // { id, stepFree, avoid, minute, all (planner.reachAll), times: Map(stationId -> seconds) }
   function reachFrom(id) {
     const minute = minuteNow();
+    const stepFree = Boolean(hub.panel?.stepFree());
+    const avoid = hub.panel?.avoiding() ?? null;
     // (made again once the buses are in)
-    if (reach?.id === id && reach.minute === minute && reach.all.net === busNet()) return reach;
-    const all = planner.reachAll(id, clock.time);
-    return (reach = { id, minute, all, times: timesOf(all) });
+    if (reach?.id === id && reach.stepFree === stepFree && reach.avoid === avoid && reach.minute === minute && reach.all.net === busNet()) return reach;
+    const all = plannerFor({ stepFree }).reachAll(id, clock.time, undefined, { avoid });
+    return (reach = { id, stepFree, avoid, minute, all, times: timesOf(all) });
   }
   function reachTimes(id) {
     return reachFrom(id).times;
@@ -38,7 +41,7 @@ export function createReachMap(hub) {
     if (hub.panel?.view().kind !== 'reach' || !reach) return null;
     if (station.id === reach.id) return tr('Start');
     const s = reach.times.get(station.id);
-    if (s === undefined) return tr('Over 2 hours away');
+    if (s === undefined) return tr(reach.stepFree ? 'Over 2 hours away, or not step-free' : 'Over 2 hours away');
     let note = tr('{n} min from {name}', { n: Math.max(1, Math.round(s / 60)), name: network.stations.get(reach.id).name });
     if (hub.whatIf) {
       const saved = hub.whatIf.reachSaved(reach.id).get(station.id);
@@ -53,16 +56,15 @@ export function createReachMap(hub) {
   // data/access.bin, fetched once the map is up) ----
   let accessCells = null;
   let accessBuf = null; // its bytes, for the access map in the worker
-  let accessMemo = null; // { id, minute, net, value: { now, base } }
+  let accessMemo = null; // { all (what it was worked out from), value: { now, base } }
   function accessFrom(id) {
     if (!accessCells) return null;
-    const minute = minuteNow();
-    const net = busNet();
-    if (accessMemo?.id === id && accessMemo.minute === minute && accessMemo.net === net) return accessMemo.value;
+    const { all: reached } = reachFrom(id);
+    if (accessMemo?.all === reached) return accessMemo.value;
     const curve = (stations, all) => accessCurve(accessCells, linkCells(accessCells, stations, all.net), all, network.stations.get(id));
-    const now = curve(network.stations, reachFrom(id).all);
+    const now = curve(network.stations, reached);
     const base = hub.whatIf ? curve(hub.whatIf.baseStations, hub.whatIf.reachBase(id)) : null;
-    accessMemo = { id, minute, net, value: { now, base } };
+    accessMemo = { all: reached, value: { now, base } };
     return accessMemo.value;
   }
   // A station's share on the access map, for its name on the map.

@@ -16,6 +16,9 @@
 // streets is far longer than the straight line (DETOUR: most likely joined to the wrong street,
 // across the tracks from its entrances) is reckoned straight, as is everything when the point
 // is far from any street.
+// onFoot(stations, point) -> [{ id, metres, seconds, street? }], nearest first: every station up to
+//   STREET_FAR away along the streets, or all of the point's side in a straight line (where there is
+//   none, or before the streets are loaded): Near me.
 // allTheWay(a, b, kind, far, free) -> { metres, seconds, street } | null: on foot ('walk', up to
 //   far = WALK_FAR in a straight line) or by bicycle ('bike', BIKE_ALL_FAR) from one place to
 //   another.
@@ -86,6 +89,15 @@ export function walkLinks(stations, point, free = false) {
   const far = near && alongStreets(stations, point, STREET_FAR, free);
   if (far?.length) return far.slice(0, WALK_MORE).map(walkOf);
   return free && near ? [] : straightWalkLinks(stations, point);
+}
+
+export function onFoot(stations, point) {
+  const near = alongStreets(stations, point, STREET_FAR);
+  if (near?.length) return near.map(walkOf);
+  return [...stations.values()].filter((s) => sameSide(point, s)).map((s) => {
+    const metres = metresBetween(point, s);
+    return { id: s.id, metres, seconds: walkSeconds(metres) };
+  }).sort((a, b) => a.metres - b.metres);
 }
 
 function straightWalkLinks(stations, point) {

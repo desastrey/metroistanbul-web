@@ -56,7 +56,8 @@ export function createRouteWays(hub) {
   }
 
   // ---- Step-free: no steps on the way, for a wheelchair, a pushchair or a heavy suitcase ----
-  function stepFreeRow() {
+  // (One choice for the route, the meeting point and the travel times; changed: what to do then.)
+  function stepFreeRow(changed = replan) {
     const pick = (on) =>
       h('button', {
         type: 'button', className: `btn${route.stepFree === on ? ' on' : ''}`, ariaPressed: String(route.stepFree === on),
@@ -66,7 +67,7 @@ export function createRouteWays(hub) {
           try {
             localStorage.setItem(ROUTE_STEP_FREE_KEY, on ? '1' : '0');
           } catch {}
-          replan();
+          changed();
         },
       }, signed(on ? t('♿ Step-free') : t('Any way')));
     return h('div', { className: 'route-access' },
@@ -82,7 +83,14 @@ export function createRouteWays(hub) {
   }
   // The lifts out of order now on a step-free journey's way, and going round their stations
   // (planner.js avoid), as long as the app knows of any.
-  const avoiding = () => (route.stepFree && route.avoidLifts ? liftsToAvoid(facilities(), equipment(), lineLabel) : null);
+  // (the same function until the list is another: the travel times are kept with it)
+  let lifts = { facilities: null, equipment: null, avoid: null };
+  function avoiding() {
+    if (!route.stepFree || !route.avoidLifts) return null;
+    const of = { facilities: facilities(), equipment: equipment() };
+    if (lifts.facilities !== of.facilities || lifts.equipment !== of.equipment) lifts = { ...of, avoid: liftsToAvoid(of.facilities, of.equipment, lineLabel) };
+    return lifts.avoid;
+  }
   function setAvoidLifts(on) {
     route.avoidLifts = on;
     replan();
@@ -112,7 +120,7 @@ export function createRouteWays(hub) {
   // What a step-free journey leaves out and can't know.
   const stepFreeAbout = (plan) =>
     plan.stepFree
-      ? h('p', { className: 'p-note muted' }, t('Step-free: walks along streets and paths without steps or escalators (OpenStreetMap; steps with a wheelchair ramp mapped on them count as step-free), and only lines boarded without steps. Left out: T2 and T3 (heritage trams with steps), the private motorboats (boarded over the side) and the cable cars (not known). OpenStreetMap has elevators at or beside every metro and Marmaray station; İETT’s buses and Şehir Hatları’s ferries are counted. Elevators out of order are known only at Metro İstanbul’s stations; slopes, curbs and the gap to the train aren’t known.'))
+      ? h('p', { className: 'p-note muted' }, t('Step-free: walks along streets and paths without steps or escalators (OpenStreetMap; steps with a wheelchair ramp mapped on them count as step-free), and only lines boarded without steps. Left out: T2 and T3 (heritage trams with steps), the private motorboats (boarded over the side) and the cable cars (not known). OpenStreetMap has elevators at or beside every metro and Marmaray station; İETT’s buses and Şehir Hatları’s ferries are counted. The elevators’ time is an estimate: about a minute and a half between the street and a platform, three at the deepest stations, and half of that at a change. Elevators out of order are known only at Metro İstanbul’s stations; slopes, curbs and the gap to the train aren’t known.'))
       : null;
 
   // ---- Flights: to an airport by a departure time, from one after landing ----

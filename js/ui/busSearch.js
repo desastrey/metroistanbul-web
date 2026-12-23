@@ -5,10 +5,10 @@
 //   first), or by two or more words of the name ("kadıköy taksim"), those with the most buses first
 // findStops(query, limit) -> [{ stop, name, lat, lng, count, score }]: stops by name, those of one
 //   name close together as one (stop: the one with the most lines; count: how many); score as
-//   matchScore's (0 starts with it, 1 a word does, 2 anywhere)
+//   matchScore's (topbar.js)
 
 import { busNet, busTitle } from '../sim/busnet.js';
-import { fold, matchScore } from './topbar.js';
+import { fold, matchScore, NO_MATCH } from './topbar.js';
 
 const TOGETHER = 450; // m between the stops of one name that count as one place
 
@@ -81,7 +81,7 @@ export function findStops(query, limit = 3) {
   const found = [];
   for (const x of ix.names) {
     const score = matchScore(x.key, x.words, q);
-    if (score >= 0) found.push([x.key === q ? -0.5 : score, x]);
+    if (score !== NO_MATCH) found.push([score, x]);
   }
   found.sort((a, b) => a[0] - b[0] || a[1].key.length - b[1].key.length || b[1].stops.length - a[1].stops.length);
   const out = [];

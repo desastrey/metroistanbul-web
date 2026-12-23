@@ -351,6 +351,9 @@ export function createSidePanel(root, ctx, handlers) {
         // (round the lifts out of order: they may be other ones now)
         if (hub.route.stepFree && hub.route.avoidLifts && !ctx.isGuiding?.() && !ctx.isPlaying?.() && hub.route.avoidAt !== (hub.equipment()?.at ?? null)) hub.replan(true);
         else patch(liveEl, hub.renderRouteLive());
+      } else if (view.kind === 'reach' && hub.route.stepFree) {
+        patch(liveEl, hub.renderReachLive(view.station));
+        if (hub.route.avoidLifts) handlers.onReachSteps?.();
       }
     },
     // Home, work, a favourite station or the last searches changed (data/saved.js).
@@ -400,7 +403,8 @@ export function createSidePanel(root, ctx, handlers) {
     streetsReady() {
       hub.meet.cache?.clear();
       if (view.kind === 'route') hub.replan(true);
-      else if (view.kind === 'meet' && liveEl) patch(liveEl, hub.renderMeetLive());
+      else if (view.kind === 'meet' && liveEl) hub.recomputeMeet(true);
+      else if (view.kind === 'near') show({ ...view, stations: ctx.stationsNear(view.here) });
     },
     // İETT's bus lines are in (main.js, sim/busnet.js): plan again with them.
     busesReady() {
@@ -417,7 +421,7 @@ export function createSidePanel(root, ctx, handlers) {
       patch(liveEl, hub.renderRouteLive());
       hub.showCarWay();
     },
-    route: () => ({ from: hub.route.from, to: hub.route.to, vias: hub.viaIds(), stepFree: hub.route.stepFree, park: hub.route.park }),
+    route: () => ({ from: hub.route.from, to: hub.route.to, vias: hub.viaIds(), stepFree: hub.route.stepFree, park: hub.route.park, when: hub.route.when }),
     // The end of the route still to choose ('from', 'to'), or null.
     routeOpenEnd: () => (!hub.route.from ? 'from' : !hub.route.to ? 'to' : null),
     // The end whose box has the cursor ('from', 'to'), or null.
@@ -427,9 +431,17 @@ export function createSidePanel(root, ctx, handlers) {
     routeEndFor: (focused) => hub.routeEndFor(focused),
     // Put a point or station at one end of the route.
     setRouteEnd: (key, end) => hub.setEndpoint(key, end),
+    // Step-free only: the one choice of the route planner, the meeting point and the travel times.
+    // (on: a shared link's, not remembered)
+    stepFree: () => hub.route.stepFree,
+    setStepFree: () => (hub.route.stepFree = true),
+    // Whether a line isn't to be boarded or left at a station, its lifts out of order (planner.js avoid), or null.
+    avoiding: () => hub.avoiding(),
     reachMode: () => (ctx.whatIf ? hub.reachMode : 'time'),
     // Where each person starts: station ids and points.
     meetIds: () => hub.meet.ids.filter(Boolean),
+    // The meeting place chosen (a station's id or a place's), and when (s into the day; null: now).
+    meetChoice: () => ({ place: hub.meet.focus, at: hub.meet.when.mode === 'at' ? hub.meet.when.at : null }),
     // Someone's start is still to choose (a click on the map puts a point there).
     meetOpen: () => hub.meet.ids.some((x) => !x),
     // Put a clicked station or point in the next empty person (or add one, or replace the last).
