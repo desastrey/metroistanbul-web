@@ -80,15 +80,22 @@ export const STUDENT_FARES = {
 // ride and an airport bus take more than one boarding (the bands' third number,
 // `AIRPORT_BUSES`); the refund reader gives back the rest of the most one could ride, as it
 // does with money.
+// From 1 January 2027 the student one is 200 TL, a boarding a lira (the Assembly's December 2026
+// session, unanimously: Milli Gazete 17.12.2026, Bianet 18.12.2026; nothing else in the tariff was
+// said to change).
 export const MONTHLY_PASS = { full: { price: 3628, limit: 180 }, student: { price: 653, limit: 200 } };
+export const NEW_PASS = { from: '2027-01-01', student: { price: 200, limit: 200 } };
+// The pass of a card on a date ("YYYY-MM-DD").
+export const passOn = (card, day = todayInIstanbul()) => (day >= NEW_PASS.from ? NEW_PASS[card] : null) ?? MONTHLY_PASS[card] ?? MONTHLY_PASS.full;
 
 // A journey made on `days` days a month, there (fare: fareOf) and, given `back` (fareBack), back
 // again: paying each time, against a monthly pass.
 // -> { trips, payEach, pass, price, limit, used (the pass's boardings it takes a month), over
 //    (those past its limit, paid as usual, at what its boardings cost on average), extra (what
 //    the pass doesn't cover, paid on top), multi (some boarding takes more than one) }
-export function monthCost(fare, back, days, card = 'full') {
-  const P = MONTHLY_PASS[card] ?? MONTHLY_PASS.full;
+// day: the date it is for (the pass's price then).
+export function monthCost(fare, back, days, card = 'full', day = todayInIstanbul()) {
+  const P = passOn(card, day);
   const ways = back ? [fare, back] : [fare];
   let limits = 0;
   let covered = 0;
@@ -150,12 +157,14 @@ export const isFree = (line, day = todayInIstanbul()) => Boolean(line?.freeUntil
 //   noDiscount: a line that takes no transfer, boarded where another would have been one;
 //   a distance fare also has charged (what the gate takes), refund (what the refund reader gives
 //   back on the way out) and night (the Metrobüs between 01:00 and 06:00: no refund).
-// card: 'full' or 'student' (FARE_CARDS). day: the date it is for (lines free for now), or null for
-// the usual fares.
-export function fareOf(plan, card = 'full', day = todayInIstanbul()) {
+// card: 'full' or 'student' (FARE_CARDS). day: the date it is for (lines free for now, public
+// holidays), or null for the usual fares. Without one it is for a day of an ordinary week, now: the
+// lines free today, but no holiday, though today may be one.
+export function fareOf(plan, card = 'full', day = undefined) {
   const F = FARE_CARDS[card] ?? FARES;
   const out = [];
   const freeDay = Boolean(day) && holidayOn(day)?.free === true;
+  if (day === undefined) day = todayInIstanbul();
   let windowFrom = -Infinity;
   let used = 0; // discounted transfers in this window
   let lastCode = null;
@@ -218,7 +227,7 @@ export function fareOf(plan, card = 'full', day = todayInIstanbul()) {
 // The same way back: its legs the other way round, each as long before the end as it was after
 // the start (so the transfer window and the Metrobüs's night work out alike). It can cost
 // something else: which line comes first decides which boarding is a transfer.
-export function fareBack(plan, card = 'full', day = todayInIstanbul()) {
+export function fareBack(plan, card = 'full', day = undefined) {
   const mirror = plan.depart + plan.arrive;
   const legs = plan.legs
     .slice()

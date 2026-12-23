@@ -1,6 +1,8 @@
 // Display names shared by the UI.
 
-import { lang, t } from './i18n.js';
+import { formatClock } from '../sim/clock.js';
+import { windowEnd } from '../sim/scheduler.js';
+import { lang, t, weekdayShort } from './i18n.js';
 
 export { textOn } from '../model/color.js';
 
@@ -32,6 +34,21 @@ export const vehiclesName = (type) => t(PLURAL[vehicleKey(type)] ?? `${vehicleKe
 
 // A depot (data/depots.json): "Seyrantepe depot"; the Metrobüs's have no tracks: "Edirnekapı garage".
 export const depotName = (depot) => t(depot.tracks?.length ? '{name} depot' : '{name} garage', { name: depot.name });
+
+// When a closure for part of the time is (data/closures.js): "Weekends 22:00–06:00", "Mon, Wed, all day",
+// "22:00–06:00 every day"; "All day" for one that isn't.
+export const WEEKEND = [5, 6];
+export const WORKDAYS = [0, 1, 2, 3, 4];
+export function closedWhen({ hours, days }) {
+  if (!days) return hours ? t('{from}–{to} every day', { from: hours[0], to: hours[1] }) : t('All day');
+  const on = String(days) === String(WEEKEND) ? t('Weekends') : String(days) === String(WORKDAYS) ? t('Weekdays') : days.map(weekdayShort).join(', ');
+  return hours ? `${on} ${hours.join('–')}` : t('{days}, all day', { days: on });
+}
+// When it opens again, by its window, from time now on: "06:00", or with the day where that isn't within a day.
+export function opensAt(window, now) {
+  const end = windowEnd(window, now);
+  return (end - now > 86400 ? `${weekdayShort(((Math.floor(end / 86400) % 7) + 7) % 7)} ` : '') + formatClock(end).slice(0, 5);
+}
 
 // "now", "45 s", "3 min"
 export function formatEta(seconds) {

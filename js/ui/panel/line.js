@@ -180,7 +180,7 @@ export function createLineView(hub) {
         ),
         h('p', { className: 'p-note muted' }, serviceHoursText(patterns[0])),
         holidayPanel.note(ctx.now()) ? h('p', { className: 'p-note' }, holidayPanel.note(ctx.now())) : null,
-        isFree(line) ? h('p', { className: 'p-note' }, t('Free to ride for now; last day {date}.', { date: hub.dayAndMonth(line.freeUntil) })) : null,
+        isFree(line, ctx.dateOf?.(ctx.now()) ?? undefined) ? h('p', { className: 'p-note' }, t('Free to ride for now; last day {date}.', { date: hub.dayAndMonth(line.freeUntil) })) : null,
         line.stepFree ? null : h('p', { className: 'p-note muted' }, t('Not in step-free journeys: {why}', { why: t(line.stepFreeNote ?? 'not known whether it is step-free.') })),
       ),
       marey.el,

@@ -20,6 +20,7 @@
 //   crowdDay(d)                 its passengers, an index of data/ridership.json's kinds of day
 //   dayKey(d)                   the same for two days that run alike, in the same month (for results
 //                               kept by kind of day)
+//   setDaysApart(on)            every day of the week is one of its own in dayKey (a closure on some days)
 
 import { addDays, daysBetween, HOLIDAYS, holidayOn } from '../data/holidays.js';
 
@@ -28,6 +29,8 @@ const CROWDS = { bayram: 3, national: 4, eve: 5, sunday: 2 };
 const NUMBERS = { weekday: 0, friday: 0, saturday: 1, sunday: 2 };
 
 let state = { monday: null, list: HOLIDAYS, month: null };
+let apart = false;
+export const setDaysApart = (on) => (apart = on);
 let known = new Map(); // day -> its holiday or null
 let months = new Map(); // day -> its month (asked for each passenger who sets off: working it out from the date took a quarter of their time)
 
@@ -71,6 +74,6 @@ export const crowdDay = (d) => CROWDS[holidayOf(d)?.crowd] ?? NUMBERS[DAY_KINDS[
 export function dayKey(d) {
   const h = holidayOf(d);
   const month = monthOf(d);
-  const kind = h ? `${runsAs(d)}|${nightAs(d)}|${h.crowd ?? ''}|${h.night ? 'night' : ''}` : NUMBERS[DAY_KINDS[weekday(d)]] === 0 ? 'wd' : String(weekday(d));
+  const kind = h ? `${runsAs(d)}|${nightAs(d)}|${h.crowd ?? ''}|${h.night ? 'night' : ''}${apart ? `|${weekday(d)}` : ''}` : NUMBERS[DAY_KINDS[weekday(d)]] === 0 && !apart ? 'wd' : String(weekday(d));
   return month === null ? kind : `${kind}|${month}`;
 }

@@ -3,7 +3,7 @@
 // and taken back when Metro İstanbul no longer lists the line.
 //
 // A closure loads the page again, so what is to be taken back is kept for the browser session:
-// [{ name: 'M2', at: when it was tried (ms), key: the closure's (without its hours) }]. Delays are
+// [{ name: 'M2', at: when it was tried (ms), key: the closure's (without its hours and days) }]. Delays are
 // the page's own: gone when it loads again, like a breakdown.
 
 import { closureKey } from '../data/closures.js';
@@ -12,7 +12,7 @@ import { t as tr } from '../ui/i18n.js';
 const STORE = 'metroistanbul.tried';
 const CHECK = 60 * 1000;
 const MOST = 86400; // s: how long delays go on if nobody ends them
-const keyOf = (c) => closureKey({ ...c, hours: null });
+const keyOf = (c) => closureKey({ ...c, hours: null, days: null });
 
 export function createLiveFaults(hub) {
   // What the other parts use of this one.

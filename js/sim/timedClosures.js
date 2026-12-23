@@ -1,5 +1,6 @@
-// Closures for part of the day: a station or a stretch of line shut between two times every
-// day (a night's engineering works, a fault of a few hours; &closed=M2:taksim~osmanbey@2200-0600).
+// Closures for part of the day or of the week: a station or a stretch of line shut between two times,
+// every day or on some days (a night's engineering works, a weekend's, a fault of a few hours;
+// &closed=M2:taksim~osmanbey@2200-0600, or @d67 for all of Saturday and Sunday).
 //
 // Closed all day, a line is split before the network is built (data/closures.js). For some hours
 // it stays whole, and its timetable changes instead. Every trip that would be on the closed
@@ -10,6 +11,10 @@
 // patterns are: passengers take whichever goes their way, and the map, the departure lists and the
 // route planner show them as they are. A loop line with a stretch shut doesn't run at all then.
 //
+// On some days only, a service keeps all its departures, and so do the parts: which of them run on a day
+// is asked by its date (scheduler.js scheduledStarts). A day closed whole goes from DAY_BREAK to
+// DAY_BREAK, not from midnight: the night's last trains are still the day before's.
+//
 // On a service: starts (its departures without the trips taken out), allStarts (with them), when
 // (scheduler.js cancelledAt: the conditions on a trip's start), part: true on the parts; on a
 // stop, via: [station ids] passed without stopping before the next one.
@@ -18,11 +23,11 @@
 //   services: those and the parts (the parts last), applied, skipped: [{ closure, reason }],
 //   activeAt(t): the closures in force, key(t): a string for that set ('' for none),
 //   isShut(id, t): no train stops at the station then (closed, or all its lines are),
-//   everShut(id, a, b): at some time between a and b,
+//   everShut(id, a, b): at some time between a and b, everActive(a, b): any of them,
 //   substitute(id, t): where its passengers go meanwhile, { id, seconds } or null,
 //   blockedAt(t): what the router leaves out then (routing.js without): [[dirKey, station id]],
 //     and ['', id] for a station nothing stops at }
-// closures: [{ station } | { line, a, b }, each with hours: ['22:00', '06:00'] ].
+// closures: [{ station } | { line, a, b }, each with hours: ['22:00', '06:00'], days: [5, 6] or both ].
 
 import { nearestOpen } from '../data/closures.js';
 import { DAY, insideWindow, refreshGeometry } from './scheduler.js';
@@ -34,11 +39,18 @@ const hm = (s) => {
 const mod = (x) => ((x % DAY) + DAY) % DAY;
 const KINDS = ['weekday', 'friday', 'saturday', 'sunday'];
 
-// A closure's hours as { from, len } in seconds of the day ('22:00' to '06:00': past midnight).
-export function windowOf(hours) {
-  const from = hm(hours[0]);
-  return { from, len: mod(hm(hours[1]) - from) || DAY };
+export const DAY_BREAK = '05:00'; // after the night's last trains, before the morning's first
+
+// A closure's hours and days as { from, len, days? }, in seconds of the day ('22:00' to '06:00': past midnight).
+export function windowOf({ hours, days }) {
+  const [a, b] = hours ?? [DAY_BREAK, DAY_BREAK];
+  const from = hm(a);
+  return { from, len: mod(hm(b) - from) || DAY, ...(days ? { days } : {}) };
 }
+// The window of a trip's start: `earlier` before w, and longer by `more`.
+const startsIn = (w, earlier, more) => ({ ...w, from: w.from - earlier, len: w.days ? w.len + more : Math.min(DAY, w.len + more) });
+// Whether a departure at x (s of a day of some kind) can be in it.
+const mayBeIn = (when, x) => insideWindow({ from: when.from, len: when.len }, x);
 
 const filterStarts = (starts, keep) => Object.fromEntries(KINDS.map((kind) => [kind, starts[kind].filter(keep)]));
 const shiftStarts = (starts, by) => Object.fromEntries(KINDS.map((kind) => [kind, starts[kind].map((x) => x + by)]));
@@ -66,7 +78,7 @@ export function applyTimedClosures(network, services, closures) {
       stops.push({ station, x: station.x, y: station.y, arrive: old[i].arrive - shift, depart: old[i].depart - shift, ...(via && i < b ? { via: [...via] } : {}) });
     }
     if (stops.length < 2) return;
-    const starts = shiftStarts(filterStarts(svc.starts, (x) => insideWindow(when, x)), shift);
+    const starts = shiftStarts(filterStarts(svc.starts, (x) => mayBeIn(when, x)), shift);
     if (!KINDS.some((kind) => starts[kind].length)) return;
     const n = (numbers.get(svc.dirKey) ?? 0) + 1;
     numbers.set(svc.dirKey, n);
@@ -77,7 +89,7 @@ export function applyTimedClosures(network, services, closures) {
       starts,
       allStarts: shiftStarts(svc.allStarts ?? svc.starts, shift),
       midnight: (svc.midnight ?? DAY) + shift,
-      when: [...(svc.when ?? []), { ...when, inside: true }].map((w) => ({ ...w, from: mod(w.from + shift) })),
+      when: [...(svc.when ?? []), { ...when, inside: true }].map((w) => ({ ...w, from: w.from + shift })),
       profile: { stops, duration: stops.at(-1).depart },
       stopIndex: new Map(stops.map((s, i) => [s.station.id, i])),
       terminus: stops.at(-1).station,
@@ -89,7 +101,7 @@ export function applyTimedClosures(network, services, closures) {
   function without(svc, when) {
     const trimmed = {
       ...svc,
-      starts: filterStarts(svc.starts, (x) => !insideWindow(when, x)),
+      starts: when.days ? { ...svc.starts } : filterStarts(svc.starts, (x) => !insideWindow(when, x)),
       allStarts: svc.allStarts ?? svc.starts,
       when: [...(svc.when ?? []), { ...when, inside: false }],
     };
@@ -104,7 +116,7 @@ export function applyTimedClosures(network, services, closures) {
       const s = stops.findIndex((x) => x.station.id === id);
       if (s < 0) continue;
       const end = stops.length - 1;
-      const when = { from: mod(w.from - stops[s].depart), len: Math.min(DAY, w.len + stops[s].depart - stops[s].arrive) };
+      const when = startsIn(w, stops[s].depart, stops[s].depart - stops[s].arrive);
       without(svc, when);
       // (A loop's first stop is its last one too.)
       const ends = stops[end].station.id === id;
@@ -120,7 +132,7 @@ export function applyTimedClosures(network, services, closures) {
       const { stops } = svc.profile;
       const end = stops.length - 1;
       if (line.loop) {
-        const when = { from: mod(w.from - stops[end].arrive), len: Math.min(DAY, w.len + stops[end].arrive) };
+        const when = startsIn(w, stops[end].arrive, stops[end].arrive);
         without(svc, when);
         continue;
       }
@@ -137,7 +149,7 @@ export function applyTimedClosures(network, services, closures) {
         q = k + 1;
       }
       if (p < 0 || !shut.size) continue;
-      const when = { from: mod(w.from - stops[q].arrive), len: Math.min(DAY, w.len + stops[q].arrive - stops[p].depart) };
+      const when = startsIn(w, stops[q].arrive, stops[q].arrive - stops[p].depart);
       without(svc, when);
       if (p > 0) part(svc, 0, p, when);
       if (q < end) part(svc, q, end, when);
@@ -145,7 +157,7 @@ export function applyTimedClosures(network, services, closures) {
   }
 
   for (const c of closures ?? []) {
-    const window = windowOf(c.hours);
+    const window = windowOf(c);
     if (c.station) {
       if (!network.stations.has(c.station)) {
         skipped.push({ closure: c, reason: 'no such station' });
@@ -229,5 +241,10 @@ export function applyTimedClosures(network, services, closures) {
     },
     substitute: (id, t) => at(t).shut.get(id) ?? null,
     blockedAt: (t) => at(t).blocked,
+    // Anything shut at some time between a and b? (Each closure's windows start once a day.)
+    everActive(a, b) {
+      for (let t = a; t < b; t += 600) if (keyAt(t) !== '') return true;
+      return false;
+    },
   };
 }

@@ -138,7 +138,19 @@ export function isExtraTrip(svc, k) {
   return plan.extra.has(plan.starts[k - day * TRIPS_PER_DAY]);
 }
 
+// Where a closure is for some days of the week only (svc.when with days), those of them that run on day d.
+const ofDays = new WeakMap(); // svc.when -> Map(departures -> [by day of the week])
 export function scheduledStarts(svc, d) {
+  const starts = startsByKind(svc, d);
+  if (!svc.when?.some((w) => w.days)) return starts;
+  let kept = ofDays.get(svc.when);
+  if (!kept) ofDays.set(svc.when, (kept = new Map()));
+  let week = kept.get(starts);
+  if (!week) kept.set(starts, (week = []));
+  const day = ((d % 7) + 7) % 7;
+  return (week[day] ??= starts.filter((x) => svc.when.every((w) => insideWindow(w, day * DAY + x) === w.inside)));
+}
+function startsByKind(svc, d) {
   const run = runsAs(d);
   const night = nightAs(d);
   const extra = holidayOf(d)?.night?.find((n) => n.lines.includes(svc.line.code)) ?? null;
@@ -166,7 +178,21 @@ export function scheduledStarts(svc, d) {
 // way finish). Every search below leaves them out; their trip numbers k stay as they are.
 // A closure for part of the day (timedClosures.js): svc.when = [{ from, len, inside }], the
 // times of day its trips set off at (inside: true) or don't (false), in seconds; all must hold.
-export const insideWindow = ({ from, len }, t) => timeOfDay(t - from) < len;
+// days: only the windows that start on these days of the week (0: Monday), counted from their own
+// midnight, so `from` can be before or past it, and one can be longer than a day.
+export function insideWindow({ from, len, days }, t) {
+  if (!days) return timeOfDay(t - from) < len;
+  const day = Math.floor((t - from) / DAY);
+  for (let n = 0; n * DAY < len; n++) if (t - from - (day - n) * DAY < len && days.includes((((day - n) % 7) + 7) % 7)) return true;
+  return false;
+}
+// When the window t is in is over, those following it at once included (null: t is in none).
+export function windowEnd(w, t) {
+  if (!insideWindow(w, t)) return null;
+  let end = t - timeOfDay(t - w.from) + w.len;
+  for (let n = 0; n < 7 && w.days && insideWindow(w, end); n++) end += DAY;
+  return end;
+}
 export function cancelledAt(svc, t) {
   if (svc.when && !svc.when.every((w) => insideWindow(w, t) === w.inside)) return true;
   const c = svc.cancel;

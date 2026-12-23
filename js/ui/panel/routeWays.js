@@ -3,7 +3,7 @@
 
 import { liftsOnTheWay, liftsToAvoid } from '../../data/facilities.js';
 import { bikeTrip, FUEL_PRICE, PARK_HOURS, PARK_MINUTES, parkingAt, TAXI, taxiTrip, TOLLS, transitCO2, walkTrip } from '../../sim/car.js';
-import { fareBack } from '../../sim/fares.js';
+import { fareBack, todayInIstanbul } from '../../sim/fares.js';
 import { MIN_WAY, parkFee, PD_HALF_UNTIL } from '../../sim/parkRide.js';
 import { isPoint, metresBetween } from '../../sim/points.js';
 import { DAY } from '../../sim/scheduler.js';
@@ -296,7 +296,7 @@ export function createRouteWays(hub) {
     const car = ctx.carTrip?.(a, b, plan.depart);
     const there = car && !car.none ? parkingAt(b, route.parkHours) : null;
     const whole = car && !car.none ? 2 * (car.fuel + car.toll) + (there?.fee ?? 0) : null;
-    const half = leg.park.pd && new Date().toISOString().slice(0, 10) <= PD_HALF_UNTIL;
+    const half = leg.park.pd && (fareDay(plan) ?? todayInIstanbul()) <= PD_HALF_UNTIL;
     const row = (label, parts, total, best) => h('li', { className: best ? 'best' : '' }, h('span', {}, label, h('small', { className: 'muted' }, parts.filter(Boolean).join(' + '))), h('strong', { className: 'num' }, roughTL(total)));
     return h('div', { className: 'park-cost' },
       h('div', { className: 'park-cost-head' }, ...tp('There and back, parked for {hours}', { hours: select })),

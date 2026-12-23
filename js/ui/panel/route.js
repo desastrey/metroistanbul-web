@@ -4,7 +4,7 @@ import { PEOPLE_COLORS } from '../../render/journeyPlayer.js';
 import { PARK_HOURS } from '../../sim/car.js';
 import { busNet } from '../../sim/busnet.js';
 import { BUS } from '../../sim/config.js';
-import { fareBack, fareOf, monthCost } from '../../sim/fares.js';
+import { fareBack, fareOf, monthCost, NEW_PASS, todayInIstanbul } from '../../sim/fares.js';
 import { fromPark, PARK } from '../../sim/parkRide.js';
 import { END, START } from '../../sim/planner.js';
 import { isPoint, onOwn, walkLinks } from '../../sim/points.js';
@@ -402,7 +402,9 @@ export function createRouteView(hub) {
     // for its first days at its usual fare)
     const there = fareOf(plan, fareCard, null);
     const back = month.both ? fareBack(plan, fareCard, null) : null;
-    const m = monthCost(there, back, month.days, fareCard);
+    const day = fareDay(plan) ?? todayInIstanbul();
+    const m = monthCost(there, back, month.days, fareCard, day);
+    const soon = day < NEW_PASS.from ? NEW_PASS[fareCard] : null;
     const free = [...new Set(plan.fare.legs.filter((x) => x.kind === 'free').map((x) => lineLabel(x.code)))];
     const trips = m.trips;
     const days = h('input', {
@@ -443,7 +445,9 @@ export function createRouteView(hub) {
         m.extra ? t('The pass isn’t valid on {lines}: {x} a month on top.', { lines: notCovered.join(', '), x: tl0(m.extra) }) : null,
         back ? t('The way back is the same way the other way round: {fare}.', { fare: tl(back.total) }) : null,
         free.length ? t('{lines} is counted at its usual fare.', { lines: free.join(', ') }) : null,
+        soon ? t('From {date} the pass is {x} a month.', { date: hub.dayAndMonth(NEW_PASS.from), x: tl0(soon.price) }) : null,
         t('Prices: İBB tariff of 20 July 2026.'),
+        fareCard === 'student' && !soon ? t('The pass: from {date}, by the Assembly’s decision of December 2026.', { date: hub.dayAndMonth(NEW_PASS.from) }) : null,
       ].filter(Boolean).join(' ')),
     );
   }

@@ -1,11 +1,12 @@
 // The overview's tools: closures, an event day, weather at sea, the crossings of the Bosphorus,
 // critical stretches and access to work.
 
+import { closedAt } from '../../data/closures.js';
 import { RIDERSHIP } from '../../sim/config.js';
 import { ASIA, EUROPE, MODES } from '../../sim/crossings.js';
 import { DAY, weekdayOf } from '../../sim/scheduler.js';
 import { monthName, t, tn, weekdayName } from '../i18n.js';
-import { formatCount, lineLabel, uniqueByLabel } from '../labels.js';
+import { closedWhen, formatCount, lineLabel, uniqueByLabel } from '../labels.js';
 import { readable } from '../chartKeys.js';
 import { announce } from '../keyboard.js';
 import { SVG_NS, dayWords, h, hhmm, patch, pct, rankBar, rowSummary } from './parts.js';
@@ -24,18 +25,19 @@ export function createOverviewTools(hub) {
     get crossMapAt() { return crossMapAt; }, set crossMapAt(v) { crossMapAt = v; },
   });
   const {
-    badge, busBadge, ctx, hourSpan, hoursPicker, lineByCode, liveDate, MIN_COUNTED, pad2, passengers, peakText, periodSpan, roundPeople, show, stat,
+    badge, busBadge, ctx, hourSpan, whenPicker, lineByCode, liveDate, MIN_COUNTED, pad2, passengers, peakText, periodSpan, roundPeople, show, stat,
     stationLink, stations, until24,
   } = hub;
 
   // "What if this were shut?": close the station, or the stretch to a neighbour on one of
-  // its lines (data/closures.js; the page is rebuilt with it), all day or for some hours.
-  let closeHours = null; // ['22:00', '06:00'], or null: all day
+  // its lines (data/closures.js; the page is rebuilt with it), all day or for some hours, every
+  // day or on some.
+  let closeWhen = {}; // { hours: ['22:00', '06:00'] or null: all day, days: [5, 6] or null: every day }
   function closeSection(station) {
     const c = ctx.closures;
     if (!c?.can()) return null;
     const original = (code) => code.replace(/P\d+$/, ''); // a line split by a closure
-    const close = (x) => c.close({ ...x, ...(closeHours ? { hours: closeHours } : {}) });
+    const close = (x) => c.close(closedAt(x, closeWhen));
     const buttons = [];
     for (const code of station.lines) {
       const line = lineByCode.get(code);
@@ -55,7 +57,7 @@ export function createOverviewTools(hub) {
       'section',
       {},
       h('h3', {}, t('Close for a what-if')),
-      hoursPicker(closeHours, (v) => (closeHours = v)),
+      whenPicker(closeWhen, (v) => (closeWhen = v)),
       h('div', { className: 'close-actions' },
         h('button', { type: 'button', className: 'btn', onclick: () => close({ station: station.id }) }, t('Close this station')),
         buttons,
@@ -585,8 +587,9 @@ export function createOverviewTools(hub) {
   function closuresSection() {
     const c = ctx.closures?.active();
     if (!c) return null;
-    const body = h('div', {}, h('p', { className: 'muted' }, t('Estimating…')));
-    Promise.resolve(c.impact()).then((r) => {
+    const today = weekdayName(weekdayOf(ctx.now()));
+    const body = h('div', {}, h('p', { className: 'muted' }, c.today() ? t('Estimating…') : t('Nothing is closed on {day}. Go to a day it is closed to see what it costs.', { day: today })));
+    if (c.today()) Promise.resolve(c.impact()).then((r) => {
       if (hub.view.kind !== 'overview') return;
       if (!r) {
         body.replaceChildren(h('p', { className: 'muted' }, t('Not enough trips to estimate.')));
@@ -626,14 +629,14 @@ export function createOverviewTools(hub) {
       h('h3', {}, t('Closed')),
       h('ul', { className: 'closed-list' },
         c.list.map((x) => {
-          let hours = x.hours;
+          let when = x;
           return h('li', {},
             h('span', { className: 'closed-x', ariaHidden: 'true' }, '✕'),
             h('span', {}, x.name,
               h('details', { className: 'closed-hours' },
-                h('summary', {}, x.hours ? t('{from}–{to} every day', { from: x.hours[0], to: x.hours[1] }) : t('All day')),
-                hoursPicker(hours, (v) => (hours = v)),
-                h('button', { type: 'button', className: 'btn btn-small', onclick: () => c.setHours(x.key, hours) }, t('Change the hours')),
+                h('summary', {}, closedWhen(x)),
+                whenPicker(when, (v) => (when = v)),
+                h('button', { type: 'button', className: 'btn btn-small', onclick: () => c.setWhen(x.key, when) }, t('Change the times')),
               )),
             h('button', { type: 'button', className: 'btn btn-small', onclick: () => c.reopen(x.key) }, t('Reopen')));
         }),

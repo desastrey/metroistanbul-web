@@ -6,7 +6,7 @@ import { carTrip } from './sim/car.js';
 import { SLOT } from './sim/loads.js';
 import { openProjects } from './data/scenario.js';
 import { drawnIndex, drawnProjects, encodeDrawn } from './data/drawn.js';
-import { applyClosures, applyServiceChanges, closureKey, encodeClosures, moveRidership } from './data/closures.js';
+import { applyClosures, applyServiceChanges, closureKey, encodeClosures, isTimed, moveRidership } from './data/closures.js';
 import { EVENTS } from './sim/events.js';
 import { SEA_WEATHER } from './sim/seaWeather.js';
 import { createEstimator } from './sim/estimates.js';
@@ -31,7 +31,7 @@ import { configureDispatch } from './sim/dispatch.js';
 import { signalLayer, flowLayer, gullLayer, shipLayer, walkerLayer } from './render/extras.js';
 import { createSimulation } from './sim/simulation.js';
 import { buildServices, insideWindow, nightMetroAfter } from './sim/scheduler.js';
-import { dateOf, dayKey, dayOf, hasDates, holidayOf, mondayOf, setCalendar, setCalendarMonth } from './sim/calendar.js';
+import { dateOf, dayKey, dayOf, hasDates, holidayOf, mondayOf, setCalendar, setCalendarMonth, setDaysApart } from './sim/calendar.js';
 import { holidayOn, holidaysFrom } from './data/holidays.js';
 import { createClock } from './sim/clock.js';
 import { BASE_SPAWN_RATE, SERVICE_HOURS, SPEEDS, WARMUP_SECONDS, WEEKDAYS } from './sim/config.js';
@@ -46,7 +46,7 @@ import { createPassengerSim } from './sim/passengers.js';
 import { createIncidents } from './sim/incidents.js';
 import { createControls } from './ui/controls.js';
 import { createSidePanel } from './ui/sidePanel.js';
-import { lineLabel, registerLineLabels } from './ui/labels.js';
+import { lineLabel, opensAt, registerLineLabels } from './ui/labels.js';
 import { lang, t as tr } from './ui/i18n.js';
 import { createBoard } from './ui/board.js';
 import { typing } from './ui/keyboard.js';
@@ -260,9 +260,9 @@ async function main() {
   // Closures: stations and stretches out of service, on top of any what-if lines. Lines
   // split there run as separate lines; passengers of a closed station walk to the nearest
   // open one (their boardings move there too).
-  // Those for part of the day leave the network whole: the timetable changes (sim/timedClosures.js).
-  const closures = past ? [] : linkState.closed.filter((c) => !c.hours);
-  const timedClosures = past ? [] : linkState.closed.filter((c) => c.hours);
+  // Those for part of the day or of the week leave the network whole: the timetable changes (sim/timedClosures.js).
+  const closures = past ? [] : linkState.closed.filter((c) => !isTimed(c));
+  const timedClosures = past ? [] : linkState.closed.filter(isTimed);
   let closure = null;
   let closed = null; // the panel's view of them (filled in once the simulation is set up)
   if (closures.length) {
@@ -572,6 +572,7 @@ async function main() {
   for (const svc of sim.services) if (dwell.has(svc.line.code)) svc.boarding = new Map();
   const dispatch = new Set([...requestedDispatch].filter((code) => dispatchable.has(code)));
   const { timed } = sim; // the closures for part of the day
+  setDaysApart(timed.applied.some((c) => c.days));
   for (const s of timed.skipped) console.warn(`Closure ${closureKey(s.closure)} ignored — ${s.reason}`);
   const closedNowAll = [...(closure?.applied ?? []), ...timed.applied]; // every closure in effect, all day or not
   const router = createRouter(network, sim.services); // passengers' route choice
@@ -1325,8 +1326,8 @@ async function main() {
         tryNow: (c, until) => hub.tryClosure(c, until),
         tryDelays: (d, until) => hub.tryDelays(d, until),
         isShut: (id, t) => timed.isShut(id, t),
-        // Those for part of the day: { name, hours, on (shut now), station, line, lines (a station's) }.
-        timed: () => timed.applied.map((c) => ({ ...c, name: closureName(c), on: insideWindow(c.window, clock.time), lines: c.station ? network.stations.get(c.station).lines : [] })),
+        // Those for part of the time: { name, hours, days, on (shut now), opens (when, then), station, line, lines (a station's) }.
+        timed: () => timed.applied.map((c) => ({ ...c, name: closureName(c), on: insideWindow(c.window, clock.time), opens: insideWindow(c.window, clock.time) ? opensAt(c.window, clock.time) : null, lines: c.station ? network.stations.get(c.station).lines : [] })),
       },
       following: () => hub.following,
       incidents,

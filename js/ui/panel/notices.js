@@ -4,8 +4,9 @@
 import { readDelay, readFault } from '../../data/faults.js';
 import { busNet } from '../../sim/busnet.js';
 import { DAY } from '../../sim/scheduler.js';
-import { lang, t, tn } from '../i18n.js';
-import { formatEta, incidentLabel, incidentPlace, lineLabel, textOn } from '../labels.js';
+import { DAY_BREAK } from '../../sim/timedClosures.js';
+import { lang, t, tn, weekdayName, weekdayShort } from '../i18n.js';
+import { closedWhen, formatEta, incidentLabel, incidentPlace, lineLabel, textOn, WEEKEND, WORKDAYS } from '../labels.js';
 import { byKeys } from '../keyboard.js';
 import { SVG_NS, h, hhmm, ico, patch, rowSummary, signed } from './parts.js';
 import { expose } from '../../share.js';
@@ -13,8 +14,8 @@ import { expose } from '../../share.js';
 export function createNotices(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
-    disruptions, facilitiesSection, fillLineNews, fillLive, fillLiveTile, header, hoursPicker, liveDate, liveNotice, liveSection, seaNotice,
-    seaRiskOf, shutNotice, spark, starButton, shareButton: (what, how) => shareButton(what, how), timedNotice, worksNotice,
+    disruptions, facilitiesSection, fillLineNews, fillLive, fillLiveTile, header, liveDate, liveNotice, liveSection, seaNotice,
+    seaRiskOf, shutNotice, whenPicker, spark, starButton, shareButton: (what, how) => shareButton(what, how), timedNotice, worksNotice,
   });
   expose(hub, {
     get badge() { return badge; },
@@ -144,8 +145,8 @@ export function createNotices(hub) {
     );
   }
 
-  // Closures for part of the day on these lines or at this station (sim/timedClosures.js): their
-  // hours, and whether it is shut now.
+  // Closures for part of the time on these lines or at this station (sim/timedClosures.js): their
+  // hours and days, and whether it is shut now.
   function timedNotice(codes, station = null) {
     const names = new Set(codes.map(lineLabel));
     const list = (ctx.closures?.timed() ?? []).filter((c) => (c.station ? c.station === station?.id || (!station && c.lines.some((code) => names.has(lineLabel(code)))) : names.has(lineLabel(c.line))));
@@ -153,20 +154,20 @@ export function createNotices(hub) {
     return h(
       'section',
       { className: 'disruptions works-notice' },
-      h('h3', {}, t('Closed for part of the day')),
-      list.map((c) => h('p', {}, h('strong', {}, c.name), ' · ', c.on ? t('closed now, until {time}', { time: c.hours[1] }) : t('closed {from}–{to}', { from: c.hours[0], to: c.hours[1] }))),
+      h('h3', {}, t('Closed at times')),
+      list.map((c) => h('p', {}, h('strong', {}, c.name), ' · ', c.on ? t('closed now, until {time}', { time: c.opens }) : c.days ? t('closed: {when}', { when: closedWhen(c) }) : t('closed {from}–{to}', { from: c.hours[0], to: c.hours[1] }))),
     );
   }
   // A journey from or to a station that is shut when it would be used (the planner goes by another).
   function shutNotice(plan) {
     const list = [[hub.route.from, plan.depart], [hub.route.to, plan.arrive]].filter(([id, at]) => typeof id === 'string' && ctx.closures?.isShut(id, at));
     if (!list.length) return null;
-    return h('section', { className: 'disruptions works-notice' }, h('h3', {}, t('Closed for part of the day')),
+    return h('section', { className: 'disruptions works-notice' }, h('h3', {}, t('Closed at times')),
       list.map(([id]) => h('p', {}, t('{name} is closed at that hour: the journey uses the stations around it.', { name: stations.get(id).name }))));
   }
   // All day or between two times, to choose for a closure: value ['22:00', '06:00'] or null;
-  // onChange(value) when it is changed.
-  function hoursPicker(value, onChange) {
+  // onChange(value) when it is changed. everyDay: say that it is so each day.
+  function hoursPicker(value, onChange, everyDay = true) {
     let last = value ?? ['22:00', '06:00'];
     const box = h('div', { className: 'hours-picker' });
     const draw = () => {
@@ -182,11 +183,39 @@ export function createNotices(hub) {
       });
       patch(box, [
         h('div', { className: 'seg', role: 'group', ariaLabel: t('When') }, seg(!value, t('All day'), null), seg(Boolean(value), t('Between two times'), last)),
-        ...(value ? [h('div', { className: 'hours-times' }, time(0, t('Closes at')), h('span', { ariaHidden: 'true' }, '–'), time(1, t('Opens at')), h('span', { className: 'muted' }, t('every day')))] : []),
+        ...(value ? [h('div', { className: 'hours-times' }, time(0, t('Closes at')), h('span', { ariaHidden: 'true' }, '–'), time(1, t('Opens at')), everyDay ? h('span', { className: 'muted' }, t('every day')) : null)] : []),
       ]);
     };
     draw();
     return box;
+  }
+  // The same with the days of the week: value { hours, days: [5, 6] or null for every day }.
+  const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+  function whenPicker(value, onChange) {
+    let { hours = null, days = null } = value ?? {};
+    const box = h('div', { className: 'days-picker' });
+    const set = (list) => {
+      days = list.length < 7 ? list : null;
+      draw();
+      onChange({ hours, days });
+    };
+    const draw = () => {
+      const on = days ?? EVERY_DAY;
+      const seg = (label, list) => h('button', { type: 'button', className: `seg-btn${String(on) === String(list) ? ' on' : ''}`, ariaPressed: String(String(on) === String(list)), onclick: () => set(list) }, label);
+      patch(box, [
+        h('div', { className: 'seg', role: 'group', ariaLabel: t('Days of the week') }, seg(t('Every day'), EVERY_DAY), seg(t('Weekends'), WEEKEND), seg(t('Weekdays'), WORKDAYS)),
+        h('div', { className: 'day-chips', role: 'group', ariaLabel: t('Which days') }, EVERY_DAY.map((d) => h('button', {
+          type: 'button', className: `day-chip${on.includes(d) ? ' on' : ''}`, ariaPressed: String(on.includes(d)), ariaLabel: weekdayName(d),
+          // (The last one stays: a closure on no day is none.)
+          onclick: () => { const next = EVERY_DAY.filter((x) => (x === d ? !on.includes(d) : on.includes(x))); if (next.length) set(next); },
+        }, weekdayShort(d)))),
+        days && (!hours || hours[1] < hours[0])
+          ? h('p', { className: 'p-note muted' }, hours ? t('Each closes in the evening of a day chosen and opens the next morning.') : t('Each day chosen is closed from {time} to {time} the next morning, so the night’s last trains still run.', { time: DAY_BREAK }))
+          : null,
+      ]);
+    };
+    draw();
+    return h('div', { className: 'when-picker' }, hoursPicker(hours, (v) => { hours = v; draw(); onChange({ hours, days }); }, false), box);
   }
 
   // ---- Metro İstanbul's lines right now (data/live.js): real, not the simulation's ----

@@ -1,11 +1,11 @@
 // Closures: shown on the map, listed in the banner and the overview.
 
-import { closureKey } from '../data/closures.js';
+import { closedAt, closureKey, isTimed } from '../data/closures.js';
 import { smoothSegs } from '../model/path.js';
 import { dayKey } from '../sim/calendar.js';
 import { insideWindow } from '../sim/scheduler.js';
 import { t as tr } from '../ui/i18n.js';
-import { lineLabel } from '../ui/labels.js';
+import { closedWhen, lineLabel, opensAt } from '../ui/labels.js';
 import { DAY, wrap } from './page.js';
 
 export function createClosuresMap(hub) {
@@ -21,7 +21,7 @@ export function createClosuresMap(hub) {
       ? w.passed.map((st) => ({ name: `${lineLabel(w.line)} ${st.name} · ${w.mark}`, label: st.name, at: bounds.project(st.lng, st.lat) }))
       : [{ name: `${lineLabel(w.line)} ${w.from} – ${w.to} · ${tr('out of service')}`, pts: w.stretch.map(([lng, lat]) => bounds.project(lng, lat)) }],
   );
-  const describeClosure = (c) => closureName(c) + (c.hours ? ` (${c.hours.join('–')})` : '');
+  const describeClosure = (c) => closureName(c) + (c.days ? ` (${closedWhen(c)})` : c.hours ? ` (${c.hours.join('–')})` : '');
   if (!closedNowAll.length && workMarks.length) map.showClosures(workMarks);
   if (closedNowAll.length) {
     const known = new Map(); // stations before the closures
@@ -63,7 +63,7 @@ export function createClosuresMap(hub) {
       if (was === null || quiet) return;
       const [before, after] = [was, key].map((k) => new Set(k.split(',').filter(Boolean)));
       const say = (n, text) => showToast(`${closureName(timed.applied[n])} · ${text}`);
-      for (const n of after) if (!before.has(n)) say(n, tr('closed until {time}', { time: timed.applied[n].hours[1] }));
+      for (const n of after) if (!before.has(n)) say(n, tr('closed until {time}', { time: opensAt(timed.applied[n].window, clock.time) }));
       for (const n of before) if (!after.has(n)) say(n, tr('open again'));
       incidentsChanged({ redraw: false }); // (journeys and travel times are worked out again)
     };
@@ -71,10 +71,15 @@ export function createClosuresMap(hub) {
 
     const impacts = new Map(); // day type -> estimate (a promise)
     hub.closed = {
-      list: closedNowAll.map((c) => ({ key: closureKey(c), name: closureName(c), text: describeClosure(c), hours: c.hours ?? null })),
+      list: closedNowAll.map((c) => ({ key: closureKey(c), name: closureName(c), text: describeClosure(c), hours: c.hours ?? null, days: c.days ?? null })),
       reopen: (key) => setClosures(closedNowAll.filter((c) => closureKey(c) !== key)),
-      // hours: ['22:00', '06:00'], or null for all day.
-      setHours: (key, hours) => setClosures(closedNowAll.map((c) => (closureKey(c) === key ? { ...c, hours: hours && hours[0] !== hours[1] ? hours : undefined } : c))),
+      // when: { hours: ['22:00', '06:00'] or null for all day, days: [5, 6] or null for every day }.
+      setWhen: (key, when) => setClosures(closedNowAll.map((c) => (closureKey(c) === key ? closedAt(c, when) : c))),
+      // Is anything closed at some time of the simulated day?
+      today() {
+        const dayStart = Math.floor(clock.time / DAY) * DAY;
+        return closedNowAll.some((c) => !isTimed(c)) || timed.everActive(dayStart, dayStart + DAY);
+      },
       reopenAll: () => setClosures([]),
       // Rough cost of the closures on the simulated day of the week (sim/closureImpact.js, in
       // the estimates worker): a promise of it, or of null; cached.

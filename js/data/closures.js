@@ -18,6 +18,8 @@
 // "<line code>:<station id>~<station id>":   closed=taksim,MARMARAY:sirkeci~yenikapi
 // and "@HHMM-HHMM" after one shuts it between those times only, every day (hours: ['22:00',
 // '06:00'], past midnight):   closed=M2:taksim~osmanbey@2200-0600
+// "d67" after them, or alone, is for some days of the week only (days: [5, 6], from Monday 0; in
+// the link from 1): taksim@2200-0600d67, taksim@d67. A night belongs to the day it starts on.
 // Those don't change the network: js/sim/timedClosures.js.
 //
 // applyClosures(data, tracks, closures, speeds) -> { data, tracks, applied, skipped, substitutes }
@@ -36,8 +38,16 @@ function metres(a, b) {
 }
 
 // hours: ['22:00', '06:00'], for a closure of part of the day.
-const hoursKey = (c) => (c.hours ? `@${c.hours.join('-').replaceAll(':', '')}` : '');
-export const closureKey = (c) => (c.station ? c.station : `${c.line}:${c.a}~${c.b}`) + hoursKey(c);
+const timesKey = (c) => (c.hours || c.days ? `@${c.hours ? c.hours.join('-').replaceAll(':', '') : ''}${c.days ? `d${c.days.map((d) => d + 1).join('')}` : ''}` : '');
+export const closureKey = (c) => (c.station ? c.station : `${c.line}:${c.a}~${c.b}`) + timesKey(c);
+
+// For part of the time only?
+export const isTimed = (c) => Boolean(c.hours || c.days);
+// A closure with these hours and days: none for all day (from a time to the same one) and every day.
+export function closedAt({ hours: _, days: __, ...where }, { hours, days } = {}) {
+  const some = [...new Set(days ?? [])].sort((a, b) => a - b);
+  return { ...where, ...(hours && hours[0] !== hours[1] ? { hours } : {}), ...(some.length && some.length < 7 ? { days: some } : {}) };
+}
 
 export function encodeClosures(list) {
   return list.map(closureKey).join(',');
@@ -49,12 +59,11 @@ export function decodeClosures(text) {
     const [part, times, more] = item.split('@');
     if (!part || more !== undefined) continue;
     const m = /^([^:~]+):([^:~]+)~([^:~]+)$/.exec(part);
-    const c = m ? { line: m[1], a: m[2], b: m[3] } : /^[^:~]+$/.test(part) ? { station: part } : null;
+    let c = m ? { line: m[1], a: m[2], b: m[3] } : /^[^:~]+$/.test(part) ? { station: part } : null;
     if (c && times !== undefined) {
-      const h = /^([01]\d|2[0-3])([0-5]\d)-([01]\d|2[0-3])([0-5]\d)$/.exec(times);
-      if (!h) continue;
-      // (From a time to the same one: all day.)
-      if (h[1] + h[2] !== h[3] + h[4]) c.hours = [`${h[1]}:${h[2]}`, `${h[3]}:${h[4]}`];
+      const h = /^(?:([01]\d|2[0-3])([0-5]\d)-([01]\d|2[0-3])([0-5]\d))?(?:d([1-7]+))?$/.exec(times);
+      if (!times || !h) continue;
+      c = closedAt(c, { hours: h[1] && [`${h[1]}:${h[2]}`, `${h[3]}:${h[4]}`], days: h[5] && [...h[5]].map((x) => x - 1) });
     }
     if (c && !out.some((x) => closureKey(x) === closureKey(c))) out.push(c);
   }
