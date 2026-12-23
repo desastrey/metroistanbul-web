@@ -576,6 +576,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   const reachLayer = el('g', { class: 'reach' });
   const accessLayer = el('g', { class: 'access' }); // the access map (showAccess)
   const homesLayer = el('g', { class: 'access-homes' }); // where people live, by it (showHomes)
+  const reachGroundLayer = el('g', { class: 'access-homes' }); // … or how long it takes to them (showReachGround)
   const stationLayer = el('g', { class: 'stations' });
   // Geographic map: dotted walks only within one station complex. The diagram
   // shows all walks, joining nearby stations with a bar unless one is a pier.
@@ -631,7 +632,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   }
   // The ground as something to press in the 3D view, where the map itself isn't drawn (css .gl).
   const groundHit = el('rect', { class: 'ground-hit', ...wide });
-  svg.append(defs, groundHit, waterLayer, diagramSea, diagramNames, placeLayer, landmarkLayer, lightLayer, homesLayer, ringLayer, heatLayer, busLayer, constructionLayer, loadLayer, glowLayer, walkLayer, lineLayer, closureLayer, criticalLayer, flowLayer, hitLayer, accessLayer, reachLayer, carLayer, routeLayer, routeEndLayer, stationLayer, parkLayer, draftLayer);
+  svg.append(defs, groundHit, waterLayer, diagramSea, diagramNames, placeLayer, landmarkLayer, lightLayer, homesLayer, reachGroundLayer, ringLayer, heatLayer, busLayer, constructionLayer, loadLayer, glowLayer, walkLayer, lineLayer, closureLayer, criticalLayer, flowLayer, hitLayer, accessLayer, reachLayer, carLayer, routeLayer, routeEndLayer, stationLayer, parkLayer, draftLayer);
   const placeClosureMarks = () => {
     const small = zoom < PLAIN_ZOOM ? 0.75 : 1;
     for (const m of closureMarks) m.g.setAttribute('transform', `translate(${m.x} ${m.y}) scale(${upp * small})`);
@@ -1512,6 +1513,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
   let lastReach = null;
   let lastAccess = null; // [bands, cls] of the access map
   let homes = null; // (cellField.js)
+  let reachGround = null;
   let version = 0; // one more each time the stations or the tracks move
 
   function applyFocus() {
@@ -1665,6 +1667,20 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
     // Draw a planned journey (from planner.plan) and fade everything else; null clears.
     // An array draws several journeys (e.g. everyone's way to a meeting point). ends: false
     // leaves out the start and end marks (an İETT bus line both ways, the bus panel).
+    // The box round the journey shown ({ minX, maxX, minY, maxY }, world units), or null.
+    routeBox() {
+      const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+      for (const way of routeLayer.querySelectorAll('polyline')) {
+        for (const p of way.points) {
+          b.minX = Math.min(b.minX, p.x);
+          b.maxX = Math.max(b.maxX, p.x);
+          b.minY = Math.min(b.minY, p.y);
+          b.maxY = Math.max(b.maxY, p.y);
+        }
+      }
+      return b.minX <= b.maxX ? b : null;
+    },
+
     showRoute(planOrPlans, { ends: marks = true } = {}) {
       lastRoute = planOrPlans;
       lastRouteMarks = marks;
@@ -1777,6 +1793,7 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       svg.classList.toggle('reach-mode', Boolean(times));
       if (!times) {
         reachLayer.replaceChildren();
+        reachGround?.clear();
         reachSig = null;
         return;
       }
@@ -1807,6 +1824,13 @@ export function renderMap(svg, network, { onHover, onClick, onLineClick, onLoadH
       reachLayer.replaceChildren(...segs, ...dotsOut, el('circle', { class: 'route-marker route-start', cx: o.x, cy: o.y }));
       routeMarkers();
     },
+
+    // Under it, on the ground (as showHomes, below), until showReach(null).
+    showReachGround(cells, band, colors) {
+      reachGround ??= createCellField(reachGroundLayer, project);
+      reachGround.show(cells, band, colors);
+    },
+    reachGroundShown: () => reachGroundLayer.childElementCount > 0,
 
     // The access map (main.js): bands = Map(stationId -> band index), drawn as the travel-time
     // map is (track between two stations in the higher band of the two) with css classes

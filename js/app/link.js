@@ -18,7 +18,7 @@ export function createLink(hub) {
     shareView, toggleSchematic, writeLink,
   });
   const {
-    badgeEl, bounds, clock, closedNowAll, dispatch, drawCtx, drawMode, drawn, drawnRun, dwell, repairs, frameLine, freeMiddle, geometry, linkState,
+    badgeEl, bounds, clock, closedNowAll, dispatch, drawCtx, drawMode, drawn, drawnRun, dwell, repairs, frameLine, frameRoute, freeMiddle, geometry, linkState,
     makePoint, nearMe, network, openedCodes, openMeet, openRoute, pastYear, prepareSchematic, saved, sea, selectBus, selectLine, selectStation,
     setSchematic, showOverview, showReach, showToast, startDraw, visibleFraction,
   } = hub;
@@ -149,7 +149,11 @@ export function createLink(hub) {
       const p = parsePoint(id);
       return p ? makePoint(p.lat, p.lng, p.label ?? undefined, { named: Boolean(p.label) }) : null;
     };
+    // (A link with a view of its own keeps it; without one, the whole journey.)
+    hub.keepView = Boolean(linkState.map);
+    if (!linkState.map) hub.initialView = () => frameRoute(false);
     openRoute({ from: ok(linkState.from), to: ok(linkState.to), vias: (linkState.via ?? []).filter((id) => network.stations.has(id)), stepFree: linkState.stepFree, park: linkState.park, when: linkState.when });
+    hub.keepView = false;
   }
 
   // Schematic map: button, S key, and from the link.
@@ -255,6 +259,10 @@ export function createLink(hub) {
     document.getElementById('palette-toggle').addEventListener('click', () => palette.open());
     for (const k of document.querySelectorAll('.palette-kbd')) k.textContent = PALETTE_KEYS;
   }
+  // On the bar, on every screen: whatever is on now.
+  document.getElementById('share-view').addEventListener('click', () => {
+    shareView(hub.panel.shared() ?? { title: 'MetroIstanbul', text: tr('İstanbul’s trains, boats and buses, live on a map') });
+  });
   document.getElementById('share-link').addEventListener('click', () => {
     writeLink();
     copyLink();

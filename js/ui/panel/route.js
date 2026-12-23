@@ -21,7 +21,7 @@ import { expose } from '../../share.js';
 export function createRouteView(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
-    endName, planArriveBy, renderRouteLive, replan, setEndpoint, showRoute, whenTime,
+    endName, planArriveBy, renderRouteLive, replan, setEndpoint, sharedRoute: () => (route.plan ? shared() : null), showRoute, whenTime,
   });
   expose(hub, {
     get ROUTE_BIKE_KEY() { return ROUTE_BIKE_KEY; },
@@ -357,7 +357,10 @@ export function createRouteView(hub) {
     if (hub.liveEl && hub.view.kind === 'route') patch(hub.liveEl, renderRouteLive());
     if (newEnds && route.plan) showResult();
     if (!auto && hub.view.kind === 'route') sayRoute();
-    handlers.onRouteChange?.(route.from, route.to, route.plan);
+    const way = route.plan && [endKey(route.from), endKey(route.to), ...route.plan.legs.map((l) => `${l.kind}:${l.line?.code ?? l.code ?? ''}:${l.from}>${l.to}`)].join('|');
+    const found = !auto && way !== route.way;
+    if (found || !way) route.way = way;
+    handlers.onRouteChange?.(route.from, route.to, route.plan, found);
     hub.showCarWay();
   }
   const endKey = (end) => (isPoint(end) ? `${end.lat},${end.lng}` : (end ?? ''));

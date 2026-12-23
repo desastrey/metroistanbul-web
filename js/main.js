@@ -85,7 +85,7 @@ import { DAY, hideTooltip, keepForOffline, LOW, NARROW, PANEL_REFRESH_MS, PANEL_
 async function main() {
   // What the parts in js/app/ share: each takes this, and adds what the others use of it.
   const hub = {
-    berthOf, clearFocus, closureName, coveredEdges, draw, drawCity, frame, frameBox, frameLine, freeMiddle, goRealTime, incidentsChanged, isRealTime, jumpTo,
+    berthOf, clearFocus, closureName, coveredEdges, draw, drawCity, frame, frameBox, frameLine, frameRoute, freeMiddle, goRealTime, incidentsChanged, isRealTime, jumpTo,
     drawInView, plannerFor, revealPoint, selectLine, setClosures, setFollow, setPanelOpen, setScenario, showFocus, showToast, updateCrowding,
     updateDaylight, updateWeatherLook, vehicles, visibleFraction, warmUp, zoomToDepot,
     get linkState() { return linkState; },
@@ -1068,12 +1068,29 @@ async function main() {
       b.minY = Math.min(b.minY, s.y);
       b.maxY = Math.max(b.maxY, s.y);
     }
+    fitted = { view: frameBox(grown(b), animate), again: (glide) => frameLine(code, glide) };
+  }
+  // An area, no smaller than what a short line is shown in.
+  function grown(b) {
     for (const [lo, hi] of [['minX', 'maxX'], ['minY', 'maxY']]) {
       const grow = Math.max(0, LINE_MIN_SPAN - (b[hi] - b[lo])) / 2;
       b[lo] -= grow;
       b[hi] += grow;
     }
-    fitted = { view: frameBox(b, animate), again: (glide) => frameLine(code, glide) };
+    return b;
+  }
+  // The whole of the journey the route planner shows.
+  function frameRoute(animate = true) {
+    const b = map.routeBox();
+    if (b) fitted = { view: frameBox(grown(b), animate), again: frameRoute };
+  }
+  // … once the panel is where it will be: on a phone the sheet goes down after typing (ui/sheet.js).
+  let routeFrame = 0;
+  function frameRouteSoon() {
+    clearTimeout(routeFrame);
+    routeFrame = setTimeout(() => {
+      if (panel.view().kind === 'route' && !hub.guide?.active() && !hub.player?.playing()) frameRoute();
+    }, wrap.clientWidth > NARROW ? 0 : 600);
   }
   // Show area b (world bounds) in the part of the map the panels and controls leave free.
   function frameBox(b, animate = true) {
@@ -1343,8 +1360,11 @@ async function main() {
       },
       onMeet: hub.openMeet,
       onMeetChange: hub.showMeetRoutes,
-      onRouteChange: (from, to, plan) => {
+      // found: another way than the one before, looked for just now (not time gone on).
+      onRouteChange: (from, to, plan, found) => {
+        const inView = fitted?.again === frameRoute && stillFitted();
         map.showRoute(plan);
+        if (plan && (found || inView) && !hub.keepView) frameRouteSoon();
         map.showRouteEnds({ from, to });
         hub.trains.redraw();
         scheduleUrlUpdate();
@@ -1814,7 +1834,10 @@ async function main() {
     .then((buf) => {
       hub.accessCells = buf && readAccess(buf);
       if (hub.accessCells) hub.accessBuf = buf;
-      if (hub.accessCells && panel.view().kind === 'reach') panel.refresh();
+      if (hub.accessCells && panel.view().kind === 'reach') {
+        panel.refresh();
+        hub.updateReachMap();
+      }
     })
     .catch((err) => console.warn('No workplaces and people to reach:', err));
   // The roads to drive along (sim/roadgraph.js), after the streets: the car and the taxi in a

@@ -349,12 +349,13 @@ export function createSearch(network, services, { changeTime, transferWeight, sa
           let ready = L.time[l];
           let more = 1;
           if (L.kind[l] === RAIL) {
-            // Staying with the same line and direction where a short-turn or loop train ended and
-            // the next one continues is not a change. Leaving one that goes on for another of the
-            // line is, on the same platform.
+            // Going on round a loop line where its trip ends is not a change (you stay on the
+            // tram). Where a short-turn train or bus ends and the next one of the line continues it
+            // is one, as it is counted in the journey shown, but needs no time to walk. Leaving one
+            // that goes on for another of the line is, on the same platform.
             const last = services[L.route[l]];
             const sameLine = last.dirKey === svc.dirKey;
-            if (sameLine && L.j[l] === last.profile.stops.length - 1) more = 0;
+            if (sameLine && L.j[l] === last.profile.stops.length - 1) more = svc.line.loop ? 0 : 1;
             else ready += sameLine ? sameLineChange : changeSeconds(list[node], last.line.code, code, changeTime) + (liftAt ? (upFrom(l) + liftAt[r][i]) / 2 : 0);
           } else if (liftAt && !(inside && L.kind[l] === ORIGIN)) ready += liftAt[r][i];
           const r2 = L.rides[l] + more;

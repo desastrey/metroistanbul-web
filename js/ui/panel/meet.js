@@ -16,7 +16,7 @@ import { expose } from '../../share.js';
 export function createMeetView(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
-    fillMeet, recomputeMeet, renderMeetLive, showMeet,
+    fillMeet, recomputeMeet, renderMeetLive, sharedMeet: () => (meetList().length ? shared() : null), showMeet,
   });
   expose(hub, {
     get PEOPLE() { return PEOPLE; },

@@ -14,6 +14,8 @@
 // linkCells(cells, stations, net) -> links { of: Map(station id -> place), stops (the first bus
 //   stop's place), start, cell, seconds }: the cells within a walk of each place, a station
 //   (stations: Map(id -> { lat, lng })) or a bus stop (net: busnet.js, or null); cached
+// cellTimes(cells, links, reached, from, limit) -> seconds to each cell (Infinity: not within limit, s);
+//   reached and from as for accessCurve
 // accessCurve(cells, links, reached, from, minutes) -> { jobs, people }: Float64Arrays of
 //   minutes + 1, jobs[m] the share of the workplaces and people[m] the residents within m
 //   minutes; reached: planner.reachAll's, from: the place set off from ({ lat, lng }), the cells
@@ -124,8 +126,7 @@ export function linkCells(cells, stations, net = null) {
   return links;
 }
 
-export function accessCurve(cells, links, { ids, seconds, stops = null }, from, minutes = ACCESS_MINUTES) {
-  const limit = minutes * 60;
+export function cellTimes(cells, links, { ids, seconds, stops = null }, from, limit) {
   const best = new Float32Array(cells.n).fill(Infinity);
   const walkOn = (place, s) => {
     for (let k = links.start[place], end = links.start[place + 1]; k < end; k++) {
@@ -141,6 +142,12 @@ export function accessCurve(cells, links, { ids, seconds, stops = null }, from, 
       if (s < best[c]) best[c] = s;
     });
   }
+  return best;
+}
+
+export function accessCurve(cells, links, reached, from, minutes = ACCESS_MINUTES) {
+  const limit = minutes * 60;
+  const best = cellTimes(cells, links, reached, from, limit);
   const jobs = new Float64Array(minutes + 1);
   const people = new Float64Array(minutes + 1);
   for (let i = 0; i < cells.n; i++) {

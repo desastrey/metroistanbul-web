@@ -65,7 +65,7 @@ export function createOverview(hub) {
     const n = full.reduce((a, x) => a + x.n, 0);
     const names = full.slice(0, 5).flatMap((x, i) => [i ? ' ' : null, busBadge(x.code)]).filter(Boolean);
     if (full.length > 5) names.push(' …');
-    return h('p', { className: 'p-note muted' }, tp('İETT buses full this hour: {lines}. {n} went another way.', { lines: h('span', { className: 'bus-badges' }, names), n: formatCount(n) }));
+    return h('p', { className: 'p-note muted' }, tp('{n} people found an İETT bus full this hour and went another way: {lines}', { lines: h('span', { className: 'bus-badges' }, names), n: formatCount(n) }));
   }
 
   function ridershipNote(time) {

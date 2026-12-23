@@ -182,6 +182,7 @@ p, .p-note, .p-meta { text-wrap: pretty; }
 /* The pills: nearly opaque, as the side panel (no backdrop blur over moving vehicles). */
 .brand,
 .search input,
+.share-view,
 .topbar:not(.compact) .topbar-actions,
 .topbar.compact .menu-toggle {
   background: var(--glass-solid);
@@ -829,6 +830,7 @@ p, .p-note, .p-meta { text-wrap: pretty; }
 /* (beside how long a route takes, or where to meet) */
 .route-top { display: flex; align-items: flex-start; gap: 8px; }
 .route-top .p-share { margin-top: 3px; }
+.p-share.sign { width: 30px; padding: 0; justify-content: center; }
 .p-share:hover { background: var(--hover); }
 .p-share .ico { display: grid; }
 .p-share .ico svg { width: 15px; height: 15px; }
@@ -1536,6 +1538,12 @@ button { -webkit-tap-highlight-color: transparent; }
   display: flex; align-items: center; gap: 6px;
   border: 0; border-radius: 12px; background: var(--fill); color: var(--ink);
   font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+/* (narrow screens: its sign only, or it lies over what the box is for) */
+@media (max-width: 480px) {
+  .search-go { width: 36px; padding: 0; justify-content: center; }
+  .search-go span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .search input { padding-right: 46px; }
 }
 .search-go:hover { background: var(--hover); }
 .search-results {
@@ -2582,6 +2590,13 @@ kbd {
 .menu-toggle, .menu-only { display: none; }
 .topbar.compact { gap: 10px; }
 .topbar.compact .menu-toggle { display: inline-flex; flex: none; width: 40px; height: 40px; }
+.share-view { flex: none; height: 40px; padding: 0 14px; margin-left: auto; }
+@media (max-width: 1250px) {
+  .share-view { width: 40px; padding: 0; justify-content: center; }
+  .share-view .label { display: none; }
+}
+.topbar.compact .share-view { width: 40px; padding: 0; margin-left: 0; justify-content: center; }
+.topbar.compact .share-view .label { display: none; }
 .topbar.compact .menu-toggle[aria-expanded="true"] { background: var(--glass-solid); color: var(--accent-text); }
 .topbar.compact .topbar-actions {
   position: absolute;
@@ -3774,6 +3789,7 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
   .sim-controls .sim-speeds button { height: 34px; }
   .side-panel .p-close { width: 38px; height: 38px; }
   .side-panel .p-share { height: 38px; }
+  .side-panel .p-share.sign { width: 38px; }
   .side-panel .p-back { padding-block: 8px; margin-block: -8px 0; }
   .btn { height: 42px; }
   .event-picker .btn { min-height: 38px; padding: 6px 13px; }
@@ -4035,7 +4051,7 @@ body { font-weight: 550; font-family: 'Inter Variable', system-ui, sans-serif; }
 }
 :root .map:not(.map-clean):not(.map-tiles) .hillshade { opacity: .035; }
 :root .map:not(.map-clean):not(.map-tiles) .landcover { opacity: .08; }
-.brand, .topbar > .search input, .topbar:not(.compact) .topbar-actions,
+.brand, .topbar > .search input, .share-view, .topbar:not(.compact) .topbar-actions,
 .topbar.compact .menu-toggle, .sim-controls, .zc-group, .phone-bar, .panel-toggle,
 .side-panel, .more-panel, .tools-panel, .legend-panel {
   background-color: var(--glass);

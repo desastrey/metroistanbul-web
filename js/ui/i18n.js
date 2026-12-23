@@ -4,27 +4,12 @@
 // text is the key, TR below holds the Turkish; anything missing falls back to English.
 // Placeholders in {braces} are filled from params. tp() does the same but returns an array
 // of parts, so a placeholder can be a DOM node (a station link in the middle of a sentence).
+// The page's own texts (index.html) are in firstPage.js, which has them in Turkish before all this is here.
 // A language chosen in the menu is kept in localStorage and goes first; changing it reloads the page.
 
-const STORE = 'metroistanbul.lang';
-export const LANGS = ['tr', 'en'];
+import { lang, PAGE_TR, STORE } from './firstPage.js';
 
-// The first of the browser's languages that the app has; English for those who read neither,
-// Turkish if the browser doesn't say.
-export function langFor(languages) {
-  const asked = (languages ?? []).filter(Boolean).map((l) => l.toLowerCase().split('-')[0]);
-  return asked.find((l) => LANGS.includes(l)) ?? (asked.length ? 'en' : 'tr');
-}
-
-export const lang = (() => {
-  try {
-    const saved = localStorage.getItem(STORE);
-    if (LANGS.includes(saved)) return saved;
-  } catch {
-    // Storage blocked: go by the browser.
-  }
-  return langFor(navigator.languages?.length ? navigator.languages : [navigator.language]);
-})();
+export { lang, langFor } from './firstPage.js';
 
 export function setLang(next) {
   try {
@@ -67,28 +52,10 @@ export const monthName = (m) => MONTHS[lang][m - 1];
 export const monthShort = (m) => MONTHS[lang][m - 1].slice(0, 3);
 export const weekdayName = (i) => WEEKDAY_NAMES[lang][i];
 
-// Static page text (index.html): elements with data-i18n get their text translated,
-// data-i18n-attr="title,aria-label" those attributes, data-i18n-html="key" their HTML.
-export const TR_HTML = {
-  mapKeys:
-    '<span><kbd aria-label="Yön tuşları">← ↑ ↓ →</kbd> sonraki istasyon</span> <span><kbd>Enter</kbd> ayrıntıları</span> <span><kbd>⇧ Enter</kbd> rota</span> <span><kbd>⇧</kbd> ile ok: her yer</span>',
-  legendHint:
-    'Göstermek ya da gizlemek için bir hatta dokunun. Yapım aşamasındaki hatlar kesikli çizilir; <strong>Aç</strong> bir hattı bitmiş gibi çalıştırır, seyahat süreleri bugünle karşılaştırılır.',
-  attribution: '<span class="at-long">Kıyı çizgisi ve sokaklar </span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><span class="at-long"> katkıcıları</span> · <span class="at-long">Arazi: </span><a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen<span class="at-long"> / AWS</span></a> · <span class="at-long">Arazi örtüsü: </span><a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA<span class="at-long"> WorldCover</span></a>',
-  about:
-    '<p>MetroIstanbul bağımsız bir projedir. Resmî bir uygulama değildir; Metro İstanbul, İBB, İETT, Şehir Hatları ya da TCDD ile bir bağlantısı yoktur. Araçlar, yolcular ve kalabalık bir simülasyondur: yola çıkmadan önce saatleri ve ücretleri işletmecilerden kontrol et.</p><p>Veriler: istasyonlar, raylar, sokaklar ve kıyı © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları (ODbL) · binişler, İETT otobüsleri ve trafik: <a href="https://data.ibb.gov.tr/" target="_blank" rel="noopener">İBB Açık Veri Portalı</a> (İBB Açık Veri Lisansı) · tarifeler: Metro İstanbul ve Şehir Hatları · asansörler, yürüyen merdivenler ve aksamalar: Metro İstanbul · otoparklar: İSPARK · nüfus: Avrupa Komisyonu JRC, <a href="https://human-settlement.emergency.copernicus.eu/" target="_blank" rel="noopener">GHSL</a> (CC BY 4.0) · arazi örtüsü: <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> 2021 (CC BY 4.0) · yükselti: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS</a> · hava tahmini: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) · arazi ve uydu karoları: Esri</p>',
-};
-export function translatePage(root = document) {
-  document.documentElement.lang = lang === 'en' ? 'en-US' : 'tr';
-  if (lang === 'en') return;
-  for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.textContent.trim());
-  for (const el of root.querySelectorAll('[data-i18n-attr]')) {
-    for (const a of el.dataset.i18nAttr.split(',')) if (el.hasAttribute(a)) el.setAttribute(a, t(el.getAttribute(a)));
-  }
-  for (const el of root.querySelectorAll('[data-i18n-html]')) if (TR_HTML[el.dataset.i18nHtml]) el.innerHTML = TR_HTML[el.dataset.i18nHtml];
-}
-
 export const TR = {
+  ...PAGE_TR,
+  'Travel times from {name}': '{name} istasyonundan seyahat süreleri',
+  'İstanbul’s trains, boats and buses, live on a map': 'İstanbul’un trenleri, vapurları ve otobüsleri haritada canlı',
   'Entrance': 'Giriş',
   'Extra trip': 'Ek sefer',
   'Illustrative train · {n} cars': 'Temsilî çizim · {n} vagon',
@@ -162,7 +129,6 @@ export const TR = {
   '{n} points': '{n} puan',
   'Resume': 'Devam et',
   'Pause': 'Duraklat',
-  'Close': 'Kapat',
   'Depot and fleet': 'Depo ve filo',
   'In maintenance': 'Bakımdaki tren',
   'At the busiest time the timetable leaves {n} of its trains in the depot. An extra trip takes one from there, and so does a trip whose own train is late; those in maintenance can’t run. Changes restart the simulation.': 'En yoğun saatte tarife trenlerin {n} tanesini depoda bırakıyor. Ek seferler ve kendi treni geciken seferler oradan tren alır; bakımdakiler çıkamaz. Değişiklikler simülasyonu yeniden başlatır.',
@@ -188,7 +154,6 @@ export const TR = {
   'Station': 'İstasyon',
   'Previous station': 'Önceki istasyon',
   'Simulated depth {n} m': 'Temsili derinlik {n} m',
-  'Full screen': 'Tam ekran',
   'Exit full screen': 'Tam ekrandan çık',
   'Resize panel': 'Panel boyutunu değiştir',
   'Active trains': 'Aktif trenler',
@@ -222,7 +187,6 @@ export const TR = {
   'Stop signal': 'Dur',
   // ---- Page (index.html)
   'Find a station': 'İstasyon bul',
-  'Find a station or a place': 'İstasyon ya da yer',
   // What a place found by name is (topbar.js search)
   'University': 'Üniversite',
   'Hospital': 'Hastane',
@@ -232,17 +196,8 @@ export const TR = {
   'Pier': 'İskele',
   'Road': 'Yol',
   // (Park, Square, Neighbourhood, Place: with the meeting places below)
-  Lines: 'Hatlar',
-  'Hide all': 'Tümünü gizle',
   'Show all': 'Tümünü göster',
-  'Under construction': 'Yapım aşamasında',
-  'Map view options': 'Harita görünümü seçenekleri',
-  View: 'Görünüm',
-  'Map view': 'Harita görünümü',
   'Map style': 'Harita stili',
-  More: 'Daha fazla',
-  Commands: 'Komutlar',
-  'Commands, lines and stations': 'Komutlar, hatlar ve istasyonlar',
   'Type a command, a line or a station': 'Komut, hat ya da istasyon ara',
   'Find “{q}” on the map': 'Haritada ara: “{q}”',
   'Places and streets': 'Yerler ve sokaklar',
@@ -250,9 +205,7 @@ export const TR = {
   'to open': 'aç',
   'to close': 'kapat',
   'Nothing found': 'Bir şey bulunamadı',
-  Search: 'Ara',
   'Back to the overview': 'Genel bakışa dön',
-  'Play / pause': 'Oynat / duraklat',
   'Speed {n}×': 'Hız {n}×',
   'Change theme': 'Temayı değiştir',
   Standard: 'Standart',
@@ -261,53 +214,11 @@ export const TR = {
   Satellite: 'Uydu',
   'Map tiles': 'Harita',
   'contributors': 'katkıcıları',
-  'Plan a route (R)': 'Rota planla (R)',
-  Route: 'Rota',
-  'Find a meeting point (M)': 'Buluşma noktası bul (M)',
-  Meet: 'Buluşma',
-  'Copy a link to this view': 'Bu görünümün bağlantısını kopyala',
-  'Copy link': 'Bağlantıyı kopyala',
-  'Keyboard shortcuts (?)': 'Klavye kısayolları (?)',
-  'Keyboard shortcuts': 'Klavye kısayolları',
-  About: 'Hakkında',
-  'Not an official app': 'Resmî uygulama değildir',
-  Menu: 'Menü',
-  'What if': 'Ya olsaydı',
-  'Back to today': 'Bugüne dön',
-  Occupancy: 'Doluluk',
-  empty: 'boş',
-  full: 'dolu',
-  'Simulation controls': 'Simülasyon kontrolleri',
-  'Zoom in (+)': 'Yakınlaş (+)',
-  'Zoom in': 'Yakınlaş',
-  'Zoom out (−)': 'Uzaklaş (−)',
-  'Zoom out': 'Uzaklaş',
-  'Schematic map (S)': 'Şematik harita (S)',
-  'Schematic map': 'Şematik harita',
-  'Fit network (0)': 'Tüm ağı sığdır (0)',
-  'Fit network': 'Tüm ağı sığdır',
-  Details: 'Ayrıntılar',
-  Overview: 'Genel bakış',
   Close: 'Kapat',
-  Space: 'Boşluk',
   'Play / pause': 'Oynat / duraklat',
-  'Zoom in / out': 'Yakınlaş / uzaklaş',
-  'Fit the whole network': 'Tüm ağı ekrana sığdır',
-  'Plan a route': 'Rota planla',
-  'Find a meeting point': 'Buluşma noktası bul',
-  'Schematic map / geographic map': 'Şematik harita / coğrafi harita',
-  'Back to the overview / close menus': 'Genel bakışa dön / menüleri kapat',
-  'Show this help': 'Bu yardımı göster',
-  'Replay the network’s history': 'Ağın tarihçesini yeniden oynat',
   'Tap to skip': 'Geçmek için dokunun',
   'The map draws the lines in the order they opened, from {from} to {to}. Any key skips it.': 'Harita, hatları açılış sırasıyla çiziyor: {from}–{to}. Herhangi bir tuş geçer.',
-  'Cinematic tour (T)': 'Sinematik tur (T)',
-  'Live camera': 'Sinematik kamera',
-  'Cinematic tour': 'Sinematik tur',
-  'Map tools': 'Harita araçları',
   'More time controls': 'Diğer zaman ayarları',
-  '3D view (3)': '3B görünüm (3)',
-  '3D view': '3B görünüm',
   'Tour · tap anywhere to stop': 'Tur · durdurmak için herhangi bir yere dokunun',
   'A day in Istanbul': 'İstanbul\'da bir gün',
   'Before six the first trains leave the depots; metros, trams and the Marmaray open at six.': 'Altıdan önce ilk trenler depodan çıkar; metrolar, tramvaylar ve Marmaray altıda açılır.',
@@ -323,16 +234,6 @@ export const TR = {
   'Riding along with a train leaving Yenikapı.': 'Yenikapı\'dan kalkan bir trenle birlikte gidiyoruz.',
   '23:40 · Night': '23:40 · Gece',
   'The last trains leave at midnight; on Friday and Saturday nights many metro lines run all night, every 20 minutes.': 'Son trenler gece yarısı kalkar; cuma ve cumartesi geceleri birçok metro hattı 20 dakikada bir bütün gece çalışır.',
-  'Mouse and touch': 'Fare ve dokunmatik',
-  'Scroll / pinch': 'Tekerlek / iki parmak',
-  Zoom: 'Yakınlaştır',
-  Drag: 'Sürükle',
-  Pan: 'Haritayı kaydır',
-  'Double-click': 'Çift tıklama',
-  'Zoom in (Shift: out)': 'Yakınlaş (Shift: uzaklaş)',
-  'Click a station, train or line': 'Bir istasyona, araca ya da hatta tıklayın',
-  'Show its details; a line is highlighted': 'Ayrıntılarını gösterir; hat vurgulanır',
-  'Istanbul rail network map': 'İstanbul raylı sistem haritası',
   'Change language': 'Dili değiştir',
 
   // ---- Top bar (topbar.js)
@@ -539,13 +440,10 @@ export const TR = {
   'New station (what-if)': 'Yeni istasyon (senaryo)',
   'Transfers on foot': 'Yürüyerek aktarma',
   ' · {n} min walk': ' · {n} dk yürüme',
-  'Route from here': 'Buradan rota',
-  'Route to here': 'Buraya rota',
   'Travel times': 'Seyahat süreleri',
   'Meet up': 'Buluşma',
   'Departure board': 'Kalkış tabelası',
   'Follow this vehicle': 'Bu aracı takip et',
-  'Stop following': 'Takibi bırak',
   'Following': 'Takip',
   'Now at {name}': 'Şimdi: {name}',
   'Next: {name} · {eta}': 'Sonraki: {name} · {eta}',
@@ -556,19 +454,15 @@ export const TR = {
   Load: 'Doluluk',
   'No departures in the next hours.': 'Önümüzdeki saatlerde kalkış yok.',
   'Close the board (Esc)': 'Tabelayı kapat (Esc)',
-  'Take a picture of the map': 'Haritanın fotoğrafını çek',
   'Preparing the picture…': 'Fotoğraf hazırlanıyor…',
   'Picture saved': 'Fotoğraf kaydedildi',
-  'Record the day as a video (V)': 'Günü video olarak kaydet (V)',
-  'Record the day as a video': 'Günü video olarak kaydet',
   'This browser can’t record video.': 'Bu tarayıcı video kaydedemiyor.',
   'This browser can’t draw the 3D view (it needs WebGL 2).': 'Bu tarayıcı 3B görünümü çizemiyor (WebGL 2 gerekiyor).',
-  'Could not start the video (it needs an internet connection)': 'Video başlatılamadı (internet bağlantısı gerekiyor)',
   '● Recording {t} · press ⏺ or V to stop': '● Kayıt {t} · durdurmak için ⏺ ya da V',
   'Recording a video of the day. The same button or V stops it.': 'Günün videosu kaydediliyor. Aynı düğme ya da V durdurur.',
   'Video saved': 'Video kaydedildi',
   'The video came out empty.': 'Video boş çıktı.',
-  'Could not make the picture (it needs an internet connection)': 'Fotoğraf oluşturulamadı (internet bağlantısı gerekiyor)',
+  'Could not make the picture. Try again.': 'Fotoğraf oluşturulamadı. Yeniden dene.',
   'Other transfers': 'Diğer aktarmalar',
 
   // ---- Side panel: vehicle
@@ -654,8 +548,6 @@ export const TR = {
   'No station or bus stop within walking distance of the destination.': 'Varış noktasına yürüme mesafesinde istasyon ya da durak yok.',
   'Pick a start and a destination — type a name, click a station, or click anywhere on the map (right-click or press and hold works too).':
     'Başlangıç ve varış seçin — bir isim yazın, bir istasyona ya da haritada herhangi bir yere dokunun (sağ tık ya da basılı tutmak da olur).',
-  'Right-click / press and hold': 'Sağ tık / basılı tut',
-  'A route from or to that point': 'O noktadan ya da noktaya rota',
   'about {n} min': 'yaklaşık {n} dk',
   ' Loop': ' Halka',
   ' toward {to}': ' {to} yönü',
@@ -868,9 +760,6 @@ export const TR = {
   Breakdowns: 'Arızalar',
   'A few vehicles break down each day; the ones behind them wait and the delays spread': 'Her gün birkaç araç arızalanır; arkasındakiler bekler ve gecikme yayılır',
   // Timeline
-  History: 'Tarih',
-  'The network year by year (Y)': 'Yıl yıl ağ (Y)',
-  'The network year by year': 'Yıl yıl ağ',
   Year: 'Yıl',
   Today: 'Bugün',
   'Play the years': 'Yılları oynat',
@@ -927,7 +816,6 @@ export const TR = {
   'Best connected stations': 'En iyi bağlantılı istasyonlar',
   'By the schedule of this day of the week, with no breakdowns or weather. Workplaces are an estimate (see a station’s travel times).':
     'Haftanın bu gününün tarifesiyle; arızalar ve hava durumu hesaba katılmadı. İşyerleri tahmindir (bir istasyonun seyahat sürelerine bakın).',
-  'Hide the access map': 'Erişim haritasını gizle',
   'Workplaces within {n} min (%)': '{n} dk içinde ulaşılan işyerleri (%)',
   'Added by today’s network, within {n} min (points)': 'Bugünkü ağın kattığı, {n} dk içinde (puan)',
   'Added by {names}, within {n} min (points)': '{names} ile kazanç, {n} dk içinde (puan)',
@@ -942,11 +830,6 @@ export const TR = {
   'İETT’s bus stops, close up; click one for its next buses': 'Yakından bakınca İETT durakları; sıradaki otobüsler için birine tıklayın',
   'Bus routes couldn’t be loaded.': 'Otobüs hatları yüklenemedi.',
   // Near me (main.js, sidePanel.js)
-  'Stations near me (L)': 'Yakınımdaki istasyonlar (L)',
-  'Stations near me': 'Yakınımdaki istasyonlar',
-  'Near me': 'Yakınımda',
-  'Main menu': 'Ana menü',
-  Help: 'Yardım',
   'Closest stations': 'En yakın istasyonlar',
   'Your position is known to about {n} m': 'Konumun yaklaşık {n} m hassasiyetle biliniyor',
   'Times are by schedule at the time in Istanbul now, not live: Metro İstanbul’s and Şehir Hatları’s own for their lines, an estimate for the others. A crossed-out train leaves before you could walk there.':
@@ -1187,8 +1070,6 @@ export const TR = {
   '{n} with no way left': '{n} yolculuğun yolu kalmaz',
   'Hours lost a day {days} if the stretch were closed both ways (its line turning back on either side): from a sample of the trips people make, those riding it sent around it by running times, changes, walks and İETT buses (here with no limit on how many fit); a trip left with no way by rail counts as an hour. Crowding and waiting are left out. Close one for the full estimate.':
     'Kesim iki yönde kapansaydı (hat iki yanında geri dönerek) {days} kaybedilecek saat: yapılan yolculuklardan bir örnekte oradan geçenler; sefer süreleri, aktarmalar, yürüme ve İETT otobüsleriyle (burada otobüse sığanlara sınır konmadan) etrafından dolaştırılır; raylı sistemle hiç yolu kalmayan yolculuk bir saat sayılır. Kalabalık ve bekleme hesaba katılmaz. Tam tahmin için birini kapatın.',
-  'Hours lost a day if closed (thousands)': 'Kapanırsa günde kaybedilen saat (bin)',
-  'Hide the critical stretches': 'Kritik kesimleri gizle',
   'Close this station': 'Bu istasyonu kapat',
   'Trains run through a closed station without stopping; a closed stretch splits its line, and each side turns back there. Passengers find another way, and the overview estimates what it costs them.':
     'Kapalı istasyonda trenler durmadan geçer; kapalı bir kesim hattı ikiye böler, iki taraf da orada geri döner. Yolcular başka yol bulur; genel bakış panelinde bunun onlara maliyeti tahmin edilir.',
@@ -1263,7 +1144,6 @@ export const TR = {
   'Full buses: {list}. Those who don’t fit find another way.': 'Dolan otobüsler: {list}. Sığmayanlar başka yoldan gidiyor.',
   'Lines that fill up: {list}. Those who don’t fit find another way.': 'Dolan hatlar: {list}. Sığmayanlar başka yoldan gidiyor.',
   'İETT bus': 'İETT otobüsü',
-  'Bosphorus crossings': 'Boğaz geçişleri',
   'People going between Europe and Asia': 'Avrupa ile Asya arasında geçen yolcular',
   'On the map: arrows between the districts the trips start and end in, as wide as the people on them.':
     'Haritada: yolculukların başladığı ve bittiği ilçeler arasında, taşıdığı yolcu kadar kalın oklar.',
@@ -1272,8 +1152,6 @@ export const TR = {
   '{from}–{to}: {eu} to Europe, {as} to Asia, an hour': '{from}–{to}: saatte Avrupa’ya {eu}, Asya’ya {as} kişi',
   'to Europe': 'Avrupa’ya',
   'to Asia': 'Asya’ya',
-  'To Europe': 'Avrupa’ya',
-  'To Asia': 'Asya’ya',
   'To Europe, an hour': 'Avrupa’ya, saatte',
   'To Asia, an hour': 'Asya’ya, saatte',
   'To Europe, today so far': 'Avrupa’ya, bugün',
@@ -1284,9 +1162,8 @@ export const TR = {
   'Other rail': 'Diğer raylı',
   'People an hour': 'Saatte kişi',
   'People today so far': 'Bugün şimdiye kadar kişi',
-  Share: 'Pay',
+  'Percent of all': 'Pay',
   Total: 'Toplam',
-  'Hide the crossings': 'Geçişleri gizle',
   'Widest: {n} an hour': 'En kalın: saatte {n} kişi',
   'Widest: {n} people': 'En kalın: {n} kişi',
   '{n} on an İETT bus between two stations, where it’s quicker than the train.': '{n} kişi iki istasyon arasında, trenden hızlı olduğu için İETT otobüsünde.',
@@ -1314,7 +1191,7 @@ export const TR = {
   'Close up, a dot for each passenger walking from one station to another': 'Yakınlaşınca, bir istasyondan diğerine yürüyen her yolcu için bir nokta',
   'Ships and gulls': 'Gemiler ve martılar',
   'Close up, tankers and cargo ships passing through the Bosphorus, and gulls over the ferries': 'Yakından bakınca, Boğaz’dan geçen tankerler ve yük gemileri, vapurların üstünde martılar',
-  'İETT buses full this hour: {lines}. {n} went another way.': 'Bu saat dolan İETT otobüsleri: {lines}. {n} kişi başka yoldan gitti.',
+  '{n} people found an İETT bus full this hour and went another way: {lines}': 'Bu saat {n} kişi İETT otobüsü dolu olduğu için başka yoldan gitti: {lines}',
   '{n} stretches of line have been more than half full lately: people choosing a route count a minute on them as up to 1.6 minutes.': 'Son yarım saatte {n} kesim yarıdan fazla doluydu: rota seçen yolcular bu kesimlerdeki bir dakikayı 1,6 dakikaya kadar sayıyor.',
   // Draw a line (draw.js, drawn.js, sidePanel.js, impact.js)
   'My line': 'Benim hattım',
@@ -1329,9 +1206,6 @@ export const TR = {
   'Go on from the other end': 'Öbür uçtan devam et',
   'The next stations go on from the first one': 'Yeni istasyonlar ilk istasyonun önüne eklenir',
   'Remove this line': 'Bu hattı kaldır',
-  Draw: 'Hat çiz',
-  'Draw your own line (D)': 'Kendi hattını çiz (D)',
-  'Draw your own line': 'Kendi hattını çiz',
   'Click on the map to add stations': 'İstasyon eklemek için haritaya tıkla',
   'Type of line': 'Hat türü',
   Metro: 'Metro',
@@ -1565,8 +1439,6 @@ export const TR = {
   'Where is your work?': 'İş yeriniz nerede?',
   'It’s where I am now': 'Şu an bulunduğum yer',
   'Or right-click the map (press and hold on a phone) and pick “My home is here”.': 'Ya da haritaya sağ tıklayın (telefonda basılı tutun) ve “Evim burası”nı seçin.',
-  'My home is here': 'Evim burası',
-  'My work is here': 'İş yerim burası',
   'Home saved, in this browser only': 'Ev kaydedildi, yalnızca bu tarayıcıda',
   'Work saved, in this browser only': 'İş kaydedildi, yalnızca bu tarayıcıda',
   '{name} isn’t on this network': '{name} bu ağda yok',
@@ -1633,8 +1505,6 @@ export const TR = {
   'On the way to {name}': 'Yolda: {name}',
   'Play again': 'Tekrar oynat',
   // With the keyboard and a screen reader (app/mapKeys.js, ui/keyboard.js, ui/chartKeys.js)
-  'Go to the map': 'Haritaya geç',
-  'Go to the details': 'Ayrıntılara geç',
   '{d} north': '{d} kuzeyde',
   '{d} northeast': '{d} kuzeydoğuda',
   '{d} east': '{d} doğuda',
@@ -1652,15 +1522,6 @@ export const TR = {
   'It is on the line already': 'Bu durak zaten hatta var',
   '{n} station in view': 'Görünürde {n} istasyon',
   '{n} stations in view': 'Görünürde {n} istasyon',
-  'Shortcuts with a single key': 'Tek tuşluk kısayollar',
-  'Turn them off if they start things by accident, as with voice control.': 'Sesle kontroldeki gibi, istemeden bir şey başlatıyorlarsa kapatın.',
-  'The map with the keyboard': 'Klavyeyle harita',
-  'To the map, which the ring then shows': 'Haritaya geçer; halka nerede olduğunuzu gösterir',
-  'To the next station that way': 'O yöndeki sonraki istasyona gider',
-  'To the next station along the line': 'Hat boyunca sonraki istasyona gider',
-  'Show the station’s details': 'İstasyonun ayrıntılarını gösterir',
-  'Anywhere on the map, not only to stations': 'Yalnız istasyonlara değil, haritanın her yerine gider',
-  'Lines under construction': 'Yapım aşamasındaki hatlar',
   Suggestions: 'Öneriler',
   '{n} result': '{n} sonuç',
   '{n} results': '{n} sonuç',
@@ -1676,7 +1537,6 @@ export const TR = {
   'Back to today (Enter)': 'Bugüne dön (Enter)',
   'Run the network of {year} (Enter)': '{year} ağını çalıştır (Enter)',
   // Sharing, and what goes with a step-free journey, Near me and the live journey
-  'Share this': 'Paylaş',
   'Let’s meet at {name}': 'Buluşma yeri: {name}',
   'From {name}: leave at {a}, there at {b}': '{name}: çıkış {a}, varış {b}',
   'about {n} min in elevators': 'yaklaşık {n} dk asansörde',

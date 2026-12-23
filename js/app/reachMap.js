@@ -1,7 +1,7 @@
 // Travel times from a station on the map, and the workplaces and people within reach.
 
-import { SAVED_BANDS, savedBand } from '../render/mapRenderer.js';
-import { accessCurve, linkCells } from '../sim/access.js';
+import { REACH_BANDS, reachBand, SAVED_BANDS, savedBand } from '../render/mapRenderer.js';
+import { accessCurve, cellTimes, linkCells } from '../sim/access.js';
 import { ACCESS_CUT } from '../sim/accessMap.js';
 import { busNet } from '../sim/busnet.js';
 import { timesOf } from '../sim/planner.js';
@@ -81,5 +81,22 @@ export function createReachMap(hub) {
     if (v.kind !== 'reach') return;
     if (hub.panel.reachMode() === 'saved') map.showReach(v.station.id, hub.whatIf.reachSaved(v.station.id), { bands: SAVED_BANDS, band: savedBand });
     else map.showReach(v.station.id, reachTimes(v.station.id));
+    groundOf(v.station.id);
+  }
+  // The ground in the same colours: to where people live, on foot from the stations and stops.
+  const LIMIT = REACH_BANDS.at(-1).max * 60;
+  let groundFor = null; // { all, mode, cells } it was drawn for
+  function groundOf(id) {
+    const { all } = reachFrom(id);
+    const mode = hub.panel.reachMode();
+    if (!accessCells || (map.reachGroundShown() && groundFor?.all === all && groundFor.mode === mode && groundFor.cells === accessCells)) return;
+    groundFor = { all, mode, cells: accessCells };
+    const from = network.stations.get(id);
+    const timesTo = (stations, reached) => cellTimes(accessCells, linkCells(accessCells, stations, reached.net), reached, from, LIMIT);
+    const now = timesTo(network.stations, all);
+    if (mode !== 'saved') return map.showReachGround(accessCells, (i) => reachBand(now[i]), REACH_BANDS.map((b) => b.color));
+    const base = timesTo(hub.whatIf.baseStations, hub.whatIf.reachBase(id));
+    const [slow, quick] = pastYear ? [now, base] : [base, now]; // (a past year: against today)
+    map.showReachGround(accessCells, (i) => (quick[i] === Infinity ? -1 : savedBand(Math.max(0, slow[i] - quick[i]))), SAVED_BANDS.map((b) => b.color));
   }
 }

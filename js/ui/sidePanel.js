@@ -21,7 +21,7 @@ import { onOwn } from '../sim/points.js';
 import { findSign, signOf } from './dom.js';
 import { t } from './i18n.js';
 import { byKeys, lastTarget, typing } from './keyboard.js';
-import { formatCount } from './labels.js';
+import { formatCount, lineLabel } from './labels.js';
 import { createNotices } from './panel/notices.js';
 import { createOverview } from './panel/overview.js';
 import { createFleetView } from './panel/fleet.js';
@@ -336,6 +336,15 @@ export function createSidePanel(root, ctx, handlers) {
       else refresh();
     },
     view: () => view,
+    // What is on now in words, to send with its link ({ title, text }), or null.
+    shared() {
+      if (view.kind === 'route') return hub.sharedRoute();
+      if (view.kind === 'meet') return hub.sharedMeet();
+      if (view.kind === 'station') return hub.sharedStation(view.station);
+      if (view.kind === 'reach') return { title: view.station.name, text: t('Travel times from {name}', { name: view.station.name }) };
+      if (view.kind === 'line') return { title: lineLabel(view.code), text: lineLabel(view.code) };
+      return null;
+    },
     // Metro İstanbul said something new about its lines (main.js, data/live.js).
     sitesReady() {
       if (view.kind !== 'station' || !liveEl) return;

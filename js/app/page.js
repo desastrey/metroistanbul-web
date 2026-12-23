@@ -6,7 +6,8 @@ import { decodeClosures } from '../data/closures.js';
 import { ON_PHONE } from '../render/mapRenderer.js';
 import { WEEKDAYS } from '../sim/config.js';
 import { lineLabel, textOn, transferLabel, uniqueByLabel } from '../ui/labels.js';
-import { setLang, lang, t as tr, translatePage } from '../ui/i18n.js';
+import { foldBar, translatePage } from '../ui/firstPage.js';
+import { setLang, lang, t as tr } from '../ui/i18n.js';
 import { byKeys, closesByKeys, handBack, setShortcuts, shortcutsOn } from '../ui/keyboard.js';
 import { createThemeToggle } from '../ui/topbar.js';
 
@@ -184,20 +185,9 @@ createThemeToggle(document.getElementById('theme-toggle'));
 (function topbarMenu() {
   const toggle = document.getElementById('menu-toggle');
   const menu = document.getElementById('topbar-actions');
-  // Compact (one menu button) whenever the buttons don't fit in a row: try the full
-  // bar, and fold it if anything sticks out or the search box gets too narrow.
   const bar = menu.closest('.topbar');
   const fit = () => {
-    const wasOpen = menu.classList.contains('open');
-    bar.classList.remove('compact');
-    const search = bar.querySelector('.search');
-    const overflows =
-      window.innerWidth <= 700 ||
-      bar.scrollWidth > bar.clientWidth + 1 ||
-      menu.getBoundingClientRect().right > window.innerWidth ||
-      search.getBoundingClientRect().width < 220; // the search box squeezed to nothing
-    bar.classList.toggle('compact', overflows);
-    if (!overflows && wasOpen) setOpen(false);
+    if (!foldBar() && menu.classList.contains('open')) setOpen(false);
   };
   new ResizeObserver(fit).observe(bar);
   window.addEventListener('resize', fit);

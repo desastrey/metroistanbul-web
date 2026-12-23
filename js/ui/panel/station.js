@@ -10,7 +10,7 @@ import { h, hhmm, ico, loadColor, patch, shortName, signed } from './parts.js';
 export function createStationView(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
-    renderStationLive, showStation, siteSection,
+    renderStationLive, sharedStation, showStation, siteSection,
   });
   const {
     badge, ctx, facilitiesSection, handlers, header, lineByCode, lineEnd, liveNotice, network, passengers, ridershipSection, seaNotice, services,
@@ -18,6 +18,11 @@ export function createStationView(hub) {
   } = hub;
 
   // ---------------- Station ----------------
+
+  // Its name and lines, to send with its link.
+  function sharedStation(station) {
+    return { title: station.name, text: `${station.name} · ${uniqueByLabel(station.lines).map(lineLabel).join(', ')}` };
+  }
 
   function renderStationLive(station) {
     const now0 = ctx.now();
@@ -204,7 +209,7 @@ export function createStationView(hub) {
     const ways = railWays(services, station);
     hub.liveEl = h('div', { className: 'p-live' });
     setRoot(
-      header({ title: station.name, badges: uniqueByLabel(station.lines).map(badge), sub: stationSub(station), back: true, star: station, share: { title: station.name, text: `${station.name} · ${uniqueByLabel(station.lines).map(lineLabel).join(', ')}` } }),
+      header({ title: station.name, badges: uniqueByLabel(station.lines).map(badge), sub: stationSub(station), back: true, star: station, share: sharedStation(station) }),
       h(
         'div',
         { className: 'p-routes' },

@@ -419,7 +419,7 @@ export function createOverviewTools(hub) {
     const n = (x) => (enough ? formatCount(roundPeople(x)) : '–');
     patch(cross.table, [
       h('caption', { className: 'muted' }, t(perHour ? 'People an hour' : 'People today so far')),
-      h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, t('To Europe')), h('th', {}, t('To Asia')), h('th', {}, t('Share')))),
+      h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, t('To Europe')), h('th', {}, t('To Asia')), h('th', {}, t('Percent of all')))),
       h(
         'tbody',
         {},

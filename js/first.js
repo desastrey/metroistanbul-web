@@ -2,6 +2,8 @@
 // app starts with (some 140 modules and the data, 1.4 MB) takes many seconds on a slow line, and until
 // then nothing stood where the map goes. index.html asks for what this needs first.
 //
+// The page's own texts and its bar are put right first (ui/firstPage.js).
+//
 // It is the beginning of the map mapRenderer.js draws in its place, in the same svg and with the same
 // classes, and in the view the app opens with (main.js goHome, coveredEdges; app/link.js; viewport.js
 // frame, flyTo), so that nothing moves when the app takes over: tests/first.test.js compares the two.
@@ -9,6 +11,7 @@
 import { ask } from './data/early.js';
 import { textOn } from './model/color.js';
 import { lineWidthAt } from './sim/config.js';
+import { foldBar, translatePage } from './ui/firstPage.js';
 
 // As in viewport.js (metres per pixel at the closest), mapRenderer.js (HILLSHADE: how far the map goes)
 // and app/page.js (the side panel, and where there is none at the start).
@@ -77,7 +80,7 @@ async function start(svg) {
   const link = new URLSearchParams(location.hash.slice(1));
   const lakes = ask('data/lakes.json');
   const coast = ask('data/coastline.json');
-  const [data, tracks] = await Promise.all([ask('data/lines.json'), ask('data/tracks.json'), styled()]);
+  const [data, tracks] = await Promise.all([ask('data/lines.json'), ask('data/tracks.json'), styled().then(foldBar)]);
   const drawn = () => performance.getEntriesByName('mi:map').length > 0; // by the app
   if (!data || drawn()) return;
 
@@ -134,5 +137,7 @@ if (svg) {
     const theme = JSON.parse(localStorage.getItem('metroistanbul.theme'));
     if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
   } catch {} // (nothing is kept here)
+  translatePage();
+  performance.mark('mi:page');
   start(svg).catch((err) => console.warn('The first map was not drawn:', err));
 }

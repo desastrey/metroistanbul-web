@@ -14,7 +14,7 @@ export function createNotices(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
     disruptions, facilitiesSection, fillLineNews, fillLive, fillLiveTile, header, hoursPicker, liveDate, liveNotice, liveSection, seaNotice,
-    seaRiskOf, shutNotice, spark, starButton, shareButton: (what) => shareButton(what), timedNotice, worksNotice,
+    seaRiskOf, shutNotice, spark, starButton, shareButton: (what, how) => shareButton(what, how), timedNotice, worksNotice,
   });
   expose(hub, {
     get badge() { return badge; },
@@ -455,14 +455,15 @@ export function createNotices(hub) {
         badges?.length ? h('div', { className: 'p-badges' }, badges) : null,
         sub ? h('div', { className: 'p-sub' }, sub) : null,
       ),
-      share ? shareButton(() => share) : null,
+      share ? shareButton(() => share, { word: false }) : null,
       star ? starButton(star) : null,
       h('button', { type: 'button', className: 'p-close', ariaLabel: t('Close panel'), title: t('Close'), onclick: () => handlers.onClose?.() }, ico('close')),
     );
   }
 
   // what() -> { title, text }, asked when it is pressed (app/link.js shareView).
-  const shareButton = (what) => h('button', { type: 'button', className: 'p-share', onclick: () => ctx.share(what()) }, ico('share'), t('Share this'));
+  // word: with the word on it; in a panel's head only the sign, or the name has no room beside it.
+  const shareButton = (what, { word = true } = {}) => h('button', { type: 'button', className: word ? 'p-share' : 'p-share sign', title: word ? '' : t('Share'), ariaLabel: t('Share'), onclick: () => ctx.share(what()) }, ico('share'), word ? t('Share') : null);
   // One of one's own stations or not: its next trains on the overview (ui/myPlaces.js).
   function starButton(station) {
     if (!ctx.saved) return null;

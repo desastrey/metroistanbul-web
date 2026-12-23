@@ -17,50 +17,59 @@ export function createRecording(hub) {
   } = hub;
 
   // ---- Picture of the map (photo button): the map, vehicles and overlays as a PNG ----
-  // html-to-image (loaded on first use) copies the page into an image; panels and buttons
-  // are left out, and a caption with the day and time is added.
-  // The 3D view draws the map itself: it is copied from its canvas, and the page's own parts
-  // are laid over it, taken without the map and without a ground.
-  const DRAWN = ['stage', 'scene-canvas', 'flat-canvas', 'weather-canvas'];
-  async function pageAsCanvas(lib, pixelRatio, skip) {
-    const fontEmbedCSS = await ownFonts();
-    const over = Boolean(hub.scene);
-    const out = over ? [...skip, ...DRAWN] : skip;
+  // The page is copied in layers (pagePicture.js) and the canvases that lie between them are drawn where
+  // they are; panels and buttons are left out, and a caption with the day and time is added.
+  // The 3D view draws the map itself: it is copied from its canvas, with the page's other parts over it.
+  let picture = null; // (fetched the first time)
+  // onto: what an earlier call gave, whose canvases are drawn again (the video's, several times a second).
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  async function pageLayers(skip, k, onto = null) {
+    picture ??= (await import('./pagePicture.js')).createPagePicture(wrap);
+    const inScene = Boolean(hub.scene);
+    // (one after another, with a frame drawn between: all at once they held up the video)
+    const under = inScene ? [] : await picture.map();
+    if (onto) await nextFrame();
+    const over = inScene ? [] : await picture.over();
+    if (onto) await nextFrame();
+    const page = await picture.page(skip);
+    const [w, h] = [Math.round(wrap.clientWidth * k), Math.round(wrap.clientHeight * k)];
+    const sheet = (name, layers, ground) => {
+      const c = onto?.[name] ?? document.createElement('canvas');
+      Object.assign(c, { width: w, height: h }); // (empties it)
+      const g = c.getContext('2d');
+      if (ground) {
+        g.fillStyle = ground;
+        g.fillRect(0, 0, w, h);
+      }
+      picture.draw(g, layers, k);
+      return c;
+    };
+    return {
+      inScene,
+      below: inScene ? null : sheet('below', under, getComputedStyle(document.body).backgroundColor),
+      above: sheet('above', [...over, ...page]),
+    };
+  }
+  // A canvas of the page on another, where it is on the map.
+  function copyCanvas(g, id, k) {
+    const c = document.getElementById(id);
+    if (!c?.width || !c.offsetParent) return;
     const box = wrap.getBoundingClientRect();
-    return lib.toCanvas(wrap, {
-      pixelRatio,
-      ...(fontEmbedCSS ? { fontEmbedCSS } : { skipFonts: true }),
-      ...(over ? {} : { backgroundColor: getComputedStyle(document.body).backgroundColor }),
-      filter: (node) => !(node.classList && out.some((c) => node.classList.contains(c))) && !unseen(node, box),
-    });
+    const r = c.getBoundingClientRect();
+    g.save();
+    g.globalAlpha = Number(getComputedStyle(c).opacity);
+    g.drawImage(c, (r.left - box.left) * k, (r.top - box.top) * k, r.width * k, r.height * k);
+    g.restore();
   }
-  // The map's elements that are hidden or out of view are left out: each goes into the copy with all its
-  // styles, some 20 kB, and Safari makes no picture of more than 64 MB, which the map close up came to.
-  function unseen(node, box) {
-    if (!(node instanceof SVGElement) || !node.ownerSVGElement || node.closest('defs, clipPath, linearGradient, radialGradient, pattern')) return false;
-    if (!node.getClientRects().length) return true;
-    const r = node.getBoundingClientRect();
-    const stroke = 30; // px, more than half of the widest: not counted in
-    return r.right < box.left - stroke || r.left > box.right + stroke || r.bottom < box.top - stroke || r.top > box.bottom + stroke;
+  function drawLayers(g, w, h, k, { inScene, below, above }, now) {
+    if (inScene) copyScene(g, w, h, now);
+    else {
+      g.drawImage(below, 0, 0, w, h);
+      copyCanvas(g, 'trains', k);
+    }
+    g.drawImage(above, 0, 0, w, h);
+    if (!inScene) copyCanvas(g, 'weather', k);
   }
-  // The page's own fonts, written into the copy: a picture can't load files, and in the next font,
-  // a wider one, the credit and the scale bar broke into two lines and were cut.
-  let fonts = null;
-  const ownFonts = () => (fonts ??= Promise.all([...document.styleSheets]
-    .filter((sheet) => sheet.href?.startsWith(location.origin))
-    .flatMap((sheet) => [...sheet.cssRules].filter((rule) => rule instanceof CSSFontFaceRule).map(async ({ cssText }) => {
-      const [file] = /url\([^)]+\)/.exec(cssText);
-      const res = await fetch(new URL(file.slice(4, -1).replace(/["']/g, ''), sheet.href));
-      const reader = new FileReader();
-      const read = new Promise((resolve, reject) => Object.assign(reader, { onload: resolve, onerror: reject }));
-      reader.readAsDataURL(await res.blob());
-      await read;
-      return cssText.replace(file, `url(${reader.result})`);
-    })))
-    .then((faces) => faces.join('\n'), (err) => {
-      console.warn('The fonts could not be read for the picture:', err);
-      return null;
-    }));
   // now: the time of the frame being drawn, if it is in one (the view drew itself in it already).
   function copyScene(g, w, h, now) {
     hub.scene.copyTo(g, 0, 0, w, h, now);
@@ -70,16 +79,12 @@ export function createRecording(hub) {
   async function takePhoto() {
     showToast(tr('Preparing the picture…'));
     try {
-      const lib = await import('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm');
       const skip = ['side-panel', 'line-legend', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro'];
-      const inScene = Boolean(hub.scene);
-      let canvas = await pageAsCanvas(lib, Math.min(3, Math.max(2, window.devicePixelRatio || 1)), skip);
-      if (inScene && hub.scene) {
-        const page = canvas;
-        canvas = Object.assign(document.createElement('canvas'), { width: page.width, height: page.height });
-        copyScene(canvas.getContext('2d'), canvas.width, canvas.height);
-        canvas.getContext('2d').drawImage(page, 0, 0);
-      }
+      const scale = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+      const layers = await pageLayers(skip, scale);
+      if (layers.inScene !== Boolean(hub.scene)) throw new Error('The view changed meanwhile');
+      const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(wrap.clientWidth * scale), height: Math.round(wrap.clientHeight * scale) });
+      drawLayers(canvas.getContext('2d'), canvas.width, canvas.height, scale, layers);
       const day = weekdayShort(((Math.floor(clock.time / DAY) % 7) + 7) % 7);
       const caption = `MetroIstanbul · ${day} ${formatClock(clock.time).slice(0, 5)}`;
       const g = canvas.getContext('2d');
@@ -104,22 +109,22 @@ export function createRecording(hub) {
       showToast(tr('Picture saved'));
     } catch (err) {
       console.warn('Picture failed:', err);
-      showToast(tr('Could not make the picture (it needs an internet connection)'));
+      showToast(tr('Could not make the picture. Try again.'));
     }
   }
   document.getElementById('photo').addEventListener('click', takePhoto);
 
   // ---- Video: the day's time-lapse recorded as a film (button, V key) ----
-  // The map behind (drawn with html-to-image like the picture, again and again in the
-  // background, so the light and the crowds follow the day) with the vehicles and the
-  // weather copied over it every frame (in 3D the whole view, and the page's parts over it),
-  // and the day and time in the corner. Recording runs
+  // The page's layers (as for the picture, copied again and again in the background, so the
+  // light and the crowds follow the day) with the vehicles and the weather between them as they
+  // are in every frame (in 3D the whole view, and the page's parts over it), and the day and
+  // time in the corner. Recording runs
   // the time-lapse from now and stops with it (or on a second click); the film is saved as
   // MP4 where the browser can make one (Safari, recent Chrome), WebM otherwise.
   const RECORD_FPS = 30;
   const RECORD_MAX_WIDTH = 1600;
   const recordButton = document.getElementById('record');
-  let rec = null; // { recorder, chunks, canvas, g, k, bg, over (bg goes over the 3D view), type, startedAt }
+  let rec = null; // { recorder, chunks, canvas, g, k, layers, type, startedAt }
   const recordHint = document.createElement('div');
   recordHint.className = 'tour-hint record-hint';
   recordHint.hidden = true;
@@ -133,13 +138,6 @@ export function createRecording(hub) {
     const type = videoType();
     if (!type || !HTMLCanvasElement.prototype.captureStream) {
       showToast(tr('This browser can’t record video.'));
-      return;
-    }
-    let lib;
-    try {
-      lib = await import('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm');
-    } catch {
-      showToast(tr('Could not start the video (it needs an internet connection)'));
       return;
     }
     hub.stopTour();
@@ -157,7 +155,7 @@ export function createRecording(hub) {
     const chunks = [];
     // Named after the day it starts on (in English, for a plain file name).
     const name = `metroistanbul-${WEEKDAYS[((Math.floor(clock.time / DAY) % 7) + 7) % 7].toLowerCase()}-${formatClock(clock.time).slice(0, 5).replace(':', '')}`;
-    rec = { recorder, chunks, canvas, g, k, bg: null, over: false, type, name, startedAt: performance.now(), lib };
+    rec = { recorder, chunks, canvas, g, k, layers: null, type, name, startedAt: performance.now() };
     recorder.addEventListener('dataavailable', (e) => e.data.size && chunks.push(e.data));
     recordButton.setAttribute('aria-pressed', 'true');
     wrap.classList.add('recording');
@@ -170,37 +168,32 @@ export function createRecording(hub) {
     requestAnimationFrame(recordFrame);
     backgroundLoop();
   }
-  const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'tour-hint', 'tour-caption', 'map-keys', 'map-keys-hint', 'train-canvas', 'weather-canvas'];
+  const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'tour-hint', 'tour-caption', 'map-keys', 'map-keys-hint'];
   async function snapBackground() {
     if (!rec) return;
     try {
-      const over = Boolean(hub.scene);
-      const bg = await pageAsCanvas(rec.lib, rec.k, SKIP_IN_FILM);
-      if (rec) Object.assign(rec, { bg, over });
+      const layers = await pageLayers(SKIP_IN_FILM, rec.k, rec.layers);
+      if (rec) rec.layers = layers;
     } catch (err) {
       console.warn('Video background failed:', err);
     }
   }
+  // Again every LAYERS_EVERY ms (a copy takes the time of a few frames), or at once when the map moved.
+  const LAYERS_EVERY = 1000;
+  const viewNow = () => ['viewBox', 'style', 'class'].map((a) => document.getElementById('map').getAttribute(a)).join('|');
   async function backgroundLoop() {
     while (rec) {
+      const [view, since] = [viewNow(), performance.now()];
       await snapBackground();
-      await new Promise((r) => setTimeout(r, 150));
+      do await nextFrame();
+      while (rec && performance.now() - since < LAYERS_EVERY && viewNow() === view);
     }
   }
   function recordFrame(now) {
     if (!rec) return;
     const { g, canvas, k } = rec;
-    const inScene = Boolean(hub.scene);
-    if (inScene) copyScene(g, canvas.width, canvas.height, now);
-    if (rec.bg && rec.over === inScene) g.drawImage(rec.bg, 0, 0, canvas.width, canvas.height);
-    // Vehicles and weather, where they sit over the flat map.
-    const box = wrap.getBoundingClientRect();
-    for (const id of inScene ? [] : ['trains', 'weather']) {
-      const c = document.getElementById(id);
-      if (!c?.width || !c.offsetParent) continue;
-      const r = c.getBoundingClientRect();
-      g.drawImage(c, (r.left - box.left) * k, (r.top - box.top) * k, r.width * k, r.height * k);
-    }
+    // (the view just changed between flat and 3D: the film stands still until its layers are here)
+    if (rec.layers?.inScene === Boolean(hub.scene)) drawLayers(g, canvas.width, canvas.height, k, rec.layers, now);
     // Day and time, bottom right.
     const day = weekdayShort(((Math.floor(clock.time / DAY) % 7) + 7) % 7);
     const caption = `MetroIstanbul · ${day} ${formatClock(clock.time).slice(0, 5)}`;
