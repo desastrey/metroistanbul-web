@@ -21,7 +21,7 @@
 // modulepreload list).
 
 const RELEASE = true;
-const VERSION = 'metroistanbul-v110-dcb47766d4';
+const VERSION = 'metroistanbul-v111-790f903629';
 // Cache Storage is shared by all sites on this origin, including other project folders.
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
@@ -90,6 +90,7 @@ const APP_FILES = [
   'js/app/critical.js',
   'js/app/dayEvents.js',
   'js/app/drawing.js',
+  'js/app/film.js',
   'js/app/follow.js',
   'js/app/link.js',
   'js/app/mapKeys.js',

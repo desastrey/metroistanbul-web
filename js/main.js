@@ -1736,15 +1736,18 @@ async function main() {
   function frame(now) {
     // (A few ms early still counts: frames don't come exactly on time.)
     const gap = frameGap(now);
-    if (now - last < gap - 4) {
+    // A film's pictures (app/recording.js) are the same time apart, however long each takes: the page
+    // waits until the last one is taken. Not while the clock is paused or people fill the network.
+    const film = clock.playing && warmSince === null ? hub.rec?.film : null;
+    if (film ? !film.due : now - last < gap - 4) {
       requestAnimationFrame(frame);
       return;
     }
-    hub.scene?.setSteady(gap === 0);
+    hub.scene?.setSteady(gap === 0 && !film);
     if (hub.scene) viewport.flush();
     const before = clock.time;
     // The first rAF timestamp can precede `last`; never run the clock backwards.
-    const dt = Math.max(0, now - last);
+    const dt = film ? film.step : Math.max(0, now - last);
     clock.tick(dt / 1000);
     if (clock.playing) motionMs += Math.min(dt, 250);
     last = now;
@@ -1763,9 +1766,9 @@ async function main() {
     player?.tick();
     guide?.tick();
     reminders.tick();
-    hub.weather.draw(now);
+    hub.weather.draw(film ? film.now : now);
     // Station colors, labels and the panel don't need 60 fps.
-    if (now - lastSlowUpdate > PANEL_REFRESH_MS) {
+    if (film ? film.count % film.slowEvery === 0 : now - lastSlowUpdate > PANEL_REFRESH_MS) {
       lastSlowUpdate = now;
       updateCrowding();
       updateDepots();
@@ -1782,6 +1785,7 @@ async function main() {
     }
     hub.placeMapKeys();
     hub.scene?.draw(now);
+    if (hub.rec?.film) hub.filmDrawn(Boolean(film), now);
     requestAnimationFrame(frame);
   }
 

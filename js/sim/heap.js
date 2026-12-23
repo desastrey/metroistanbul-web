@@ -12,30 +12,34 @@ export function createHeap() {
       for (const entry of a) fn(entry[1]);
     },
     push(key, item) {
-      a.push([key, item]);
-      for (let i = a.length - 1; i > 0; ) {
+      const entry = [key, item];
+      let i = a.length;
+      a.push(entry);
+      while (i > 0) {
         const p = (i - 1) >> 1;
-        if (a[p][0] <= a[i][0]) break;
-        [a[p], a[i]] = [a[i], a[p]];
+        if (a[p][0] <= key) break;
+        a[i] = a[p];
         i = p;
       }
+      a[i] = entry;
     },
     peek: () => a[0][0],
     pop() {
       const top = a[0];
       const last = a.pop();
-      if (a.length) {
-        a[0] = last;
-        for (let i = 0; ; ) {
+      const n = a.length;
+      if (n) {
+        const key = last[0];
+        let i = 0;
+        for (;;) {
           const l = 2 * i + 1;
-          const r = l + 1;
-          let m = i;
-          if (l < a.length && a[l][0] < a[m][0]) m = l;
-          if (r < a.length && a[r][0] < a[m][0]) m = r;
-          if (m === i) break;
-          [a[m], a[i]] = [a[i], a[m]];
+          if (l >= n) break;
+          const m = l + 1 < n && a[l + 1][0] < a[l][0] ? l + 1 : l;
+          if (a[m][0] >= key) break;
+          a[i] = a[m];
           i = m;
         }
+        a[i] = last;
       }
       return top[1];
     },

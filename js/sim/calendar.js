@@ -29,10 +29,12 @@ const NUMBERS = { weekday: 0, friday: 0, saturday: 1, sunday: 2 };
 
 let state = { monday: null, list: HOLIDAYS, month: null };
 let known = new Map(); // day -> its holiday or null
+let months = new Map(); // day -> its month (asked for each passenger who sets off: working it out from the date took a quarter of their time)
 
 export function setCalendar(monday, list = HOLIDAYS) {
   state = { ...state, monday, list };
   known = new Map();
+  months = new Map();
 }
 export function setCalendarMonth(month) {
   state = { ...state, month };
@@ -45,7 +47,12 @@ const weekday = (d) => ((d % 7) + 7) % 7;
 export const mondayOf = (date) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 export const dateOf = (d) => (state.monday === null ? null : addDays(state.monday, d));
 export const dayOf = (date) => (state.monday === null ? null : daysBetween(state.monday, date));
-export const monthOf = (d) => (state.monday === null ? state.month : Number(dateOf(d).slice(5, 7)));
+export function monthOf(d) {
+  if (state.monday === null) return state.month;
+  let m = months.get(d);
+  if (m === undefined) months.set(d, (m = Number(dateOf(d).slice(5, 7))));
+  return m;
+}
 
 export function holidayOf(d) {
   if (state.monday === null) return null;

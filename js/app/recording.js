@@ -119,12 +119,18 @@ export function createRecording(hub) {
   // light and the crowds follow the day) with the vehicles and the weather between them as they
   // are in every frame (in 3D the whole view, and the page's parts over it), and the day and
   // time in the corner. Recording runs
-  // the time-lapse from now and stops with it (or on a second click); the film is saved as
-  // MP4 where the browser can make one (Safari, recent Chrome), WebM otherwise.
+  // the time-lapse from now and stops with it (or on a second click).
+  // The film is made picture by picture (film.js): the clock moves on by a picture's time only once
+  // the last one is in the film, so it is as smooth in the rush hour, when the passengers take most
+  // of the computer's time, as at night. Where the browser can't, it is filmed in real time
+  // (MediaRecorder), as smooth as the page is: MP4 where it can make one, WebM otherwise.
   const RECORD_FPS = 30;
+  const RECORD_BITS = 8_000_000; // a second
+  const LAYERS_PICTURES = 15; // the page is copied again every so many pictures (half a second of the film)
+  const SLOW_PICTURES = 5; // and its colors, names and light brought up to date (main.js)
   const RECORD_MAX_WIDTH = 1600;
   const recordButton = document.getElementById('record');
-  let rec = null; // { recorder, chunks, canvas, g, k, layers, type, startedAt }
+  let rec = null; // { canvas, g, k, layers, name } and { film } or { recorder, chunks, type, startedAt }
   const recordHint = document.createElement('div');
   recordHint.className = 'tour-hint record-hint';
   recordHint.hidden = true;
@@ -135,11 +141,6 @@ export function createRecording(hub) {
   }
   async function startRecording() {
     if (rec) return;
-    const type = videoType();
-    if (!type || !HTMLCanvasElement.prototype.captureStream) {
-      showToast(tr('This browser can’t record video.'));
-      return;
-    }
     hub.stopTour();
     hideTooltip();
     const w = wrap.clientWidth;
@@ -150,24 +151,43 @@ export function createRecording(hub) {
     canvas.width = Math.round((w * k) / 2) * 2;
     canvas.height = Math.round((h * k) / 2) * 2;
     const g = canvas.getContext('2d');
-    const stream = canvas.captureStream(RECORD_FPS);
-    const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
-    const chunks = [];
     // Named after the day it starts on (in English, for a plain file name).
     const name = `metroistanbul-${WEEKDAYS[((Math.floor(clock.time / DAY) % 7) + 7) % 7].toLowerCase()}-${formatClock(clock.time).slice(0, 5).replace(':', '')}`;
-    rec = { recorder, chunks, canvas, g, k, layers: null, type, name, startedAt: performance.now() };
-    recorder.addEventListener('dataavailable', (e) => e.data.size && chunks.push(e.data));
+    const mine = { canvas, g, k, layers: null, name, film: null, recorder: null };
+    rec = mine;
+    const film = await import('./film.js').then((m) => m.createFilm(canvas.width, canvas.height, RECORD_FPS, RECORD_BITS)).catch((err) => console.warn('Film failed:', err));
+    if (rec !== mine) return film?.close(); // stopped meanwhile
+    const type = film ? null : videoType();
+    if (!film && (!type || !HTMLCanvasElement.prototype.captureStream)) {
+      rec = null;
+      showToast(tr('This browser can’t record video.'));
+      return;
+    }
     recordButton.setAttribute('aria-pressed', 'true');
     wrap.classList.add('recording');
     recordHint.hidden = false;
+    recordHint.textContent = hint(0);
     announce(tr('Recording a video of the day. The same button or V stops it.'));
     await snapBackground(); // a first picture of the map before the film starts
-    if (rec?.recorder !== recorder) return; // stopped meanwhile
+    if (rec !== mine) return film?.close();
+    if (film) {
+      const step = 1000 / RECORD_FPS; // ms
+      // (main.js: the next picture is wanted, how far the clock moves for it, the time for what moves by itself)
+      mine.film = { due: true, step, now: performance.now(), slowEvery: SLOW_PICTURES, view: viewNow(), maker: film, get count() { return film.count; } };
+      controls.startLapse();
+      return;
+    }
+    const recorder = new MediaRecorder(canvas.captureStream(RECORD_FPS), { mimeType: type, videoBitsPerSecond: RECORD_BITS });
+    const chunks = [];
+    Object.assign(mine, { recorder, chunks, type, startedAt: performance.now() });
+    recorder.addEventListener('dataavailable', (e) => e.data.size && chunks.push(e.data));
     recorder.start(1000);
     controls.startLapse();
     requestAnimationFrame(recordFrame);
     backgroundLoop();
   }
+  const minutes = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs) % 60).padStart(2, '0')}`;
+  const hint = (secs) => tr('● Recording {t} · press ⏺ or V to stop', { t: minutes(secs) });
   const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'tour-hint', 'tour-caption', 'map-keys', 'map-keys-hint'];
   async function snapBackground() {
     if (!rec) return;
@@ -189,8 +209,8 @@ export function createRecording(hub) {
       while (rec && performance.now() - since < LAYERS_EVERY && viewNow() === view);
     }
   }
-  function recordFrame(now) {
-    if (!rec) return;
+  // The film's next picture, on its canvas.
+  function drawPicture(now) {
     const { g, canvas, k } = rec;
     // (the view just changed between flat and 3D: the film stands still until its layers are here)
     if (rec.layers?.inScene === Boolean(hub.scene)) drawLayers(g, canvas.width, canvas.height, k, rec.layers, now);
@@ -209,8 +229,42 @@ export function createRecording(hub) {
     g.fill();
     g.fillStyle = '#fff';
     g.fillText(caption, x0 + 12 * u, y0 + 23 * u);
-    const secs = Math.floor((performance.now() - rec.startedAt) / 1000);
-    recordHint.textContent = tr('● Recording {t} · press ⏺ or V to stop', { t: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` });
+  }
+  // Picture by picture: the page was drawn (main.js frame()), for the film or, with the clock paused, not.
+  function filmDrawn(counts, now) {
+    // The day has gone by, or another speed was picked: the film is done.
+    if (!controls.lapsing()) stopRecording();
+    else if (counts) takePicture(now);
+  }
+  async function takePicture(now) {
+    const mine = rec;
+    const { film, canvas } = mine;
+    film.due = false;
+    try {
+      const view = viewNow();
+      if ((film.count && film.count % LAYERS_PICTURES === 0) || view !== film.view || mine.layers?.inScene !== Boolean(hub.scene)) {
+        film.view = view;
+        await snapBackground();
+        if (rec !== mine) return;
+        now = undefined; // (frames have gone by)
+      }
+      drawPicture(now);
+      film.maker.add(canvas);
+      recordHint.textContent = hint(film.count / RECORD_FPS);
+      await film.maker.room();
+      film.now += film.step;
+      film.due = true;
+    } catch (err) {
+      console.warn('Film failed:', err);
+      if (rec === mine) stopRecording();
+    }
+  }
+  Object.assign(hub, { filmDrawn });
+  // In real time.
+  function recordFrame(now) {
+    if (!rec) return;
+    drawPicture(now);
+    recordHint.textContent = hint((performance.now() - rec.startedAt) / 1000);
     // The day has gone by: the film is done.
     if (!controls.lapsing()) {
       stopRecording();
@@ -220,26 +274,33 @@ export function createRecording(hub) {
   }
   function stopRecording() {
     if (!rec) return;
-    const { recorder, type, chunks, name } = rec;
+    const { film, recorder, type, chunks, name } = rec;
     rec = null; // ends the frame and background loops
-    recorder.addEventListener('stop', () => {
-      if (!chunks.length) {
-        showToast(tr('The video came out empty.'));
-        return;
-      }
-      const blob = new Blob(chunks, { type: type.split(';')[0] });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${name}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      showToast(tr('Video saved'));
-    });
-    if (recorder.state !== 'inactive') recorder.stop();
+    if (film) {
+      film.maker.finish().then((blob) => save(blob, `${name}.mp4`), (err) => {
+        console.warn('Film failed:', err);
+        save(null);
+      });
+    } else if (recorder) {
+      recorder.addEventListener('stop', () => save(chunks.length ? new Blob(chunks, { type: type.split(';')[0] }) : null, `${name}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`));
+      if (recorder.state !== 'inactive') recorder.stop();
+    }
     if (controls.lapsing()) controls.stopLapse();
     recordButton.setAttribute('aria-pressed', 'false');
     wrap.classList.remove('recording');
     recordHint.hidden = true;
+  }
+  function save(blob, name) {
+    if (!blob) {
+      showToast(tr('The video came out empty.'));
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    showToast(tr('Video saved'));
   }
   recordButton.addEventListener('click', () => (rec ? stopRecording() : startRecording()));
   window.addEventListener('keydown', (e) => {

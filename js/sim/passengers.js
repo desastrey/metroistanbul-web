@@ -22,6 +22,35 @@ import { createRidership } from './ridership.js';
 import { createTripModel } from './trips.js';
 import { createTripPairs } from './tripPairs.js';
 
+// Things that happen between t0 and t1, in order (those at the same moment as they came). They are
+// spread over the time fairly evenly, thousands of them: each goes to its place by its time, and those
+// around it are put right one by one, which takes a fifth of the time a sort does.
+export function byTime(events, t0, t1) {
+  const n = events.length;
+  if (n < 2) return events;
+  const place = new Int32Array(n);
+  const first = new Int32Array(n + 1); // (as many places as events)
+  const scale = (n - 1) / (t1 - t0);
+  for (let i = 0; i < n; i++) {
+    const at = Math.max(0, Math.min(n - 1, Math.floor((events[i].time - t0) * scale)));
+    place[i] = at;
+    first[at + 1]++;
+  }
+  for (let k = 1; k <= n; k++) first[k] += first[k - 1];
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) out[first[place[i]]++] = events[i];
+  for (let i = 1; i < n; i++) {
+    const e = out[i];
+    let k = i;
+    while (k > 0 && out[k - 1].time > e.time) {
+      out[k] = out[k - 1];
+      k--;
+    }
+    out[k] = e;
+  }
+  return out;
+}
+
 export function boardingExtension(waiting, alighting, capacity) {
   return Math.min(20, Math.max(0, Math.ceil(30 * ((waiting + alighting) / capacity - 0.15))));
 }
@@ -40,11 +69,35 @@ export function createPassengerSim(network, services, router, options = {}) {
     servicesByDirKey.get(s.dirKey).push(s);
   }
   // Seconds until the next train in direction dirKey leaves stationId (any pattern).
-  function waitFor(dirKey, stationId, t) {
-    let best = Infinity;
+  const waitFor = (dirKey, stationId, t) => waitOf(leaving(dirKey, stationId), t);
+  // The services that leave it that way, and at which stop: [{ svc, i, asked, next }].
+  const departures = new Map(); // dirKey -> Map(station id -> them)
+  function leaving(dirKey, stationId) {
+    let known = departures.get(dirKey);
+    if (!known) departures.set(dirKey, (known = new Map()));
+    let out = known.get(stationId);
+    if (out) return out;
+    known.set(stationId, (out = []));
     for (const svc of servicesByDirKey.get(dirKey) ?? []) {
       const i = svc.stopIndex.get(stationId);
-      if (i !== undefined && i < svc.profile.stops.length - 1) best = Math.min(best, waitAt(svc, i, t));
+      if (i !== undefined && i < svc.profile.stops.length - 1) out.push({ svc, i, asked: Infinity, next: -Infinity });
+    }
+    return out;
+  }
+  function waitOf(list, t) {
+    let best = Infinity;
+    for (const x of list) {
+      const { svc } = x;
+      if (svc.maxDelay || svc.dropped || svc.cancel) {
+        best = Math.min(best, waitAt(svc, x.i, t));
+        continue;
+      }
+      // (By its timetable: the next train after `asked` is the next one until it has gone.)
+      if (!(t >= x.asked && t <= x.next)) {
+        x.next = t + waitAt(svc, x.i, t);
+        x.asked = x.next === Infinity ? Infinity : t; // (none soon: look again)
+      }
+      best = Math.min(best, x.next - t);
     }
     return best;
   }
@@ -246,7 +299,7 @@ export function createPassengerSim(network, services, router, options = {}) {
   };
 
   function finish(p, time) {
-    note(p, { t: time, kind: 'arrived', at: p.dest });
+    if (p === tracked) note(p, { t: time, kind: 'arrived', at: p.dest });
     stats.arrived++;
     if (p.event) stats.eventArrived++;
     stats.travelTimeSum += time - p.born;
@@ -286,12 +339,12 @@ export function createPassengerSim(network, services, router, options = {}) {
         crossings.bus(leg, stationId, time, wait, p);
       }
       walkers.push(time + seconds, { p, from: stationId, start: time, at: time + seconds, to: leg.to, bus: Boolean(leg.bus), way: wayOf(stationId, leg.to) });
-      note(p, { t: time, kind: leg.bus ? 'bus' : 'walk', from: stationId, to: leg.to, until: time + seconds, code: leg.bus ?? null });
+      if (p === tracked) note(p, { t: time, kind: leg.bus ? 'bus' : 'walk', from: stationId, to: leg.to, until: time + seconds, code: leg.bus ?? null });
       if (leg.bus) stats.onBus++;
       else stats.walking++;
     } else {
       enqueue(p, stationId);
-      note(p, { t: time, kind: 'wait', at: stationId, line: leg.line, svcId: leg.svcId, to: leg.to });
+      if (p === tracked) note(p, { t: time, kind: 'wait', at: stationId, line: leg.line, svcId: leg.svcId, to: leg.to });
     }
   }
 
@@ -311,8 +364,9 @@ export function createPassengerSim(network, services, router, options = {}) {
   function enqueue(p, stationId) {
     const svcId = p.route[p.leg].svcId;
     const byService = queues.get(stationId);
-    if (!byService.has(svcId)) byService.set(svcId, []);
-    byService.get(svcId).push(p);
+    const queue = byService.get(svcId);
+    if (queue) queue.push(p);
+    else byService.set(svcId, [p]);
     waitingCount.set(stationId, waitingCount.get(stationId) + 1);
     stats.waiting++;
   }
@@ -330,7 +384,10 @@ export function createPassengerSim(network, services, router, options = {}) {
   }
 
   // Seconds on board for a ride leg, by the timetable (0 if no pattern has both stops in order).
-  function rideSeconds(leg) {
+  // (Kept with the leg, as are the trains that go there: everyone going the same way has the same leg,
+  // routing.js.)
+  const rideSeconds = (leg) => (leg.aboard ??= secondsAboard(leg));
+  function secondsAboard(leg) {
     for (const svc of servicesByDirKey.get(leg.svcId) ?? []) {
       const i = svc.stopIndex.get(leg.from);
       const j = svc.stopIndex.get(leg.to);
@@ -355,7 +412,7 @@ export function createPassengerSim(network, services, router, options = {}) {
         t += BUS.access + wait + leg.ride * busPace(leg.link, t + BUS.access / 2 + wait - leg.link.stops[leg.at][1]);
         continue;
       }
-      const wait = waitFor(leg.svcId, leg.from, t);
+      const wait = waitOf((leg.trains ??= leaving(leg.svcId, leg.from)), t);
       if (tooLong(leg.svcId, wait)) return [leg.svcId, leg.from];
       t += wait + rideSeconds(leg);
     }
@@ -479,7 +536,7 @@ export function createPassengerSim(network, services, router, options = {}) {
       trip.load -= leaving.length;
       stats.onBoard -= leaving.length;
       for (const p of leaving) {
-        note(p, { t: time, kind: 'alight', at: stationId });
+        if (p === tracked) note(p, { t: time, kind: 'alight', at: stationId });
         arrive(p, stationId, time);
       }
     }
@@ -490,7 +547,7 @@ export function createPassengerSim(network, services, router, options = {}) {
         trip.load -= rest.length;
         stats.onBoard -= rest.length;
         for (const p of rest) {
-          note(p, { t: time, kind: 'alight', at: stationId });
+          if (p === tracked) note(p, { t: time, kind: 'alight', at: stationId });
           arrive(p, stationId, time);
         }
       }
@@ -506,10 +563,11 @@ export function createPassengerSim(network, services, router, options = {}) {
       const boarding = queue.splice(0, Math.max(0, capacityOf(svc) - trip.load));
       for (const p of boarding) {
         const alightAt = alightStop(svc, i, p.route[p.leg].to);
-        if (!trip.byStop.has(alightAt)) trip.byStop.set(alightAt, []);
-        trip.byStop.get(alightAt).push(p);
+        const off = trip.byStop.get(alightAt);
+        if (off) off.push(p);
+        else trip.byStop.set(alightAt, [p]);
         crossings.board(svc, i, alightAt, time, p);
-        note(p, { t: time, kind: 'board', at: stationId, trip: tripId, line: svc.line.code, svcId: svc.dirKey, to: alightAt, toward: svc.loop ? null : stops[stops.length - 1].station.id });
+        if (p === tracked) note(p, { t: time, kind: 'board', at: stationId, trip: tripId, line: svc.line.code, svcId: svc.dirKey, to: alightAt, toward: svc.loop ? null : stops[stops.length - 1].station.id });
       }
       trip.load += boarding.length;
       stats.onBoard += boarding.length;
@@ -626,8 +684,7 @@ export function createPassengerSim(network, services, router, options = {}) {
         }
       });
     }
-    events.sort((a, b) => a.time - b.time);
-    for (const e of events) {
+    for (const e of byTime(events, t0, t1)) {
       releaseWalkers(e.time);
       if (e.trip) start(e.trip, e.time);
       else if (e.check) extend(e.svc, e.k, e.start, e.i, e.time);
@@ -642,6 +699,8 @@ export function createPassengerSim(network, services, router, options = {}) {
     for (const svc of variable) svc.boarding.clear();
     pruneAt = -Infinity;
     tracked = null;
+    // (The routes keep these lists: emptied of times, not replaced. Another date can have another timetable.)
+    for (const known of departures.values()) for (const list of known.values()) for (const x of list) Object.assign(x, { asked: Infinity, next: -Infinity });
     for (const byService of queues.values()) byService.clear();
     for (const id of stationIds) waitingCount.set(id, 0);
     trips.clear();

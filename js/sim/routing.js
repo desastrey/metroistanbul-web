@@ -186,11 +186,23 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
   // The graph as flat arrays (built once, after the last edge): the edges leaving node n are
   // first[n] … first[n + 1] - 1 in edgeTo, edgeW, edgeRide (-1: not a ride) and edgeHop
   // (1: leaves the station on foot or by bus), in the order they were added.
-  let csr = null;
-  function graph() {
-    if (csr) return csr;
+  // Two buses between the same two stations are two edges: with no bus left out only the quicker one
+  // is ever taken, so the others are only in it (all) for the searches that leave some buses out.
+  const csrs = [null, null];
+  function graph(all) {
+    return (csrs[all ? 1 : 0] ??= flatGraph(all));
+  }
+  function flatGraph(all) {
     const N = nodeStation.length;
-    const M = edges.length;
+    const leaving = Array.from({ length: N }, (_, n) => adj[n] ?? []);
+    if (!all) {
+      leaving.forEach((list, n) => {
+        const best = new Map(); // node -> the edge there that isn't a ride (a ride's weight changes with the crowd)
+        for (const e of list) if (e.ride < 0 && !(best.get(e.to)?.w <= e.w)) best.set(e.to, e);
+        leaving[n] = list.filter((e) => e.ride >= 0 || best.get(e.to) === e);
+      });
+    }
+    const M = leaving.reduce((sum, list) => sum + list.length, 0);
     const first = new Int32Array(N + 1);
     const edgeId = new Int32Array(M);
     const edgeTo = new Int32Array(M);
@@ -200,7 +212,7 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
     let m = 0;
     for (let n = 0; n < N; n++) {
       first[n] = m;
-      for (const e of adj[n] ?? []) {
+      for (const e of leaving[n]) {
         edgeId[m] = e.id;
         edgeTo[m] = e.to;
         edgeW[m] = e.w;
@@ -210,8 +222,7 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
       }
     }
     first[N] = m;
-    csr = { N, first, edgeId, edgeTo, edgeW, edgeRide, edgeHop };
-    return csr;
+    return { N, first, edgeId, edgeTo, edgeW, edgeRide, edgeHop };
   }
 
   let heapD = new Float64Array(0); // (shortestPaths' heap)
@@ -222,8 +233,9 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
   // (weight: Float64Array by ride edge (edge.ride) of their weights instead of edge.w, or null.)
   // Returns { dist: Float64Array (Infinity: not reached), prev: Int32Array (node, -1), via:
   // Int32Array (edge id it was reached by; -1 for none or an extra edge) }.
-  function shortestPaths(origin, blocked = null, extra = null, weight = null) {
-    const { N, first, edgeId, edgeTo, edgeW, edgeRide, edgeHop } = graph();
+  // everyBus: one may be left out (graph()).
+  function shortestPaths(origin, blocked = null, extra = null, weight = null, everyBus = false) {
+    const { N, first, edgeId, edgeTo, edgeW, edgeRide, edgeHop } = graph(everyBus);
     const dist = new Float64Array(N).fill(Infinity);
     const prev = new Int32Array(N).fill(-1);
     const via = new Int32Array(N).fill(-1);
@@ -242,19 +254,15 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
         hn = heapN;
       }
       let i = len++;
-      hd[i] = d;
-      hn[i] = n;
       while (i > 0) {
         const p = (i - 1) >> 1;
-        if (hd[p] <= hd[i]) break;
-        const td = hd[p];
-        hd[p] = hd[i];
-        hd[i] = td;
-        const tn = hn[p];
-        hn[p] = hn[i];
-        hn[i] = tn;
+        if (hd[p] <= d) break;
+        hd[i] = hd[p];
+        hn[i] = hn[p];
         i = p;
       }
+      hd[i] = d;
+      hn[i] = n;
     };
     let popD = 0;
     const pop = () => {
@@ -264,23 +272,18 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
       const lastD = hd[len];
       const lastN = hn[len];
       if (len) {
-        hd[0] = lastD;
-        hn[0] = lastN;
-        for (let i = 0; ; ) {
-          const l = 2 * i + 1;
-          const r = l + 1;
-          let m = i;
-          if (l < len && hd[l] < hd[m]) m = l;
-          if (r < len && hd[r] < hd[m]) m = r;
-          if (m === i) break;
-          const td = hd[m];
-          hd[m] = hd[i];
-          hd[i] = td;
-          const tn = hn[m];
-          hn[m] = hn[i];
-          hn[i] = tn;
+        let i = 0;
+        for (;;) {
+          let m = 2 * i + 1;
+          if (m >= len) break;
+          if (m + 1 < len && hd[m + 1] < hd[m]) m++;
+          if (hd[m] >= lastD) break;
+          hd[i] = hd[m];
+          hn[i] = hn[m];
           i = m;
         }
+        hd[i] = lastD;
+        hn[i] = lastN;
       }
       return top;
     };
@@ -332,22 +335,25 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
     return best === Infinity ? null : best;
   }
 
-  // Nearest node at the destination station (any line serving it) in a tree, or null.
-  function search({ dist, prev, via }, dest) {
+  // Nearest node at the destination station (any line serving it) in a tree, or -1.
+  function search({ dist }, dest) {
     let end = -1;
     let best = Infinity;
-    for (const n of nodesAt.get(dest)) {
+    const nodes = nodesAt.get(dest);
+    for (let k = 0; k < nodes.length; k++) {
+      const n = nodes[k];
       if (dist[n] < best) {
         best = dist[n];
         end = n;
       }
     }
-    return end >= 0 ? { end, prev, via } : null;
+    return end;
   }
 
   function toLegs(end, prev, via) {
     const keys = [];
-    for (let n = end; n >= 0; n = prev[n]) keys.unshift(n);
+    for (let n = end; n >= 0; n = prev[n]) keys.push(n);
+    keys.reverse();
     const nodes = keys.map((n) => [nodeStation[n], nodeCode[n]]);
     const legs = [];
     let start = nodes[0];
@@ -357,7 +363,7 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
       // A leg ends where the line changes (or at the destination).
       if (!cur || cur[1] !== prevNode[1]) {
         if (prevNode[0] !== start[0]) {
-          const line = network.lines.find((l) => l.code === start[1]);
+          const line = lineByCode.get(start[1]);
           const idx = indexOnLine.get(start[1]);
           const dir = line.loop || idx.get(prevNode[0]) > idx.get(start[0]) ? 0 : 1;
           legs.push({ line: start[1], svcId: `${start[1]}-${dir}`, from: start[0], to: prevNode[0] });
@@ -386,13 +392,13 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
   // every few simulated minutes (a sparse ferry's next boat comes within the hour or not) and
   // full buses come and go, and each new set made a fresh view that searched again from every
   // origin; now most answers come from the parent's trees, which stay.
-  function view(blocked, weight = null, parent = null) {
+  function view(blocked, weight = null, parent = null, everyBus = false) {
     const trees = new Map(); // origin -> { dist, prev, via }
-    const cache = new Map(); // "origin>dest" -> legs
+    const cache = new Map(); // origin -> Map(dest -> legs)
     function own(origin) {
       let t = trees.get(origin);
       if (!t) {
-        t = shortestPaths(origin, blocked, null, weight);
+        t = shortestPaths(origin, blocked, null, weight, everyBus);
         trees.set(origin, t);
       }
       return t;
@@ -410,14 +416,18 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
       known[n] = is;
       return is === 2;
     }
-    // A tree from origin that answers for dest: the parent's when its way there is clear.
+    // A tree from origin that answers for dest: the parent's when its way there is clear. (endAt:
+    // the node at dest it ends at, search().)
+    let endAt = -1;
     function tree(origin, dest) {
       if (parent) {
         const t = parent.tree(origin);
-        const found = search(t, dest);
-        if (!found || !crosses(t, found.end)) return t;
+        endAt = search(t, dest);
+        if (endAt < 0 || !crosses(t, endAt)) return t;
       }
-      return own(origin);
+      const t = own(origin);
+      endAt = search(t, dest);
+      return t;
     }
     return {
       weight,
@@ -427,9 +437,9 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
       cost(origin, dest) {
         if (origin === dest) return { seconds: 0, changes: 0 };
         const t = tree(origin, dest);
-        const found = search(t, dest);
-        if (!found) return null;
-        const { end, prev } = found;
+        const end = endAt;
+        if (end < 0) return null;
+        const { prev } = t;
         // (Changes up to a node, plus one; 0: not worked out yet. Kept with the tree.)
         const known = (t.changes ??= new Uint8Array(prev.length));
         if (known[end] === 0) {
@@ -449,12 +459,16 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
       },
       route(origin, dest) {
         if (origin === dest) return null;
-        const k = `${origin}>${dest}`;
-        if (!cache.has(k)) {
-          const found = search(tree(origin, dest), dest);
-          cache.set(k, found ? toLegs(found.end, found.prev, found.via) : null);
+        let known = cache.get(origin);
+        if (!known) cache.set(origin, (known = new Map()));
+        let legs = known.get(dest);
+        if (legs === undefined) {
+          const t = tree(origin, dest);
+          // (The parent's way is the parent's legs: what is kept with them stays.)
+          legs = endAt < 0 ? null : t !== trees.get(origin) ? parent.route(origin, dest) : toLegs(endAt, t.prev, t.via);
+          known.set(dest, legs);
         }
-        return cache.get(k);
+        return legs;
       },
     };
   }
@@ -472,14 +486,14 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
     let j = -1;
     for (const id of network.stations.keys()) {
       j++;
-      const found = id === origin ? null : search(t, id);
-      if (!found) continue;
+      const end = id === origin ? -1 : search(t, id);
+      if (end < 0) continue;
       // Backwards along the way: each ride's last station first, then its first.
       let count = 0;
       let changes = 0;
       let riding = -1;
       let boarded = -1;
-      for (let n = found.end, u = prev[n]; u >= 0; n = u, u = prev[n]) {
+      for (let n = end, u = prev[n]; u >= 0; n = u, u = prev[n]) {
         if (nodeCode[u] !== nodeCode[n]) {
           changes++;
           continue;
@@ -492,7 +506,7 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
         boarded = gate[u];
       }
       if (riding >= 0) gates[count++] = boarded;
-      each(j, t.dist[found.end], changes, gates, count);
+      each(j, t.dist[end], changes, gates, count);
     }
   }
   let into = null; // station id -> the edges arriving at it (from another one or between its lines)
@@ -544,7 +558,7 @@ export function createRouter(network, services, { skipBuses = null } = {}) {
         for (const [dirKey, id] of stops) for (const e of dirKey === '' ? edgesInto(id) : (rideOut.get(`${dirKey}|${id}`) ?? [])) block(e);
         for (const bk of buses) for (const e of busEdges.get(bk) ?? []) block(e);
         const parent = unblocked(crowd);
-        v = blocked ? view(blocked, parent.weight, parent) : parent;
+        v = blocked ? view(blocked, parent.weight, parent, buses.length > 0) : parent;
         if (views.size >= VIEWS) views.delete(views.keys().next().value);
       }
       views.set(k, v);

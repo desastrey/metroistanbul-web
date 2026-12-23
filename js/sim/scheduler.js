@@ -223,7 +223,7 @@ export function shiftsOf(svc, k, asOf = Infinity) {
   const dwell = svc.boarding?.get(k);
   const list = incidents && dwell ? [...incidents, ...dwell].sort((a, b) => a.from - b.from) : incidents ?? dwell;
   if (!list) return null;
-  if (asOf === Infinity) return list;
+  if (asOf === Infinity || list.every((s) => s.known <= asOf)) return list;
   const known = list.filter((s) => s.known <= asOf);
   return known.length ? known : null;
 }
@@ -251,18 +251,31 @@ export function nominalAt(shifts, r) {
 
 // The first trip of svc leaving stop i at or after `ready`, delays included (known by
 // asOf): { k, start, shifts, time } (time: when it leaves), or null.
+// (As tripsFrom goes through them, without making a list: a trip through the network asks this
+// for each of its rides, thousands of times a simulated minute.)
 export function nextTripAt(svc, i, ready, asOf = Infinity) {
   const dep = svc.profile.stops[i].depart;
-  if (!svc.maxDelay) {
-    const tr = tripsFrom(svc, ready - dep, 1, asOf)[0];
-    return tr ? { ...tr, shifts: null, time: tr.start + dep } : null;
-  }
+  const late = svc.maxDelay || 0;
+  const t = ready - dep - late;
+  const d0 = Math.floor(t / DAY);
   let best = null;
-  for (const tr of tripsFrom(svc, ready - dep - svc.maxDelay, 80, asOf)) {
-    if (best && tr.start + dep >= best.time) break; // leaves later than the best even on time
-    const shifts = shiftsOf(svc, tr.k, asOf);
-    const time = tr.start + realTime(shifts, dep);
-    if (time >= ready && (!best || time < best.time)) best = { ...tr, shifts, time };
+  let seen = 0;
+  for (let d = d0 - 1; d <= d0 + 2; d++) {
+    const starts = startsOn(svc, d);
+    const base = d * DAY;
+    if (!(starts[starts.length - 1] >= t - base)) continue; // (all of them gone by then)
+    for (let n = lowerBound(starts, t - base); n < starts.length; n++) {
+      const start = base + starts[n];
+      if (svc.cancel && cancelledAt(svc, start)) continue;
+      const k = d * TRIPS_PER_DAY + n;
+      if (svc.dropped && droppedBy(svc, k, asOf)) continue;
+      if (!late) return { k, start, shifts: null, time: start + dep };
+      if (best && start + dep >= best.time) return best; // leaves later than the best even on time
+      const shifts = shiftsOf(svc, k, asOf);
+      const time = start + realTime(shifts, dep);
+      if (time >= ready && (!best || time < best.time)) best = { k, start, shifts, time };
+      if (++seen === 80) return best;
+    }
   }
   return best;
 }
