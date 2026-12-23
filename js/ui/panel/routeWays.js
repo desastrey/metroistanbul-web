@@ -15,7 +15,7 @@ import { expose } from '../../share.js';
 export function createRouteWays(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
-    accessRow, carStep, compareNote, flightRow, liftNotice, otherWays, parkCostBox, parkingSection, parkNote, showCarWay, stepFreeNote, stepFreeRow,
+    accessRow, carStep, compareNote, flightRow, liftBox, liftNotice, otherWays, parkCostBox, parkingSection, parkNote, showCarWay, stepFreeNote, stepFreeRow,
     whenNote,
   });
   expose(hub, {
@@ -116,6 +116,30 @@ export function createRouteWays(hub) {
       ctx.isGuiding?.() ? null
         : route.noWayRound ? h('p', { className: 'p-note' }, t('There is no step-free way round these stations.'))
         : swap(true, t('Go round these stations')));
+  }
+  // For the travel times and the meeting point, step-free: how many stations have a lift out of order
+  // now, and going round them or not (the same choice). Not known which lift it is, so they count
+  // unless asked. changed: what to do then; here: the station one starts from, which is never avoided.
+  function liftBox(changed, here = null) {
+    if (!route.stepFree) return null;
+    if (!facilities() || !equipment()) return ctx.live ? h('p', { className: 'p-note muted' }, t('Which elevators are out of order isn’t known right now.')) : null;
+    const ids = new Set(facilities().faults(equipment()).filter((x) => x.kind === 'lift' && stations.has(x.id)).map((x) => x.id));
+    if (!ids.size) return null;
+    const own = here && ids.has(here.id) ? h('p', { className: 'p-note' }, t('An elevator is out of order at {names}.', { names: here.name })) : null;
+    const swap = (on, label) => h('button', { type: 'button', className: 'btn btn-small', onclick: () => {
+      route.avoidLifts = on;
+      changed();
+    } }, label);
+    if (route.avoidLifts) {
+      return h('div', { className: 'lift-round' },
+        h('span', { className: 'muted' }, tn(ids.size, 'Avoids {n} station with an elevator out of order', 'Avoids {n} stations with an elevator out of order')),
+        ' ', swap(false, t('Don’t go round them')), own);
+    }
+    return h('section', { className: 'disruptions live-notice lift-notice' },
+      h('h3', {}, tn(ids.size, 'An elevator is out of order at {n} station', 'Elevators are out of order at {n} stations')),
+      own,
+      h('p', { className: 'p-note muted' }, t('Metro İstanbul doesn’t say which elevator it is, so the times count these stations as open.')),
+      swap(true, t('Go round these stations')));
   }
   // What a step-free journey leaves out and can't know.
   const stepFreeAbout = (plan) =>

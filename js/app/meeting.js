@@ -47,12 +47,13 @@ export function createMeeting(hub) {
   // ids: where each person starts, a station id or a point (sim/points.js).
   // opts: { t (setting off, default now), fewChanges, side (EUROPE / ASIA, or null: either),
   //   kinds (Set of place kinds, or null: all), shortWalk (places near a station only), stepFree,
+  //   avoid (planner.js: the stations with a lift out of order; never where one starts),
   //   keep (a station's or a place's id to have in the lists wherever it comes, if all can get there) }.
   // -> { all (the best stations and places together), stations, places }: [{ id, times, worst,
   //    total, place? (a place's point), walk? ({ id, seconds }: from its nearest station) }].
-  function meetCandidates(ids, { t = clock.time, fewChanges = false, side = null, kinds = null, shortWalk = false, stepFree = false, keep = null } = {}) {
+  function meetCandidates(ids, { t = clock.time, fewChanges = false, side = null, kinds = null, shortWalk = false, stepFree = false, avoid = null, keep = null } = {}) {
     const plan = plannerFor({ fewChanges, stepFree });
-    const all = ids.map((id) => (!fewChanges && t === clock.time && !isPoint(id) && id === hub.reach?.id && stepFree === hub.reach.stepFree && !hub.reach.avoid ? reachTimes(id) : plan.reach(id, t)));
+    const all = ids.map((id) => (!fewChanges && t === clock.time && !isPoint(id) && id === hub.reach?.id && stepFree === hub.reach.stepFree && avoid === hub.reach.avoid ? reachTimes(id) : plan.reach(id, t, undefined, { avoid })));
     const onSide = (p) => side === null || sideOf(p.lat, p.lng) === side;
     const out = [];
     for (const [sid, first] of all[0]) {

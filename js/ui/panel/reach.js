@@ -26,33 +26,11 @@ export function createReachView(hub) {
   // 'time': minutes from the start; 'saved': minutes saved against today's network (what-if).
   let reachMode = 'time';
 
-  // Step-free: the stations with a lift out of order now, and going round them or not (the route
-  // planner's own choice: routeWays.js avoiding). Not known which lift it is, so they count unless asked.
-  function liftBox(station) {
-    const { route } = hub;
-    if (!route.stepFree) return null;
-    const facilities = hub.facilities();
-    const equipment = hub.equipment();
-    if (!facilities || !equipment) return ctx.live ? h('p', { className: 'p-note muted' }, t('Which elevators are out of order isn’t known right now.')) : null;
-    const ids = new Set(facilities.faults(equipment).filter((x) => x.kind === 'lift' && stations.has(x.id)).map((x) => x.id));
-    if (!ids.size) return null;
-    const here = ids.has(station.id) ? h('p', { className: 'p-note' }, t('An elevator is out of order at {names}.', { names: station.name })) : null;
-    const swap = (on, label) => h('button', { type: 'button', className: 'btn btn-small', onclick: () => {
-      route.avoidLifts = on;
-      patch(hub.liveEl, renderReachLive(station));
-      handlers.onReachSteps?.();
-    } }, label);
-    if (route.avoidLifts) {
-      return h('div', { className: 'lift-round' },
-        h('span', { className: 'muted' }, tn(ids.size, 'Avoids {n} station with an elevator out of order', 'Avoids {n} stations with an elevator out of order')),
-        ' ', swap(false, t('Don’t go round them')), here);
-    }
-    return h('section', { className: 'disruptions live-notice lift-notice' },
-      h('h3', {}, tn(ids.size, 'An elevator is out of order at {n} station', 'Elevators are out of order at {n} stations')),
-      here,
-      h('p', { className: 'p-note muted' }, t('Metro İstanbul doesn’t say which elevator it is, so the times count these stations as open.')),
-      swap(true, t('Go round these stations')));
-  }
+  // The lifts out of order, and going round them (routeWays.js liftBox).
+  const liftBox = (station) => hub.liftBox(() => {
+    patch(hub.liveEl, renderReachLive(station));
+    handlers.onReachSteps?.();
+  }, station);
 
   function renderSavedLive(station) {
     const saved = ctx.whatIf.reachSaved(station.id);

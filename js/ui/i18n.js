@@ -250,6 +250,7 @@ export const TR = {
   'to open': 'aç',
   'to close': 'kapat',
   'Nothing found': 'Bir şey bulunamadı',
+  Search: 'Ara',
   'Back to the overview': 'Genel bakışa dön',
   'Play / pause': 'Oynat / duraklat',
   'Speed {n}×': 'Hız {n}×',

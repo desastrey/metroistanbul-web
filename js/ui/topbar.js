@@ -412,7 +412,7 @@ const QUICK_STARS = 5;
 const QUICK_RECENT = 5;
 const onTouch = window.matchMedia('(hover: none)'); // (a box with the focus: the keyboard over the page)
 let searches = 0;
-export function createSearch({ input, results }, stations, badge, onPick, { keepValue = false, shortcut = true, onPlace = null, buses = null, onBus = null, onStop = null, saved = null, chosen = null, clear = null } = {}) {
+export function createSearch({ input, results }, stations, badge, onPick, { keepValue = false, shortcut = true, button = null, onNothing = null, onPlace = null, buses = null, onBus = null, onStop = null, saved = null, chosen = null, clear = null } = {}) {
   const match = makeStationMatcher(stations);
   const byId = saved ? new Map(stations.map((s) => [s.id, s])) : null;
   // One's own places, as matches (mine: 'home' | 'work' | 'star' | 'recent'; forget: the last row).
@@ -636,6 +636,14 @@ export function createSearch({ input, results }, stations, badge, onPick, { keep
     if (input.value.trim()) input.value = name;
     else clear();
   }, 100));
+  // Its button: the first one found, as Enter does (nothing typed: the box, with one's own places).
+  button?.addEventListener('mousedown', (e) => e.preventDefault()); // (the box keeps the focus, and its list)
+  button?.addEventListener('click', () => {
+    if (!input.value.trim()) return input.focus();
+    if (!matches.length) search();
+    if (matches.length) pick(Math.max(0, active));
+    else onNothing?.();
+  });
   // "/" focuses the search box from anywhere.
   if (shortcut) document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;

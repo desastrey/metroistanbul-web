@@ -354,7 +354,7 @@ export function createSidePanel(root, ctx, handlers) {
       } else if (view.kind === 'reach' && hub.route.stepFree) {
         patch(liveEl, hub.renderReachLive(view.station));
         if (hub.route.avoidLifts) handlers.onReachSteps?.();
-      }
+      } else if (view.kind === 'meet' && hub.route.stepFree && !ctx.isPlaying?.()) hub.recomputeMeet(true);
     },
     // Home, work, a favourite station or the last searches changed (data/saved.js).
     // Another weather forecast (data/weather.js): what the overview says of it, not under someone typing.

@@ -245,7 +245,7 @@ export function createPlanner(network, services, { changeTime = CHANGE_TIME, tra
       }
       return plan;
     },
-    reach: (from, t, maxSeconds) => timesOf(api.reachAll(from, t, maxSeconds)),
+    reach: (from, t, maxSeconds, opts) => timesOf(api.reachAll(from, t, maxSeconds, opts)),
     // (from may be a point: then times are from there, walking to the first station)
     reachAll(from, t, maxSeconds = 2 * 3600, { avoid = null } = {}) {
       const start = doorOf(shutAt(from, t) ? placeOf(from) : from);

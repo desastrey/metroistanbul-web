@@ -15,7 +15,7 @@ import { formatTL, lineLabel } from '../labels.js';
 import { findLines, findStops } from '../busSearch.js';
 import { announce } from '../keyboard.js';
 import { createSearch } from '../topbar.js';
-import { h, hhmm, ico, patch, signed } from './parts.js';
+import { h, hhmm, patch, signed } from './parts.js';
 import { expose } from '../../share.js';
 
 export function createRouteView(hub) {
@@ -644,7 +644,7 @@ export function createRouteView(hub) {
 
     return [
       h('div', { className: 'route-summary' },
-        h('div', { className: 'route-total', role: 'heading', ariaLevel: '3' }, t('{n} min', { n: mins(plan.duration) })),
+        h('div', { className: 'route-top' }, h('div', { className: 'route-total', role: 'heading', ariaLevel: '3' }, t('{n} min', { n: mins(plan.duration) })), hub.shareButton(shared)),
         h('div', { className: 'muted' }, inShort(plan)),
         hub.whenNote(plan),
         hub.stepFreeNote(plan),
@@ -689,7 +689,8 @@ export function createRouteView(hub) {
     return date && date !== ctx.holidays?.realDate() ? ` · ${dayAndMonth(date)}` : '';
   }
   // The journey in words, to send with its link.
-  function shared(plan) {
+  function shared() {
+    const { plan } = route;
     const title = `${endName(route.from)} → ${endName(route.to)}`;
     const lines = plan.legs.filter((l) => l.kind === 'ride' || l.kind === 'bus').map((l) => (l.kind === 'bus' ? l.code : lineLabel(l.line.code)));
     return { title, text: [title + dayOff(plan.depart), `${inShort(plan)} · ${t('{n} min', { n: mins(plan.duration) })}`, lines.join(', ')].filter(Boolean).join('\n') };
@@ -708,8 +709,7 @@ export function createRouteView(hub) {
               guideKey = routeKey();
               ctx.startGuide(plan, guideReplan);
             } }, signed(t('🧭 Start the journey')))
-        : null,
-      h('button', { type: 'button', className: 'btn btn-icon share-btn', onclick: () => ctx.share(shared(plan)) }, ico('share'), t('Share this')));
+        : null);
     // Be reminded a few minutes before setting off (when that is still to come).
     let remind = null;
     if (ctx.remind && !guiding) {

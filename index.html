@@ -193,17 +193,17 @@
   <header class="topbar">
     <h1 class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="9" fill="currentColor"/>
-        <path d="M7 22 C 12 22, 13 10, 18 10 S 24 16, 25 16" fill="none" stroke="var(--logo-a)" stroke-width="3" stroke-linecap="round"/>
-        <path d="M7 12 C 11 12, 14 21, 25 21" fill="none" stroke="var(--logo-b)" stroke-width="3" stroke-linecap="round"/>
-        <circle cx="16" cy="16.2" r="2.6" fill="var(--surface)" stroke="currentColor" stroke-width="1.4"/>
+        <rect width="32" height="32" rx="7" fill="currentColor"/>
+        <path d="M9 22.5V10l7 8 7-8v12.5" fill="none" stroke="var(--surface)" stroke-width="3"/>
       </svg>
-      <span class="brand-text">Metro<span>Istanbul</span></span>
+      <span class="brand-text">MetroIstanbul</span>
     </h1>
     <div class="search">
-      <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
       <input id="search" type="search" placeholder="Find a station or a place" autocomplete="off" spellcheck="false" aria-label="Find a station or a place" data-i18n-attr="placeholder,aria-label">
-      <kbd class="search-kbd" aria-hidden="true">/</kbd>
+      <button type="button" id="search-go" class="search-go">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <span data-i18n>Search</span>
+      </button>
       <ul id="search-results" class="search-results" hidden></ul>
     </div>
     <button type="button" id="menu-toggle" class="tb-button icon-only menu-toggle" aria-expanded="false" aria-controls="topbar-actions" aria-label="Menu" title="Menu" data-i18n-attr="title,aria-label">

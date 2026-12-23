@@ -14,7 +14,7 @@ export function createNotices(hub) {
   // What the other parts use of this one.
   Object.assign(hub, {
     disruptions, facilitiesSection, fillLineNews, fillLive, fillLiveTile, header, hoursPicker, liveDate, liveNotice, liveSection, seaNotice,
-    seaRiskOf, shutNotice, spark, starButton, timedNotice, worksNotice,
+    seaRiskOf, shutNotice, spark, starButton, shareButton: (what) => shareButton(what), timedNotice, worksNotice,
   });
   expose(hub, {
     get badge() { return badge; },
@@ -441,7 +441,7 @@ export function createNotices(hub) {
   const stationLink = (st) => h('button', { type: 'button', className: 'link', dataset: { station: st.id } }, st.name);
 
   // star: the station whose favourite button goes beside the × (data/saved.js).
-  // share: what to send of it ({ title, text }: app/link.js shareView), with a button for that.
+  // share: what to send of it (shareButton).
   function header({ title, badges, sub, back, star = null, color = null, share = null }) {
     const accent = star ? lineByCode.get(star.lines[0])?.color ?? 'var(--accent)' : color;
     return h(
@@ -455,12 +455,14 @@ export function createNotices(hub) {
         badges?.length ? h('div', { className: 'p-badges' }, badges) : null,
         sub ? h('div', { className: 'p-sub' }, sub) : null,
       ),
-      share ? h('button', { type: 'button', className: 'p-close p-share', ariaLabel: t('Share this'), title: t('Share this'), onclick: () => ctx.share(share) }, ico('share')) : null,
+      share ? shareButton(() => share) : null,
       star ? starButton(star) : null,
       h('button', { type: 'button', className: 'p-close', ariaLabel: t('Close panel'), title: t('Close'), onclick: () => handlers.onClose?.() }, ico('close')),
     );
   }
 
+  // what() -> { title, text }, asked when it is pressed (app/link.js shareView).
+  const shareButton = (what) => h('button', { type: 'button', className: 'p-share', onclick: () => ctx.share(what()) }, ico('share'), t('Share this'));
   // One of one's own stations or not: its next trains on the overview (ui/myPlaces.js).
   function starButton(station) {
     if (!ctx.saved) return null;

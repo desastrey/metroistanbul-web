@@ -184,6 +184,8 @@ export function createMenus(hub) {
     // A place or street: the map goes there and asks whether to go from or to it (in the route
     // planner it fills the end being chosen: panel.routeEndFor).
     {
+      button: document.getElementById('search-go'),
+      onNothing: () => hub.showToast(tr('Nothing found')),
       // İETT's bus lines and stops: their panels (while a route is planned, a stop is a place).
       buses: { findLines, findStops },
       onBus: (code) => selectBus(code),

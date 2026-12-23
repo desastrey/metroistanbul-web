@@ -64,7 +64,7 @@
     --line-light: 18%;
     --shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
     --land: #19191b;
-    --water: #000000; --water-label: #a1a1a6; --logo-bg: #2c2c2e;
+    --water: #000000; --water-label: #a1a1a6;
     --shore: #2c2c2e;
     --glow-base: 0.3; /* the lines glow a little on the dark map by day too, */
     --glow-k: 1; /* and fully at night (on the light map: 0.4, a glow there reads as a smudge) */
@@ -110,7 +110,7 @@
   /* The sea darker than the land (it was lighter, and the coast hard to see: the dark map
      read as one murky field), the land a little lighter than the panels. */
   --land: #19191b;
-  --water: #000000; --water-label: #a1a1a6; --logo-bg: #2c2c2e;
+  --water: #000000; --water-label: #a1a1a6;
   --shore: #2c2c2e;
   --glow-base: 0.3;
   --glow-k: 1;
@@ -196,8 +196,6 @@ p, .p-note, .p-meta { text-wrap: pretty; }
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
-
-.brand span { font-weight: 700; color: var(--ink-muted); }
 
 .topbar-actions {
   display: flex;
@@ -819,10 +817,22 @@ p, .p-note, .p-meta { text-wrap: pretty; }
 
 .side-panel .p-close:hover { background: var(--hover); color: var(--ink); }
 /* The station's star (favourites: ui/myPlaces.js), beside the ×. */
-.side-panel :is(.p-star, .p-share) { display: grid; place-items: center; margin: -2px 0 0 auto; }
+.side-panel .p-star { display: grid; place-items: center; margin: -2px 0 0 auto; }
+.p-star .ico { display: grid; }
+.p-star .ico svg { width: 17px; height: 17px; }
+/* Share, before them. */
+.p-share {
+  flex: none; display: flex; align-items: center; gap: 6px; height: 30px; margin: -2px 0 0 auto; padding: 0 11px;
+  border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--ink);
+  font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer;
+}
+/* (beside how long a route takes, or where to meet) */
+.route-top { display: flex; align-items: flex-start; gap: 8px; }
+.route-top .p-share { margin-top: 3px; }
+.p-share:hover { background: var(--hover); }
+.p-share .ico { display: grid; }
+.p-share .ico svg { width: 15px; height: 15px; }
 .side-panel .p-share + .p-star { margin-left: 0; }
-:is(.p-star, .p-share) .ico { display: grid; }
-:is(.p-star, .p-share) .ico svg { width: 17px; height: 17px; }
 .side-panel .p-star[aria-pressed="true"] { color: #e8930c; }
 .p-star[aria-pressed="true"] .ico svg { fill: currentColor; }
 
@@ -1206,7 +1216,6 @@ button.arr-when:hover .arr-eta { color: var(--accent-text); }
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.10);
   --shadow-lg: 0 2px 6px rgba(15, 23, 42, 0.08), 0 18px 48px rgba(15, 23, 42, 0.16);
   --logo-a: #e2251d;
-  --logo-b: #00a8e2;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* The design scale: every corner is one of these. */
   --r-xs: 6px;   /* badges, small marks */
@@ -1284,8 +1293,7 @@ button.arr-when:hover .arr-eta { color: var(--accent-text); }
 /* ---- Brand ---- */
 .brand { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 16px 0 6px; border-radius: var(--r-pill); font-size: 16px; }
 .brand .logo { width: 28px; height: 28px; color: var(--ink); flex: none; }
-.brand .brand-text { font-weight: 800; color: var(--ink); }
-.brand .brand-text span { font-weight: 700; color: var(--ink-muted); }
+.brand .brand-text { font-weight: 700; color: var(--ink); }
 
 /* ---- Floating surfaces get a frosted-glass look ---- */
 .sim-controls,
@@ -1513,7 +1521,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .search input {
   width: 100%;
   height: 40px;
-  padding: 0 40px 0 38px;
+  padding: 0 84px 0 16px; /* (its button) */
   border-radius: var(--r-pill);
   color: var(--ink);
   font: inherit;
@@ -1523,13 +1531,13 @@ button { -webkit-tap-highlight-color: transparent; }
 .search input::placeholder { color: var(--ink-muted); }
 .search input:focus { border-color: var(--focus); box-shadow: var(--shadow), 0 0 0 3px var(--accent-soft); }
 .search input::-webkit-search-cancel-button { display: none; }
-.search-icon { position: absolute; left: 14px; top: 12px; color: var(--ink-muted); pointer-events: none; }
-.search-kbd {
-  position: absolute; right: 12px; top: 11px;
-  padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--r-xs);
-  color: var(--ink-muted); font: 700 11px/16px -apple-system, system-ui, sans-serif;
+.search-go {
+  position: absolute; z-index: 1; right: 4px; top: 4px; height: 32px; padding: 0 11px;
+  display: flex; align-items: center; gap: 6px;
+  border: 0; border-radius: 12px; background: var(--fill); color: var(--ink);
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
 }
-.search input:focus ~ .search-kbd { display: none; }
+.search-go:hover { background: var(--hover); }
 .search-results {
   position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 30;
   margin: 0; padding: 6px; list-style: none;
@@ -1558,7 +1566,6 @@ button { -webkit-tap-highlight-color: transparent; }
 
 @media (max-width: 700px) {
   .search { max-width: none; }
-  .search-kbd { display: none; }
   .brand-text { display: none; }
 }
 
@@ -2900,7 +2907,6 @@ kbd {
 .jh-tag { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 10.5px; font-weight: 700; }
 .jh-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .play-journey { flex: none; width: 100%; height: 36px; margin-top: 10px; font-size: 13.5px; }
-.route-summary > .share-btn { width: 100%; height: 36px; margin-top: 10px; font-size: 13.5px; }
 .tour-caption.show { animation: tour-caption-in 0.7s ease; }
 .tour-caption strong { font-size: 17px; letter-spacing: -0.01em; }
 .tour-caption span { font-size: 14px; line-height: 1.45; }
@@ -3673,8 +3679,6 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
   .map-wrap.tile-credited { --credit: 26px; } /* (main.js; not :has(), looked at again with every change on the map) */
   .brand { padding-right: 6px; } /* (its mark alone) */
 
-  .topbar .search input { padding-right: 12px; } /* (no key hint here) */
-
   .phone-bar {
     position: absolute; z-index: 4; left: 12px; right: 12px; bottom: calc(6px + var(--credit) + var(--safe-b));
     display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px;
@@ -3743,7 +3747,7 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
 
 /* A phone held sideways: the panel takes the right side from top to bottom, the bar the rest. */
 @media (max-height: 500px) and (min-width: 701px) {
-  .brand-text, .search-kbd { display: none; }
+  .brand-text { display: none; }
   .side-panel { top: 8px; bottom: calc(8px + var(--safe-b)); right: calc(8px + var(--safe-r)); max-height: none; }
   .topbar { justify-content: flex-start; }
   .topbar:has(+ .panel-open) { right: calc(328px + var(--safe-r)); padding-right: 8px; }
@@ -3769,6 +3773,7 @@ details.event-day[open] > summary::after { transform: translateY(3px) rotate(-13
   .sim-controls .sim-more, .sim-controls .sim-play, .sim-controls .sim-lapse { width: 42px; }
   .sim-controls .sim-speeds button { height: 34px; }
   .side-panel .p-close { width: 38px; height: 38px; }
+  .side-panel .p-share { height: 38px; }
   .side-panel .p-back { padding-block: 8px; margin-block: -8px 0; }
   .btn { height: 42px; }
   .event-picker .btn { min-height: 38px; padding: 6px 13px; }
@@ -4028,12 +4033,8 @@ body { font-weight: 550; font-family: 'Inter Variable', system-ui, sans-serif; }
   --shadow: 0 2px 5px #0718330c, 0 8px 24px #07183318;
   --shadow-lg: 0 12px 44px #07183324, 0 2px 6px #07183312;
 }
-.search-icon { z-index: 1; }
 :root .map:not(.map-clean):not(.map-tiles) .hillshade { opacity: .035; }
 :root .map:not(.map-clean):not(.map-tiles) .landcover { opacity: .08; }
-.brand .logo { color: var(--logo-bg, #102339); --logo-a: #53e9ce; --logo-b: #80a7ff; }
-.brand .brand-text { letter-spacing: -.045em; }
-.brand .brand-text span { color: var(--accent-text); }
 .brand, .topbar > .search input, .topbar:not(.compact) .topbar-actions,
 .topbar.compact .menu-toggle, .sim-controls, .zc-group, .phone-bar, .panel-toggle,
 .side-panel, .more-panel, .tools-panel, .legend-panel {

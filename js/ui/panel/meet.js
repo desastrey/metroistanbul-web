@@ -10,7 +10,7 @@ import { announce } from '../keyboard.js';
 import { lineLabel } from '../labels.js';
 import { findLines, findStops } from '../busSearch.js';
 import { createSearch } from '../topbar.js';
-import { h, hhmm, ico, patch, signed } from './parts.js';
+import { h, hhmm, patch, signed } from './parts.js';
 import { expose } from '../../share.js';
 
 export function createMeetView(hub) {
@@ -55,14 +55,18 @@ export function createMeetView(hub) {
     const t0 = Math.floor(now0 / DAY) * DAY + at;
     return t0 < now0 - 60 ? t0 + DAY : t0;
   }
-  const meetPlanOpts = () => ({ fewChanges: meet.prefs.fewChanges, stepFree: hub.route.stepFree });
-  const optsKey = (opts) => `${opts.fewChanges}|${opts.stepFree}`;
+  // own: where this person starts, or goes home to: there they get on or off whatever its lifts do.
+  function meetPlanOpts(own) {
+    const avoid = hub.avoiding();
+    return { fewChanges: meet.prefs.fewChanges, stepFree: hub.route.stepFree, avoid: avoid && ((id, code) => id !== own && avoid(id, code)) };
+  }
+  const optsKey = (opts) => `${opts.fewChanges}|${opts.stepFree}|${opts.avoid ? hub.equipment()?.at : ''}`;
   // What ctx.meet ranks by: journeys setting off now, or about an hour before the time to meet.
   function meetOpts() {
     const by = meetTime();
     const { side, kinds, fewChanges, shortWalk } = meet.prefs;
     const kindSet = kinds.size ? new Set(KIND_CHOICES.filter(([k]) => kinds.has(k)).flatMap(([, ks]) => ks)) : null;
-    return { t: by === null ? ctx.now() : Math.max(ctx.now(), by - 3600), side, kinds: kindSet, fewChanges, shortWalk, stepFree: hub.route.stepFree, keep: meet.shared };
+    return { t: by === null ? ctx.now() : Math.max(ctx.now(), by - 3600), side, kinds: kindSet, fewChanges, shortWalk, stepFree: hub.route.stepFree, avoid: hub.avoiding(), keep: meet.shared };
   }
   const cached = (key, fn) => {
     if (!meet.cache.has(key)) {
@@ -78,16 +82,21 @@ export function createMeetView(hub) {
     const dest = meetDest(c);
     const by = meetTime();
     const now0 = ctx.now();
-    const opts = meetPlanOpts();
     return meet.ids
       .map((id, i) => ({ id, i }))
       .filter(({ id }) => id)
       .map(({ id, i }) => {
         if (endKey(id) === endKey(dest)) return { i, id, plan: null, late: false };
+        const opts = meetPlanOpts(id);
         if (by === null) return { i, id, plan: cached(`now|${Math.floor(now0 / 60)}|${c.id}|${endKey(id)}|${optsKey(opts)}`, () => ctx.plan(id, dest, now0, opts)), late: false };
         const plan = cached(`by|${by}|${c.id}|${endKey(id)}|${optsKey(opts)}`, () => planArriveBy((t0) => ctx.plan(id, dest, t0, opts), by));
         return plan ? { i, id, plan, late: false } : { i, id, plan: ctx.plan(id, dest, now0, opts), late: true };
       });
+  }
+  // When they all get there (meeting at a time: then, unless someone can't make it).
+  function metTime(plans) {
+    const by = meetTime();
+    return Math.max(by ?? 0, ...plans.map((p) => (p.plan ? p.plan.arrive : by ?? ctx.now())));
   }
   // The last way home from the meeting place after `after`: { kind: 'last', last (latest time
   // to leave), plan } | { kind: 'night' | 'walk' } (all night: night trains, or on foot) |
@@ -95,7 +104,7 @@ export function createMeetView(hub) {
   // (after the last train the planner waits for the morning's first). The latest such start is
   // found to the minute or two by halving, up to 04:30 (at least an hour on).
   function wayHome(dest, home, after) {
-    const opts = meetPlanOpts();
+    const opts = meetPlanOpts(home);
     return cached(`home|${endKey(dest)}|${endKey(home)}|${Math.floor(after / 300)}|${optsKey(opts)}`, () => {
       const plan = (d) => ctx.plan(dest, home, d, opts);
       const base = plan(after);
@@ -205,13 +214,16 @@ export function createMeetView(hub) {
       const none = stepFree
         ? 'No place that everyone can reach step-free within 2 hours right now.'
         : meet.kind === 'places' ? 'No place that everyone can reach within 2 hours right now.' : 'No station that everyone can reach within 2 hours right now.';
-      return [kinds, h('p', { className: 'muted route-hint' }, t(none))];
+      return [kinds, h('p', { className: 'muted route-hint' }, t(none)), hub.route.avoidLifts ? hub.liftBox(() => recomputeMeet()) : null];
     }
     const focus = cands.find((c) => c.id === meet.focus) ?? cands[0];
     const by = meetTime();
     const plans = meetPlans(focus);
-    // When they all get there (meeting at a time: then, unless someone can't make it).
-    const metAt = Math.max(by ?? 0, ...plans.map((p) => (p.plan ? p.plan.arrive : by ?? ctx.now())));
+    const metAt = metTime(plans);
+    // (a lift out of order on a step-free way: data/facilities.js; swerve: on someone's way, and not
+    // where they live)
+    const brokenOn = (plan) => (plan?.stepFree ? liftsOnTheWay(plan, hub.facilities(), hub.equipment(), lineLabel) : []);
+    let swerve = false;
     const tag = (i) => h('span', { className: 'meet-tag small', style: { background: PEOPLE_COLORS[i], color: '#fff' } }, PEOPLE[i]);
     const going = h('ul', { className: 'meet-people' }, plans.map((p) => {
       let text;
@@ -223,8 +235,8 @@ export function createMeetView(hub) {
         const wait = metAt - p.plan.arrive;
         text = t('There at {time} · {n} min', { time: hhmm(p.plan.arrive), n: mins(p.plan.duration) }) + (wait >= 120 ? ` · ${t('waits {n} min', { n: mins(wait) })}` : '');
       }
-      // (a lift out of order on a step-free way: data/facilities.js)
-      const broken = p.plan?.stepFree ? liftsOnTheWay(p.plan, hub.facilities(), hub.equipment(), lineLabel) : [];
+      const broken = brokenOn(p.plan);
+      swerve ||= broken.some((x) => x.id !== p.id);
       if (broken.length) [text, cls] = [`${text} · ${t('an elevator is out of order at {names}', { names: broken.map((x) => stations.get(x.id).name).join(', ') })}`, 'warn'];
       return h('li', { className: cls }, tag(p.i), h('span', {}, text));
     }));
@@ -232,6 +244,7 @@ export function createMeetView(hub) {
     const home = h('ul', { className: 'meet-people' }, plans.map((p) => {
       if (!p.plan) return h('li', {}, tag(p.i), h('span', {}, t('Home is right there')));
       const w = wayHome(meetDest(focus), p.id, metAt);
+      swerve ||= brokenOn(w.plan).some((x) => x.id !== p.id);
       if (w.kind === 'night') return h('li', { className: 'good' }, tag(p.i), h('span', {}, t('Night trains: home at any hour')));
       if (w.kind === 'walk') return h('li', { className: 'good' }, tag(p.i), h('span', {}, t('Can walk home at any hour ({n} min)', { n: mins(w.plan.duration) })));
       if (w.kind === 'none') return h('li', { className: 'warn' }, tag(p.i), h('span', {}, t('No way home after meeting')));
@@ -248,7 +261,7 @@ export function createMeetView(hub) {
     return [
       kinds,
       h('div', { className: 'route-summary' },
-        h('div', { className: 'route-total', role: 'heading', ariaLevel: '3' }, meetName(focus)),
+        h('div', { className: 'route-top' }, h('div', { className: 'route-total', role: 'heading', ariaLevel: '3' }, meetName(focus)), hub.shareButton(shared)),
         focus.place ? h('div', { className: 'meet-about' }, about(focus)) : null,
         h('div', { className: 'muted' }, by === null
           ? t('Everyone is there within {n} min · leaving {time}', { n: mins(focus.worst), time: hhmm(ctx.now()) })
@@ -256,10 +269,10 @@ export function createMeetView(hub) {
         going,
         meetRemind(focus, plans),
         ctx.playJourney ? h('button', { type: 'button', className: 'btn play-journey', onclick: () => playMeet() }, signed(t('▶ Play the meet-up'))) : null,
-        h('button', { type: 'button', className: 'btn btn-icon share-btn', onclick: () => ctx.share(shared(focus, plans, metAt)) }, ico('share'), t('Share this')),
         h('div', { className: 'meet-sub', role: 'heading', ariaLevel: '3' }, t('Getting home')),
         home,
       ),
+      swerve || hub.route.avoidLifts ? hub.liftBox(() => recomputeMeet()) : null,
       stepFree ? h('p', { className: 'p-note muted' }, t('Step-free for everyone, there and home: only lines and buses boarded without steps, walks without stairs, with the time the elevators take (an estimate).')) : null,
       ids.some(isPoint) ? h('p', { className: 'p-note muted' }, t('From a place on the map the time includes the walk to the first station.')) : null,
       h('p', { className: 'p-note muted' }, t('Fairest first: where the person with the longest journey gets there soonest (then the shortest total); a square, shopping center or park with the walk from the station. Pick one to see everyone’s way there.')),
@@ -279,7 +292,11 @@ export function createMeetView(hub) {
   }
 
   // Where and when to meet in words, and when each one leaves, to send with the link.
-  function shared(c, plans, metAt) {
+  function shared() {
+    const cands = meetList();
+    const c = cands.find((x) => x.id === meet.focus) ?? cands[0];
+    const plans = meetPlans(c);
+    const metAt = metTime(plans);
     const title = t('Let’s meet at {name}', { name: meetName(c) });
     const ways = plans.filter((p) => p.plan).map((p) => t('From {name}: leave at {a}, there at {b}', { name: endName(p.id), a: hhmm(p.plan.leaveBy ?? p.plan.depart), b: hhmm(p.plan.arrive) }));
     return { title, text: [`${title} · ${hhmm(metAt)}${hub.dayOff(metAt)}`, ...ways].join('\n') };
