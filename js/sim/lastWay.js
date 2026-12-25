@@ -80,3 +80,30 @@ const { done, value } = search.next();
 if (done) return value;
 }
 }
+export function wayHomeAfter(plan, after) {
+const base = plan(after);
+if (!base) return { kind: 'none' };
+const evening = USUAL.map((hour) => plan(nightOf(after) * DAY + hour * HOUR)?.duration ?? Infinity);
+if (base.duration > Math.min(...evening) + HOUR) return { kind: 'gone', plan: base };
+const limit = base.duration + HOUR;
+const ok = (d) => {
+const p = plan(d);
+return p && p.duration <= limit ? p : null;
+};
+let end = Math.floor(after / DAY) * DAY + NIGHT_OVER;
+while (end < after + HOUR) end += DAY;
+const deep = end - WAIT;
+if (deep > after && !ok(deep)) end = deep;
+const late = ok(end);
+if (late) return { kind: late.legs.every(onOwn) ? 'walk' : 'night', plan: late };
+let lo = after;
+let hi = end;
+let best = base;
+while (hi - lo > 120) {
+const mid = Math.floor((lo + hi) / 120) * 60;
+const p = ok(mid);
+if (p) [lo, best] = [mid, p];
+else hi = mid;
+}
+return { kind: 'last', last: Math.max(lo, best.leaveBy ?? lo), plan: best };
+}

@@ -1,6 +1,7 @@
 import { liftsOnTheWay } from '../../data/facilities.js';
 import { PEOPLE_COLORS } from '../../render/journeyPlayer.js';
 import { ASIA, EUROPE } from '../../sim/crossings.js';
+import { wayHomeAfter } from '../../sim/lastWay.js';
 import { isPoint, walkLinks } from '../../sim/points.js';
 import { DAY } from '../../sim/scheduler.js';
 import { t } from '../i18n.js';
@@ -77,30 +78,7 @@ return Math.max(by ?? 0, ...plans.map((p) => (p.plan ? p.plan.arrive : by ?? ctx
 }
 function wayHome(dest, home, after) {
 const opts = meetPlanOpts(home);
-return cached(`home|${endKey(dest)}|${endKey(home)}|${Math.floor(after / 300)}|${optsKey(opts)}`, () => {
-const plan = (d) => ctx.plan(dest, home, d, opts);
-const base = plan(after);
-if (!base) return { kind: 'none' };
-const limit = base.duration + 3600;
-const ok = (d) => {
-const p = plan(d);
-return p && p.duration <= limit ? p : null;
-};
-let end = Math.floor(after / DAY) * DAY + 4.5 * 3600;
-while (end < after + 3600) end += DAY;
-const late = ok(end);
-if (late) return { kind: late.legs.every((l) => l.kind === 'walk' || l.kind === 'bike') ? 'walk' : 'night', plan: late };
-let lo = after;
-let hi = end;
-let best = base;
-while (hi - lo > 120) {
-const mid = Math.floor((lo + hi) / 120) * 60;
-const p = ok(mid);
-if (p) [lo, best] = [mid, p];
-else hi = mid;
-}
-return { kind: 'last', last: Math.max(lo, best.leaveBy ?? lo), plan: best };
-});
+return cached(`home|${endKey(dest)}|${endKey(home)}|${Math.floor(after / 300)}|${optsKey(opts)}`, () => wayHomeAfter((d) => ctx.plan(dest, home, d, opts), after));
 }
 const MEET_KINDS = { all: 'Everywhere', stations: 'Stations', places: 'Places' };
 const SPOT_KINDS = { square: 'Square', landmark: 'Landmark', mall: 'Shopping center', park: 'Park', seaside: 'Seaside', area: 'Neighborhood' };
@@ -205,6 +183,7 @@ const w = wayHome(meetDest(focus), p.id, metAt);
 swerve ||= brokenOn(w.plan).some((x) => x.id !== p.id);
 if (w.kind === 'night') return h('li', { className: 'good' }, tag(p.i), h('span', {}, t('Night trains: home at any hour')));
 if (w.kind === 'walk') return h('li', { className: 'good' }, tag(p.i), h('span', {}, t('Can walk home at any hour ({n} min)', { n: mins(w.plan.duration) })));
+if (w.kind === 'gone') return h('li', { className: 'warn' }, tag(p.i), h('span', {}, t('The last way home has gone by then: home at {time} at the earliest', { time: hhmm(w.plan.arrive) })));
 if (w.kind === 'none') return h('li', { className: 'warn' }, tag(p.i), h('span', {}, t('No way home after meeting')));
 const first = w.plan.legs.find((l) => l.kind === 'ride' || l.kind === 'bus');
 const line = first ? (first.kind === 'bus' ? first.code : lineLabel(first.line.code)) : null;

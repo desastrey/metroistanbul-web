@@ -1431,6 +1431,9 @@ vector-effect: non-scaling-stroke; pointer-events: none;
 .commute .disruptions { margin: 0; padding: 0; border: 0; }
 .p-link { color: var(--accent-text); }
 .my-setting { margin-top: 10px; }
+.my-setting .route-field { grid-template-columns: 44px 1fr; }
+.my-setting .route-field .search-results { left: -50px; }
+.side-panel .ov-tools:has(.my-setting) { position: relative; z-index: 3; }
 .my-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
 .my-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .my-list li { display: flex; align-items: center; gap: 8px; }
