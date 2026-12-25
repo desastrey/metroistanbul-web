@@ -1,4 +1,5 @@
 const STORE = 'metroistanbul.places';
+const FILE = 'metroistanbul.places';
 const MAX_RECENT = 8;
 const MAX_STATIONS = 12;
 const isPoint = (x) => x !== null && typeof x === 'object';
@@ -10,17 +11,20 @@ return { lat: Number(x.lat.toFixed(5)), lng: Number(x.lng.toFixed(5)), label };
 }
 const keyOf = (x) => (isPoint(x) ? `${x.lat.toFixed(5)},${x.lng.toFixed(5)}` : x);
 export const samePlace = (a, b) => Boolean(a && b) && keyOf(a) === keyOf(b);
-function read(text) {
-let x = null;
+function parse(text) {
 try {
-x = JSON.parse(text);
+return JSON.parse(text);
 } catch {
+return null;
 }
+}
+function read(text) {
+const x = parse(text);
 const list = (v) => (Array.isArray(v) ? v : []);
 return {
 home: tidyPlace(x?.home),
 work: tidyPlace(x?.work),
-stations: [...new Set(list(x?.stations).filter((id) => typeof id === 'string'))].slice(0, MAX_STATIONS),
+stations: [...new Set(list(x?.stations).filter((id) => typeof id === 'string' && tidyPlace(id)))].slice(0, MAX_STATIONS),
 recent: list(x?.recent).map(tidyPlace).filter(Boolean).slice(0, MAX_RECENT),
 };
 }
@@ -65,6 +69,18 @@ const on = !mine.stations.includes(id);
 mine.stations = on ? [...mine.stations, id].slice(-MAX_STATIONS) : mine.stations.filter((x) => x !== id);
 changed();
 return on;
+},
+toFile: () => JSON.stringify({ kind: FILE, home: mine.home, work: mine.work, stations: mine.stations }, null, 2),
+fromFile(text) {
+if (parse(text)?.kind !== FILE) return null;
+const x = read(text);
+const got = { home: Boolean(x.home), work: Boolean(x.work), stations: x.stations.length };
+if (!got.home && !got.work && !got.stations) return got;
+mine.home = x.home ?? mine.home;
+mine.work = x.work ?? mine.work;
+mine.stations = [...new Set([...mine.stations, ...x.stations])].slice(0, MAX_STATIONS);
+changed();
+return got;
 },
 recent: () => mine.recent.filter((x) => !kindOf(x) && !mine.stations.includes(x)),
 note(place) {

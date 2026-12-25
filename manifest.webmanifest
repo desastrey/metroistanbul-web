@@ -15,5 +15,10 @@
     { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Eve git", "url": "./#go=home", "icons": [{ "src": "icons/shortcut-home.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "İşe git", "url": "./#go=work", "icons": [{ "src": "icons/shortcut-work.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Yakınımda", "url": "./#go=near", "icons": [{ "src": "icons/shortcut-near.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

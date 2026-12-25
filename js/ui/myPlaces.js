@@ -3,10 +3,11 @@ import { t } from './i18n.js';
 import { findLines, findStops } from './busSearch.js';
 import { createSearch } from './topbar.js';
 const KINDS = ['home', 'work'];
-export function createMyPlaces({ h, ico, rowSummary, patch, badge, stationLink, stations, saved, endOf, toSave, place, locate, go, departures, commute, simNote }) {
+export function createMyPlaces({ h, ico, rowSummary, patch, badge, stationLink, stations, saved, endOf, toSave, place, locate, go, departures, commute, lastWays, say, simNote }) {
 let box = null;
 let liveEl = null;
 let wayEl = null;
+let lastEl = null;
 let setting = null;
 let editing = false;
 const any = () => KINDS.some((k) => saved.get(k)) || saved.stations().length > 0;
@@ -41,6 +42,22 @@ h('button', { type: 'button', className: 'link-button', onclick: async () => { c
 h('button', { type: 'button', className: 'link-button', onclick: () => { setting = null; fill(); } }, t('Cancel'))),
 h('p', { className: 'p-note muted' }, t('Or right-click the map (press and hold on a phone) and pick “My home is here”.')));
 }
+function toFile() {
+const a = h('a', { href: URL.createObjectURL(new Blob([saved.toFile()], { type: 'application/json' })), download: 'metroistanbul-places.json' });
+a.click();
+setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+async function fromFile(file) {
+const got = file.size < 100000 ? saved.fromFile(await file.text().catch(() => '')) : null;
+const what = got && [got.home && t('Home'), got.work && t('Work'), got.stations && t(got.stations === 1 ? '{n} station' : '{n} stations', { n: got.stations })].filter(Boolean);
+say(!got ? t('That isn’t a file of My places') : what.length ? t('Read from the file: {what}', { what: what.join(', ') }) : t('There are no places in that file'));
+}
+function fileLinks() {
+const input = h('input', { type: 'file', accept: '.json,application/json', hidden: true, ariaLabel: t('Read from a file'), onchange: () => input.files[0] && fromFile(input.files[0]) });
+return h('div', { className: 'my-links' },
+any() ? h('button', { type: 'button', className: 'link-button', onclick: toFile }, t('Save to a file')) : null,
+h('button', { type: 'button', className: 'link-button', onclick: () => input.click() }, t('Read from a file')), input);
+}
 function editList() {
 const row = (name, what, change, remove) =>
 h('li', {}, h('span', { className: 'my-name' }, what ? h('strong', {}, what) : null, what ? ' ' : null, name),
@@ -58,10 +75,11 @@ const actions = h('div', { className: 'p-routes' }, KINDS.map(button));
 const note = h('p', { className: 'p-note muted' }, t('Kept in this browser only. Tap the star in a station’s panel and its next trains are here when the app opens.'));
 liveEl = h('div', { className: 'my-live' });
 wayEl = h('div', { className: 'my-way' });
+lastEl = h('div');
 if (!any()) {
 box.className = 'my-places';
 const row = h('details', { className: 'event-day', open: setting !== null || box.querySelector('details')?.open === true },
-rowSummary('home', t('My places'), h('span', { className: 'cx-sum muted' }, t('Home, work and your stations'))), actions, settingBox(), note);
+rowSummary('home', t('My places'), h('span', { className: 'cx-sum muted' }, t('Home, work and your stations'))), actions, settingBox(), note, fileLinks());
 box.replaceChildren(row);
 return;
 }
@@ -69,7 +87,8 @@ box.className = 'my-places on';
 box.replaceChildren(...[
 h('div', { className: 'my-head' }, h('h3', {}, t('My places')),
 h('button', { type: 'button', className: 'link-button', ariaPressed: String(editing), onclick: () => { editing = !editing; fill(); } }, editing ? t('Done') : t('Edit'))),
-wayEl, actions, settingBox(), editing ? editList() : null, liveEl,
+wayEl, actions, settingBox(), editing ? editList() : null, editing ? fileLinks() : null,
+editing ? h('p', { className: 'p-note muted' }, t('The file says where you live and work: keep it to yourself.')) : null, lastEl, liveEl,
 saved.stations().length ? null : note,
 ].filter(Boolean));
 live();
@@ -77,6 +96,7 @@ live();
 function live() {
 if (!liveEl) return;
 if (KINDS.every((k) => saved.get(k))) patch(wayEl, [commute()]);
+patch(lastEl, [lastWays()]);
 const list = saved.stations().map((id) => stations.get(id)).filter(Boolean);
 patch(liveEl, list.length
 ? [h('ul', { className: 'near-list' }, list.map((st) => h('li', {}, h('span', { className: 'my-station' }, stationLink(st)), departures(st)))), simNote()]
@@ -92,5 +112,11 @@ return box;
 },
 live: () => box && live(),
 changed: () => box && fill(),
+ask(kind) {
+if (!box) return;
+setting = kind;
+fill();
+box.querySelector('.my-setting').scrollIntoView({ block: 'center' });
+},
 };
 }

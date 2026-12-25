@@ -296,6 +296,10 @@ for (const key of ['from', 'to']) if (document.activeElement !== hub.route.input
 }
 },
 goTo: (kind) => hub.goTo(kind),
+askPlace(kind) {
+hub.myPlaces?.ask(kind);
+hub.syncTiles();
+},
 parksReady() {
 if (view.kind === 'route' && !ctx.isGuiding?.() && !ctx.isPlaying?.()) hub.replan(true);
 else this.parksChanged();

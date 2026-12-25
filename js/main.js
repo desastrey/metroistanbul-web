@@ -1127,6 +1127,7 @@ incidentsChanged();
 },
 {
 onRoute: hub.openRoute,
+onSay: (text) => showToast(text),
 onReach: hub.showReach,
 onBoard: (station) => board.open(station),
 onFollow: (id) => setFollow(id),

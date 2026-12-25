@@ -8,15 +8,15 @@ import { t as tr } from '../ui/i18n.js';
 import { pressable } from '../ui/keyboard.js';
 import { lineLabel } from '../ui/labels.js';
 import { createPalette, PALETTE_KEYS } from '../ui/palette.js';
-import { DAY, wrap } from './page.js';
+import { DAY, readLink, wrap } from './page.js';
 export function createLink(hub) {
 Object.assign(hub, {
 shareView, toggleSchematic, writeLink,
 });
 const {
-badgeEl, bounds, clock, closedNowAll, dispatch, drawCtx, drawMode, drawn, drawnRun, dwell, repairs, frameLine, frameRoute, freeMiddle, geometry, linkState,
+badgeEl, bounds, clock, closedNowAll, dispatch, drawCtx, drawMode, drawn, drawnRun, dwell, repairs, frameLine, frameRoute, freeMiddle, geometry, goRealTime, isRealTime, linkState,
 makePoint, nearMe, network, openedCodes, openMeet, openRoute, pastYear, prepareSchematic, saved, sea, selectBus, selectLine, selectStation,
-setSchematic, showOverview, showReach, showToast, startDraw, visibleFraction,
+setPanelOpen, setSchematic, showOverview, showReach, showToast, startDraw, visibleFraction,
 } = hub;
 const hourOf = (at) => `${String(Math.floor(at / 3600)).padStart(2, '0')}${String(Math.floor(at / 60) % 60).padStart(2, '0')}`;
 let urlTimer = null;
@@ -138,6 +138,23 @@ if (!linkState.map) hub.initialView = () => frameRoute(false);
 openRoute({ from: ok(linkState.from), to: ok(linkState.to), vias: (linkState.via ?? []).filter((id) => network.stations.has(id)), stepFree: linkState.stepFree, park: linkState.park, when: linkState.when });
 hub.keepView = false;
 }
+function goShortcut(what) {
+if (what === 'near') nearMe();
+else if (saved.get(what)) {
+if (!isRealTime()) goRealTime();
+hub.panel.goTo(what);
+} else {
+showOverview();
+setPanelOpen(true);
+hub.panel.askPlace(what);
+}
+hub.scheduleUrlUpdate();
+}
+if (linkState.go) setTimeout(goShortcut, 0, linkState.go);
+window.addEventListener('hashchange', () => {
+const { go } = readLink();
+if (go) goShortcut(go);
+});
 const schematicButton = document.getElementById('schematic-toggle');
 let schematicToast = 0;
 function toggleSchematic() {

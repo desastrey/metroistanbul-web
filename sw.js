@@ -1,5 +1,5 @@
 const RELEASE = true;
-const VERSION = 'metroistanbul-v113-c7a788dd0f';
+const VERSION = 'metroistanbul-v114-1c9c047a89';
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
 const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;
@@ -45,6 +45,9 @@ const APP_FILES = [
 'icons/icon.svg',
 'icons/maskable-192.png',
 'icons/maskable-512.png',
+'icons/shortcut-home.png',
+'icons/shortcut-near.png',
+'icons/shortcut-work.png',
 'index.html',
 'js/data/early.js',
 'js/data/drawn.js',
@@ -87,6 +90,7 @@ const APP_FILES = [
 'js/app/tour.js',
 'js/app/view3d.js',
 'js/ui/panel/draw.js',
+'js/ui/panel/lastWays.js',
 'js/ui/panel/line.js',
 'js/ui/panel/fleet.js',
 'js/ui/panel/meet.js',
@@ -101,6 +105,7 @@ const APP_FILES = [
 'js/ui/panel/tools.js',
 'js/ui/panel/vehicles.js',
 'js/share.js',
+'js/sim/lastWay.js',
 'js/sim/faultsOnWay.js',
 'js/ui/speech.js',
 'js/model/color.js',

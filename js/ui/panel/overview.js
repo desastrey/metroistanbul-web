@@ -9,6 +9,7 @@ import { monthName, t, tp } from '../i18n.js';
 import { ICONS } from '../icons.js';
 import { formatCount, lineLabel } from '../labels.js';
 import { createMyPlaces } from '../myPlaces.js';
+import { createLastWays } from './lastWays.js';
 import { SVG_NS, dayWords, h, hhmm, ico, loadColor, patch, pct, rankBar, rowSummary, signed } from './parts.js';
 import { expose } from '../../share.js';
 export function createOverview(hub) {
@@ -460,6 +461,7 @@ patchOverview();
 renderCharts();
 }
 const holidayPanel = createHolidayPanel({ h, rowSummary, holidays: ctx.holidays ?? null });
+const lastWays = createLastWays(hub);
 const myPlaces = ctx.saved
 ? createMyPlaces({
 h, ico, rowSummary, patch, badge, stationLink: (st) => stationLink(st), stations,
@@ -467,6 +469,8 @@ saved: ctx.saved, endOf: ctx.savedEnd, toSave: ctx.placeToSave, place: ctx.place
 go: (kind) => goTo(kind),
 departures: (st) => hub.departureRows(hub.departuresFrom(st, ctx.now(), 2), ctx.now()),
 commute: () => commuteCard(),
+lastWays: () => lastWays.card(),
+say: (text) => handlers.onSay?.(text),
 simNote: () => simNote(),
 })
 : null;

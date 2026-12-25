@@ -99,6 +99,7 @@ const date = p.get('date') ?? '';
 if (/^20\d\d-\d\d-\d\d$/.test(date) && !Number.isNaN(Date.parse(date))) out.date = date;
 const month = Number(p.get('month'));
 if (month >= 1 && month <= 12) out.month = month;
+if (['home', 'work', 'near'].includes(p.get('go'))) out.go = p.get('go');
 if (p.get('station')) out.station = p.get('station');
 if (p.get('line')) out.line = p.get('line');
 if (p.get('bus')) out.bus = p.get('bus');
