@@ -1,4 +1,5 @@
 import { SCENE_FLOATS, createProgramBlock, mix, picture, rgba } from './gl.js';
+import { createBlocks } from './blocks.js';
 import { createBoxes } from './boxes.js';
 import { createBuildings, createModels } from './buildings.js';
 import { createGround, filterMatrix } from './ground.js';
@@ -10,7 +11,7 @@ import { createSprites, textSprite } from './sprites.js';
 import { createStrips } from './strips.js';
 import { createTiles } from './tiles.js';
 import { createVehicles } from './vehicles.js';
-import { landmarkFaces } from '../landmarkModels.js';
+import { landmarkFaces, landmarkGround, trueToScale } from '../landmarkModels.js';
 const NEAR = 0.04;
 const FAR = 8;
 const SEEN = 2.5;
@@ -42,7 +43,7 @@ parts.text ??= textSprite;
 const quiet = () => wrap.classList.contains('journey-play');
 const cityShown = () => !/\b(schematic|morphing|history-preview|intro)\b/.test(svg.getAttribute('class')) && !quiet();
 const modelsShown = () => Boolean(svg.querySelector('.landmarks.named:not(.is-hidden)')) && cityShown();
-const signsOff = new Set(parts.landmarks.filter((m) => landmarkFaces(m.name)).map((m) => m.g));
+const signsOff = new Set([...parts.landmarks.filter((m) => landmarkFaces(m.name)).map((m) => m.g), ...svg.querySelectorAll('.lm-bridge')]);
 const layers = createLayers(gl, { svg, parts, fixed, strips, shapes, ground, sprites, reader, picture, redraw, skip: (g) => signsOff.has(g) && modelsShown() });
 const labels = createLabels({ parts, sprites, fixed, reader });
 const [west, north] = project(area.west, area.north);
@@ -88,12 +89,15 @@ streaks.done();
 const modelled = landmarks.flatMap((lm) => {
 const faces = landmarkFaces(lm.name);
 if (!faces) return [];
-const [x, y] = project(lm.lng, lm.lat);
-return [{ name: lm.name, x: x - fx, y: y - fy, faces }];
+const [x, y] = lm.from ? project((lm.from[1] + lm.to[1]) / 2, (lm.from[0] + lm.to[0]) / 2) : project(lm.lng, lm.lat);
+const reach = faces.reduce((far, f) => f.points.reduce((r, p) => Math.max(r, Math.hypot(p[0], p[1])), far), 0);
+return [{ name: lm.name, x: x - fx, y: y - fy, faces, toScale: trueToScale(lm.name), reach, ground: landmarkGround(lm.name) }];
 });
 const models = createModels(gl, modelled);
 const solidNames = new Set(modelled.map((m) => m.name));
+const taken = (x, y) => modelled.some((m) => Math.hypot(x - m.x, y - m.y) * metresPerUnit < m.reach + 5 && m.ground((x - m.x) * metresPerUnit, (y - m.y) * metresPerUnit));
 let buildings = null;
+let blocks = null;
 let rise = 0;
 let look = null;
 const tint = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -153,7 +157,7 @@ const shown = name && reader.look(name.closest('.landmarks'), 'svg') && reader.l
 labels.landmarks(shown ? { fill: shown.fill, ink: tints.ink, halo: reader.look(name.querySelector('.halo'), 'lm-name')?.stroke ?? tints.land, alpha: shown.alpha } : null, look.models ? solidNames : null);
 }
 const trainsCanvas = stage.querySelector('.train-canvas');
-const rootKey = () => `${(svg.getAttribute('class') ?? '').replace(/\b(previewing|dragging|bleed)\b/g, '')}|${svg.dataset.season}|${svg.style.getPropertyValue('--lw')}|${wrap.className}`;
+const rootKey = () => `${(svg.getAttribute('class') ?? '').replace(/\s*\b(previewing|dragging|bleed)\b/g, '')}|${svg.dataset.season}|${svg.style.getPropertyValue('--lw')}|${wrap.className}`;
 const lightKey = () => ['--city-lights', '--night', '--warm'].map((k) => svg.style.getPropertyValue(k)).join();
 let [seenRoot, seenLight] = [rootKey(), lightKey()];
 let looks = true;
@@ -415,13 +419,15 @@ const geographic = basemap.layers().length > 0 || look.water !== null || look.gr
 const up = wanted && geographic && cityShown() && mpp < BUILDINGS_FROM && camera.tilt > 0 ? 1 : 0;
 if (up && !buildings) {
 const items = city.buildings(redraw);
-if (items) buildings = createBuildings(gl, { items, project, fixed, metresPerUnit, clear: modelled.map((m) => [m.x, m.y]) });
+if (items) buildings = createBuildings(gl, { items, project, fixed, metresPerUnit, taken });
 }
-if (buildings && rise !== up) {
+if (up) blocks ??= createBlocks(gl, { project, fixed, metresPerUnit, stands: modelled, onPhone, redraw });
+if (blocks && rise !== up) {
 rise += Math.sign(up - rise) * Math.min(Math.abs(up - rise), dt / 450);
 moving = true;
 }
-if (buildings && rise > 0 && buildings.near(camera)) moving = true;
+if (rise > 0 && buildings?.near(camera)) moving = true;
+if (rise > 0 && blocks.near(camera, mpp, dt)) moving = true;
 const { tints } = look;
 const shadeOf = (c, a = 1) => mix(mix(c, look.shade, look.shade[3] * a), look.glow, look.glow[3] * a);
 const haze = shadeOf(tints.sky, 0.8);
@@ -471,6 +477,7 @@ stationsDone = false;
 vehicles.ground(look.vehicles);
 const metre = (1 / mpp) * rise01(rise);
 const modelMetre = Math.max(0.42, 1 / mpp) * rise01(camera.tilt);
+const exact = (1 / mpp) * rise01(camera.tilt);
 const solidModels = Boolean(look.models) && camera.tilt > 0;
 gl.enable(gl.STENCIL_TEST);
 gl.stencilMask(255);
@@ -478,17 +485,24 @@ gl.clear(gl.STENCIL_BUFFER_BIT);
 gl.stencilFunc(gl.EQUAL, 0, 255);
 gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
 if (camera.tilt > 0) {
-if (buildings && rise > 0) buildings.shadows({ metre, alpha: 0.8 });
-if (solidModels) models.shadows({ metre: modelMetre, alpha: 0.8 });
+if (rise > 0) {
+buildings?.shadows({ metre, alpha: 0.8 });
+blocks.shadows({ metre, alpha: 0.8 });
+}
+if (solidModels) models.shadows({ metre: modelMetre, exact, alpha: 0.8 });
 }
 vehicles.shadows(look.vehicles);
 gl.disable(gl.STENCIL_TEST);
 sprites.draw(1, { still });
 gl.enable(gl.DEPTH_TEST);
 gl.depthFunc(gl.LEQUAL);
-const standing = (buildings && rise > 0) || solidModels;
-if (buildings && rise > 0) buildings.draw({ metre, wall: tints.wall, roof: tints.roof, windows: Math.min(1, Math.max(0, (3.2 - mpp) / 1.6)) });
-if (solidModels) models.draw({ metre: modelMetre });
+const standing = rise > 0 || solidModels;
+if (rise > 0) {
+const how = { metre, wall: tints.wall, roof: tints.roof, windows: Math.min(1, Math.max(0, (3.2 - mpp) / 1.6)) };
+buildings?.draw(how);
+blocks.draw(how);
+}
+if (solidModels) models.draw({ metre: modelMetre, exact });
 if (standing) {
 gl.depthFunc(gl.GREATER);
 gl.depthMask(false);

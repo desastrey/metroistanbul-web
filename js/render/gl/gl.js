@@ -98,6 +98,9 @@ else if (v.length === 3) gl.uniform3f(to, v[0], v[1], v[2]);
 else gl.uniform4f(to, v[0], v[1], v[2], v[3]);
 }
 },
+four(name, a, b, c, d) {
+gl.uniform4f(uniform(name), a, b, c, d);
+},
 sampler(name, unit) {
 const to = uniform(name);
 if (to) gl.uniform1i(to, unit);

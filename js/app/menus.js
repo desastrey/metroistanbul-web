@@ -52,7 +52,7 @@ createViewMenu(
 { id: 'daylight', label: 'Day and night', hint: 'Sunrise and sunset light; at night the map darkens and vehicles light up', on: true },
 { id: 'seasons', label: 'Seasons', hint: 'Vegetation and winter frost change with the selected month', on: true },
 { id: 'cars', label: 'Road traffic', hint: 'Simulated cars on major roads when zoomed in', on: true },
-{ id: 'buildings', label: '3D buildings', hint: 'Zoom in near stations in 3D view. Some heights are estimated.', on: true },
+{ id: 'buildings', label: '3D buildings', hint: 'Zoom in on the city in 3D view. Many heights are estimated.', on: true },
 { id: 'places', label: 'Place names', hint: 'Districts and the sea', on: true },
 { id: 'landmarks', label: 'Landmarks', hint: 'Towers, mosques, palaces and bridges', on: true },
 { id: 'pulses', label: 'Departure pulses', hint: 'Close up, a ring spreads from a station as each vehicle leaves', on: true },

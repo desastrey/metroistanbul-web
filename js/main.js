@@ -517,6 +517,7 @@ const passengers = createPassengerSim(network, sim.services, router, { places, d
 const lineIndexOf = new Map(network.lines.map((l) => [l.code, new Map(l.stationIds.map((id, i) => [id, i]))]));
 let crowdNow = { slot: null, byLine: new Map() };
 function crowdRatios() {
+if (warmSince !== null) return new Map();
 const slot = Math.floor(clock.time / SLOT);
 if (crowdNow.slot === slot) return crowdNow.byLine;
 const byLine = new Map();
@@ -803,6 +804,7 @@ if (performance.now() >= end) break;
 if (paxTime < clock.time) return;
 warmSince = null;
 performance.mark('mi:warm');
+panel?.crowdKnown();
 hub.sampleHistory();
 }
 createDayEvents(hub);

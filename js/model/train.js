@@ -29,6 +29,13 @@ car.ratio = car.load / car.capacity;
 }
 return result;
 }
+export function emptiestCars(ratio, capacity, cars) {
+if (cars < 3) return null;
+const loads = carLoads(Math.min(1, ratio) * capacity, capacity, cars).map((car) => car.ratio);
+const [low, high] = [Math.min(...loads), Math.max(...loads)];
+if (high - low < 0.08) return null;
+return { cars: loads.flatMap((r, i) => (r < low + 0.02 ? [cars - i] : [])).reverse(), low, high, loads };
+}
 export function trainStateAt(profile, elapsed) {
 const { stops } = profile;
 const last = stops.length - 1;

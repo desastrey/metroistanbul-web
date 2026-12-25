@@ -304,6 +304,9 @@ parksReady() {
 if (view.kind === 'route' && !ctx.isGuiding?.() && !ctx.isPlaying?.()) hub.replan(true);
 else this.parksChanged();
 },
+crowdKnown() {
+if (liveEl && view.kind === 'route') hub.replan(true);
+},
 parksChanged() {
 if (!liveEl) return;
 if (view.kind === 'route') patch(liveEl, hub.renderRouteLive());

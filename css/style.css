@@ -2744,6 +2744,10 @@ background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var
 :root:not([data-theme="light"]) .meet-people li.good { color: #7bd88f; }
 }
 .meet-sub { margin-top: 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; color: var(--ink-muted); text-transform: uppercase; }
+.step-cars { display: flex; align-items: center; gap: 8px; margin-top: 3px; color: var(--ink-muted); font-size: 12px; line-height: 1.35; }
+.step-cars-strip { display: inline-flex; flex: none; gap: 2px; }
+.step-cars-strip i { width: 9px; height: 8px; border-radius: 2px; opacity: 0.45; }
+.step-cars-strip i.best { height: 12px; margin-top: -2px; opacity: 1; }
 .crowd-chip { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: var(--r-sm); font-size: 11px; font-weight: 700; line-height: 17px; vertical-align: 1px; }
 .crowd-chip.seats { background: color-mix(in srgb, #2e8b57 16%, transparent); color: #2e7d4f; }
 .crowd-chip.standing { background: color-mix(in srgb, #d9a400 20%, transparent); color: #8a6a00; }

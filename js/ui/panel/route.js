@@ -1,8 +1,10 @@
 import { PEOPLE_COLORS } from '../../render/journeyPlayer.js';
+import { carCount } from '../../render/trainRenderer.js';
 import { PARK_HOURS } from '../../sim/car.js';
 import { busNet } from '../../sim/busnet.js';
 import { BUS } from '../../sim/config.js';
 import { fareBack, fareOf, monthCost, NEW_PASS, todayInIstanbul } from '../../sim/fares.js';
+import { emptiestCars } from '../../model/train.js';
 import { fromPark, PARK } from '../../sim/parkRide.js';
 import { END, START } from '../../sim/planner.js';
 import { isPoint, onOwn, walkLinks } from '../../sim/points.js';
@@ -13,7 +15,7 @@ import { formatTL, lineLabel } from '../labels.js';
 import { findLines, findStops } from '../busSearch.js';
 import { announce } from '../keyboard.js';
 import { createSearch } from '../topbar.js';
-import { h, hhmm, patch, signed } from './parts.js';
+import { h, hhmm, loadColor, patch, pct, signed } from './parts.js';
 import { expose } from '../../share.js';
 export function createRouteView(hub) {
 Object.assign(hub, {
@@ -194,6 +196,19 @@ const secs = known.reduce((a, s) => a + s.seconds, 0);
 if (!secs) return null;
 const mean = known.reduce((a, s) => a + s.seconds * s.ratio, 0) / secs;
 return CROWD_LEVELS.find(([limit]) => mean < limit);
+}
+function carTip(leg) {
+const ratio = rideStretches(leg)[0]?.ratio ?? null;
+const count = carCount(leg.line);
+const best = ratio === null || leg.line.type === 'ferry' ? null : emptiestCars(ratio, hub.passengers.capacityOf(leg.svc), count);
+if (!best) return null;
+const ends = best.cars.length === 2 && best.cars[0] === 1 && best.cars[1] === count;
+const values = { low: pct(best.low * 100), high: pct(best.high * 100) };
+return h('div', { className: 'step-cars', title: t('Estimate: most people board near the middle of the platform') },
+h('span', { className: 'step-cars-strip', ariaHidden: 'true' }, best.loads.map((r) => h('i', { className: r < best.low + 0.02 ? 'best' : '', style: { background: loadColor(r) } }))),
+h('span', {}, ends
+? t('Emptiest, by estimate: the first and the last car ({low}; {high} in the middle)', values)
+: t('Emptiest, by estimate: cars {cars} from the front ({low}; {high} in the fullest)', { ...values, cars: best.cars.join(', ') })));
 }
 const crowdedSeconds = (plan) =>
 plan.legs.filter((l) => l.kind === 'ride').flatMap(rideStretches).reduce((a, s) => a + (s.ratio !== null && s.ratio >= 0.7 ? s.seconds : 0), 0);
@@ -548,6 +563,7 @@ h('div', { className: 'step-meta' },
 tn(leg.stops.length - 1, '{n} stop · {m} min', '{n} stops · {m} min', { m: mins(leg.arrive - leg.board) }) + (leg.wait >= 60 ? t(' · wait {n} min', { n: mins(leg.wait) }) : '') + byLift(leg.lift),
 crowd ? h('span', { className: `crowd-chip ${crowd[1]}`, title: t('How full it has been over the last half hour') }, t(crowd[2])) : null,
 ),
+crowd ? carTip(leg) : null,
 leg.late >= 60 ? h('div', { className: 'step-late' }, signed(t('⚠ {n} min late (breakdown on the line)', { n: mins(leg.late) }))) : null,
 h('div', { className: 'step-row' },
 h('span', {}, ...tp('Get off at {station}', { station: stationLink(stations.get(leg.to)) })),

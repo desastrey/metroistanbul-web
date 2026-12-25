@@ -15,13 +15,25 @@ vec4 set(vec2 at, float metres) {
   return place(at, up);
 }
 `;
-const LIGHT = `
+export const LIGHT = `
 uniform vec4 u_how;
 uniform vec4 u_wall;
 uniform vec4 u_roof;
 vec3 shaded(vec3 c, vec3 n) {
   float day = max(dot(n, sun.xyz), 0.);
   return lit(c * mix(.76 + .3 * day, .6 + .16 * day, hour.x));
+}
+`;
+export const WINDOWS = `
+vec3 windowed(vec3 c) {
+  if (u_how.w <= .01) return c;
+  vec2 g = vec2(v_p.x / 3., v_p.y / 3.2);
+  vec2 f = fract(g);
+  float in_ = smoothstep(.22, .3, f.x) * smoothstep(.22, .3, 1. - f.x) * smoothstep(.28, .36, f.y) * smoothstep(.2, .28, 1. - f.y);
+  in_ *= step(.35, g.y) * u_how.w;
+  float on = step(.68, hash(floor(g) + v_p.z * 91.));
+  vec3 glass = mix(c * .66, mix(c * .5, vec3(1., .84, .54), on), hour.x);
+  return mix(c, glass, in_);
 }
 `;
 const WALLS = `
@@ -43,19 +55,10 @@ const WALL = `
 in vec3 v_normal;
 in vec3 v_p;
 ${LIGHT}
+${WINDOWS}
 void main() {
   if (u_how.y > .5) { color = vec4(0., 0., 0., sun.w * u_how.z * (1. - haze.a * smoothstep(1.45, 3.2, v_far))); return; }
-  vec3 c = shaded(u_wall.rgb * (1. + (v_p.z - .5) * .12), v_normal);
-  // Windows, three metres apart, some of them lit at night.
-  if (u_how.w > .01) {
-    vec2 g = vec2(v_p.x / 3., v_p.y / 3.2);
-    vec2 f = fract(g);
-    float in_ = smoothstep(.22, .3, f.x) * smoothstep(.22, .3, 1. - f.x) * smoothstep(.28, .36, f.y) * smoothstep(.2, .28, 1. - f.y);
-    in_ *= step(.35, g.y) * u_how.w;
-    float on = step(.68, hash(floor(g) + v_p.z * 91.));
-    vec3 glass = mix(c * .66, mix(c * .5, vec3(1., .84, .54), on), hour.x);
-    c = mix(c, glass, in_);
-  }
+  vec3 c = windowed(shaded(u_wall.rgb * (1. + (v_p.z - .5) * .12), v_normal));
   color = vec4(hazed(c), 1.);
 }`;
 const ROOFS = `
@@ -75,7 +78,7 @@ void main() {
   vec3 c = shaded(u_roof.rgb * (1. + (v_own - .5) * .1), vec3(0., 0., 1.));
   color = vec4(hazed(c), 1.);
 }`;
-export function createBuildings(gl, { items, project, fixed, metresPerUnit, clear = [] }) {
+export function createBuildings(gl, { items, project, fixed, metresPerUnit, taken = () => false }) {
 const walls = program(gl, WALLS, WALL);
 const roofs = program(gl, ROOFS, ROOF);
 const corners = buffer(gl, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
@@ -100,7 +103,7 @@ cx += pts.at(-2);
 cy += pts.at(-1);
 }
 const n = pts.length / 2;
-if (tall >= 20 && clear.some(([x, y]) => Math.hypot(cx / n - x, cy / n - y) * metresPerUnit < 12)) return;
+if (taken(cx / n, cy / n)) return;
 let area = 0;
 for (let i = 0; i < n; i++) {
 const j = (i + 1) % n;
@@ -190,13 +193,14 @@ const MODELS = `
 layout(location = 0) in vec3 a_at;      // metres from its place: east, south, up
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec4 a_color;   // a: 1 for a window
-layout(location = 3) in vec2 a_place;   // from the map's fixed point
-uniform vec4 u_how;   // px a metre, 1: its shadow, opacity
+layout(location = 3) in vec3 a_place;   // from the map's fixed point; 1: true to scale however far off
+uniform vec4 u_how;   // px a metre, 1: its shadow, opacity, px a metre true to scale
 out vec3 v_normal;
 out vec4 v_color;
 void main() {
-  float up = a_at.z * u_how.x;
-  vec2 at = a_place + a_at.xy * u_how.x * view.z;
+  float metre = a_place.z > .5 ? u_how.w : u_how.x;
+  float up = a_at.z * metre;
+  vec2 at = a_place.xy + a_at.xy * metre * view.z;
   if (u_how.y > .5) {
     at -= sun.xy / max(sun.z, .6) * up * view.z;
     up = 0.;
@@ -220,28 +224,28 @@ void main() {
 export function createModels(gl, places) {
 const paint = program(gl, MODELS, MODEL);
 const v = [];
-for (const { x, y, faces } of places) {
-for (const { points, color, window: glass } of faces) {
+for (const { x, y, toScale, faces } of places) {
+for (const { points, color, window: glass, middle } of faces) {
 const [a, b] = points;
 const c = points.find((p, i) => i > 1 && (p[0] !== b[0] || p[1] !== b[1] || p[2] !== b[2]) && (p[0] !== a[0] || p[1] !== a[1] || p[2] !== a[2])) ?? points[2];
 const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
 const [wx, wy, wz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
 let n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];
 const mid = points.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
-const out = n[0] * mid[0] + n[1] * mid[1];
+const out = n[0] * (mid[0] - points.length * middle[0]) + n[1] * (mid[1] - points.length * middle[1]);
 if (Math.abs(n[2]) > Math.hypot(n[0], n[1]) ? n[2] < 0 : out < 0) n = n.map((q) => -q);
 const len = Math.hypot(...n) || 1;
 n = n.map((q) => q / len);
 for (let i = 2; i < points.length; i++) {
 for (const p of [points[0], points[i - 1], points[i]]) {
 const o = glass ? 0.25 : 0;
-v.push(p[0] + n[0] * o, p[1] + n[1] * o, p[2], ...n, color[0] / 255, color[1] / 255, color[2] / 255, glass ? 1 : 0, x, y);
+v.push(p[0] + n[0] * o, p[1] + n[1] * o, p[2], ...n, color[0] / 255, color[1] / 255, color[2] / 255, glass ? 1 : 0, x, y, toScale ? 1 : 0);
 }
 }
 }
 }
-const count = v.length / 12;
-const vao = vertexArray(gl, [{ buffer: buffer(gl, new Float32Array(v)), stride: 48, attributes: [[0, 3, 0], [1, 3, 12], [2, 4, 24], [3, 2, 40]] }]);
+const count = v.length / 13;
+const vao = vertexArray(gl, [{ buffer: buffer(gl, new Float32Array(v)), stride: 52, attributes: [[0, 3, 0], [1, 3, 12], [2, 4, 24], [3, 3, 40]] }]);
 const all = (how) => {
 if (!count) return;
 paint.use();
@@ -249,5 +253,5 @@ paint.set({ u_how: how });
 gl.bindVertexArray(vao);
 gl.drawArrays(gl.TRIANGLES, 0, count);
 };
-return { draw: ({ metre }) => all([metre, 0, 1, 0]), shadows: ({ metre, alpha }) => all([metre, 1, alpha, 0]) };
+return { draw: ({ metre, exact }) => all([metre, 0, 1, exact]), shadows: ({ metre, exact, alpha }) => all([metre, 1, alpha, exact]) };
 }

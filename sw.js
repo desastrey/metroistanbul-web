@@ -1,5 +1,5 @@
 const RELEASE = true;
-const VERSION = 'metroistanbul-v115-e8ffc76fe0';
+const VERSION = 'metroistanbul-v116-7dce5cee55';
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
 const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;
@@ -127,6 +127,7 @@ const APP_FILES = [
 'js/render/schematicSea.js',
 'js/render/streets.js',
 'js/render/streets.worker.js',
+'js/render/gl/blocks.js',
 'js/render/gl/boxes.js',
 'js/render/gl/buildings.js',
 'js/render/gl/gl.js',
@@ -229,6 +230,7 @@ phone: ['data/hillshade-phone.jpg', 'data/landcover-phone.webp'],
 computer: ['data/hillshade.jpg', 'data/landcover.webp'],
 };
 const LATER = ['data/buildings.json', 'data/arterials.json', ...PICTURES.phone, ...PICTURES.computer, 'data/busnet.bin', 'data/streets.bin', 'data/walkgraph.bin', 'data/roadgraph.bin', 'data/access.bin', 'data/search.json'];
+const BLOCKS = new URL('data/blocks/', self.registration.scope).pathname;
 const paths = new Set(APP_FILES.map((f) => new URL(f, self.registration.scope).pathname));
 const fresh = (f) => new Request(f, { cache: 'no-cache' });
 self.addEventListener('install', (event) => {
@@ -271,7 +273,7 @@ self.addEventListener('fetch', (event) => {
 const { request } = event;
 if (request.method !== 'GET') return;
 const url = new URL(request.url);
-if (url.origin !== self.location.origin || !paths.has(url.pathname)) return;
+if (url.origin !== self.location.origin || !(paths.has(url.pathname) || url.pathname.startsWith(BLOCKS))) return;
 event.respondWith(
 (async () => {
 const cache = await caches.open(CACHE);

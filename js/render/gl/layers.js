@@ -165,6 +165,7 @@ else areas.set(key, { color: [color[0], color[1], color[2], color[3] * alpha], s
 const round = (x, y, r) => Array.from({ length: 96 }, (_, i) => (i % 2 ? y + r * Math.sin(((i - 1) / 96) * 2 * Math.PI) : x + r * Math.cos((i / 96) * 2 * Math.PI)));
 reader.read(l.el, {
 stroke(rings, look, alpha, k, el) {
+if (skip(el)) return;
 for (const { points, closed } of rings) {
 const p = own(points);
 if (el.classList.contains('depot-parked')) l.parked.push([p, look.stroke]);
