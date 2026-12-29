@@ -1531,6 +1531,7 @@ vector-effect: non-scaling-stroke; pointer-events: none;
 .cx-table th { text-align: left; font-weight: 700; white-space: nowrap; }
 .cx-table td, .cx-table thead th:not(:first-child) { text-align: right; padding-left: 8px; }
 :root:is([data-text="large"], [data-text="largest"]) .cx-table { font-size: min(var(--f12-5), 15px); }
+:root:is([data-text="large"], [data-text="largest"]) .cx-table :is(td, thead th:not(:first-child)) { padding-left: 5px; }
 :root:is([data-text="large"], [data-text="largest"]) .cx-table thead th { font-size: min(var(--f11-5), 13px); white-space: normal; }
 .cx-table .cx-total th, .cx-table .cx-total td { font-weight: 700; border-bottom: 0; }
 .map.flows-mode .line, .map.flows-mode .construction { opacity: 0.18; }
@@ -2069,14 +2070,13 @@ font-weight: 700;
 .reach-legend .sw { width: 22px; height: 8px; border-radius: 4px; flex: none; }
 .reach-legend .n { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-muted); }
 .access-table { width: 100%; border-collapse: collapse; font-size: var(--f13); font-variant-numeric: tabular-nums; }
-.access-table th, .access-table td { padding: 3px 0 3px 8px; text-align: right; font-weight: 700; white-space: nowrap; }
+.access-table th, .access-table td { padding: 3px 0 3px 8px; text-align: right; font-weight: 700; }
 .access-table thead th { color: var(--ink-muted); font-size: var(--f12); }
 .access-table tbody th { padding-left: 0; text-align: left; }
 .access-table tbody td { font-weight: 700; }
 .access-table tr.sub th, .access-table tr.sub td { padding-top: 0; color: var(--ink-muted); font-weight: 700; font-size: var(--f12); }
 .access-table tr.sub th { padding-left: 10px; }
 :root:is([data-text="large"], [data-text="largest"]) .access-table { font-size: min(var(--f13), 16px); }
-:root:is([data-text="large"], [data-text="largest"]) .access-table :is(th, td) { white-space: normal; }
 .access-chart-wrap { position: relative; margin-top: 12px; }
 .access-chart .series { stroke: var(--ink); }
 .access-chart .series.base { stroke: var(--ink-muted); stroke-dasharray: 4 3; }
@@ -2953,7 +2953,7 @@ padding: 9px 16px; background: var(--surface); border-top: 1px solid var(--separ
 .p-routes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
 .p-dock.p-routes { margin-top: 0; }
 .p-routes .btn { height: 38px; padding: 0 6px; gap: 5px; white-space: nowrap; }
-@media (min-width: 701px), (max-width: 360px) { :root[data-text="largest"] .p-routes .btn { padding: 0 4px; font-size: min(var(--f13), 14.5px); } }
+@media (min-width: 701px), (max-width: 360px) { :root:is([data-text="large"], [data-text="largest"]) .p-routes .btn { padding: 0 4px; font-size: min(var(--f13), 14.5px); } }
 .p-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 6px; margin-top: 14px; }
 :root[data-text="large"] .p-tools { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(73px, 1fr)); }
 :root[data-text="largest"] .p-tools { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
