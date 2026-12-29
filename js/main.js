@@ -417,6 +417,7 @@ let userMoved = false;
 let initialView = null;
 const [limitX0, limitY0] = bounds.project(HILLSHADE.west, HILLSHADE.north);
 const [limitX1, limitY1] = bounds.project(HILLSHADE.east, HILLSHADE.south);
+let routeFrame = 0;
 viewport = createViewport(svg, {
 metresPerUnit: bounds.metresPerUnit,
 panLimit: { minX: limitX0, minY: limitY0, maxX: limitX1, maxY: limitY1 },
@@ -442,6 +443,7 @@ return true;
 },
 onInteract: () => {
 userMoved = true;
+clearTimeout(routeFrame);
 hideTooltip();
 if (hub.following && viewport.isDragging()) setFollow(null);
 if (hub.riderFollow && viewport.isDragging() && hub.riderShown()) {
@@ -462,12 +464,13 @@ const railIds = new Set(network.lines.filter((l) => l.type !== 'ferry').flatMap(
 let homeBounds = geoHome;
 let fitted = null;
 const goHome = (animate = false) => {
+clearTimeout(routeFrame);
 fitted = { view: viewport.frame(homeBounds, { animate, ...coveredEdges() }), again: goHome };
 };
 const stillFitted = () => {
-const v = viewport.getView();
 const f = fitted?.view;
-return Boolean(f) && Math.abs(v.zoom / f.zoom - 1) < 0.01 && Math.hypot(v.cx - f.cx, v.cy - f.cy) < 4 * viewport.unitsPerPixel();
+const at = (v) => Math.abs(v.zoom / f.zoom - 1) < 0.01 && Math.hypot(v.cx - f.cx, v.cy - f.cy) < 4 * viewport.unitsPerPixel();
+return Boolean(f) && at(viewport.getView()) && at(viewport.getNextView());
 };
 initialView = () => goHome();
 goHome();
@@ -899,7 +902,6 @@ function frameRoute(animate = true) {
 const b = map.routeBox();
 if (b) fitted = { view: frameBox(grown(b), animate), again: frameRoute };
 }
-let routeFrame = 0;
 function frameRouteSoon() {
 clearTimeout(routeFrame);
 routeFrame = setTimeout(() => {

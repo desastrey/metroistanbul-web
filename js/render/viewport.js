@@ -243,6 +243,10 @@ animateTo(tx, ty, target, animate ? ANIM_MS * 2 : 0);
 const [vx, vy] = clampView(tx, ty, target);
 return { cx: vx + (w * target) / 2, cy: vy + (h * target) / 2, zoom: fitUpp / target };
 }
+function viewOf(at) {
+const { w, h } = size();
+return { cx: at.x + (w * at.upp) / 2, cy: at.y + (h * at.upp) / 2, zoom: fitUpp / at.upp };
+}
 function zoomTarget(px, py, factor) {
 const next = Math.min(Math.max(upp / factor, minUpp()), maxUpp());
 const wx = x + px * upp;
@@ -364,9 +368,18 @@ apply();
 return {
 fit,
 frame,
-zoomIn: () => zoomCenter(1.5),
-zoomOut: () => zoomCenter(1 / 1.5),
-zoomOn: (wx, wy, factor) => zoomSmooth((wx - x) / upp, (wy - y) / upp, factor),
+zoomIn() {
+zoomCenter(1.5);
+onInteract?.();
+},
+zoomOut() {
+zoomCenter(1 / 1.5);
+onInteract?.();
+},
+zoomOn(wx, wy, factor) {
+zoomSmooth((wx - x) / upp, (wy - y) / upp, factor);
+onInteract?.();
+},
 isDragging: () => dragging,
 unitsPerPixel: () => upp,
 size: () => ({ ...size() }),
@@ -410,10 +423,8 @@ tilted(m) {
 const { w, h } = size();
 tilt = m && { m, ox: w * 0.5, oy: h * 0.65 };
 },
-getView() {
-const { w, h } = size();
-return { cx: x + (w * upp) / 2, cy: y + (h * upp) / 2, zoom: fitUpp / upp };
-},
+getView: () => viewOf({ x, y, upp }),
+getNextView: () => viewOf(anim?.to ?? { x, y, upp }),
 centerOn(wx, wy, fx = 0.5, fy = 0.5) {
 const { w, h } = size();
 animateTo(wx - w * upp * fx, wy - h * upp * fy, upp);
