@@ -6,7 +6,7 @@ import { lineLabel, textOn, transferLabel, uniqueByLabel } from '../ui/labels.js
 import { foldBar, translatePage } from '../ui/firstPage.js';
 import { setLang, lang, t as tr } from '../ui/i18n.js';
 import { byKeys, closesByKeys, handBack, setShortcuts, shortcutsOn } from '../ui/keyboard.js';
-import { createThemeToggle } from '../ui/topbar.js';
+import { createTextSize, createThemeToggle } from '../ui/topbar.js';
 export const svg = document.getElementById('map');
 export const wrap = document.getElementById('map-wrap');
 export const tooltip = document.getElementById('tooltip');
@@ -140,6 +140,7 @@ return out;
 }
 translatePage();
 createThemeToggle(document.getElementById('theme-toggle'));
+createTextSize(document.getElementById('text-size'), () => window.dispatchEvent(new Event('resize')));
 (function languageToggle() {
 const button = document.getElementById('lang-toggle');
 const other = lang === 'tr' ? 'en' : 'tr';
@@ -154,6 +155,12 @@ const bar = menu.closest('.topbar');
 const fit = () => {
 if (!foldBar() && menu.classList.contains('open')) setOpen(false);
 };
+const phone = window.matchMedia(`(max-width: ${NARROW}px)`);
+const [lines, view] = menu.querySelectorAll('.lines-menu');
+const [route, meet, draw, history] = ['route', 'meet', 'draw', 'history'].map((id) => document.getElementById(`${id}-toggle`));
+const inOrder = () => menu.prepend(...(phone.matches ? [meet, view, lines, route, history, draw] : [lines, view, route, meet, draw, history]));
+if (phone.matches) inOrder();
+phone.addEventListener('change', inOrder);
 new ResizeObserver(fit).observe(bar);
 window.addEventListener('resize', fit);
 document.fonts?.ready.then(fit);

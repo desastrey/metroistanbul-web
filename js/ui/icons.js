@@ -4,6 +4,7 @@ export const ICONS = {
 auto: svg('<circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/>'),
 light: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>'),
 dark: svg('<path d="M20.6 14A9 9 0 0 1 10 3.4 9 9 0 1 0 20.6 14Z"/>'),
+text: svg('<path d="m3 18 5-12 5 12M4.7 14h6.6M21 18v-6.6m0 3.4a3 3.2 0 1 1-6 0 3 3.2 0 0 1 6 0Z"/>'),
 dashboard: svg('<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/>'),
 rail: svg('<rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14M12 3v8M8 18l-3 3m11-3 3 3M9 14.5h.1m5.8 0h.1"/>'),
 station: svg('<path d="M3 20h18M6 20V9l6-6 6 6v11M10 20v-6h4v6M12 9h.01"/>'),

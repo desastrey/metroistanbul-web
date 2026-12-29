@@ -33,7 +33,7 @@ out[k] = e;
 }
 return out;
 }
-export function boardingExtension(waiting, alighting, capacity) {
+function boardingExtension(waiting, alighting, capacity) {
 return Math.min(20, Math.max(0, Math.ceil(30 * ((waiting + alighting) / capacity - 0.15))));
 }
 export const lineCapacity = (line) => Math.max(1, Math.round((line.capacity ?? TRAIN_CAPACITY[line.type] ?? TRAIN_CAPACITY.metro) / RIDERSHIP.scale));

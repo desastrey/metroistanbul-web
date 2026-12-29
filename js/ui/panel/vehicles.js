@@ -5,7 +5,6 @@ import { boardAt, RAIL_NEAR } from '../../sim/busTimes.js';
 import { createBusViews } from '../busPanel.js';
 import { t, tp } from '../i18n.js';
 import { formatCount, formatEta, incidentLabel, lineLabel, uniqueByLabel, vehicleName, vehicleOf } from '../labels.js';
-import { driveTrain } from '../railViews.js';
 import { h, hhmm, ico, loadColor, patch, pct, signed } from './parts.js';
 import { expose } from '../../share.js';
 export function createVehicleViews(hub) {
@@ -146,8 +145,6 @@ sub: svc.loop
 back: true,
 }),
 fleetCard(line),
-riding && svc.profile.stops[tr.stopIndex].meters > 0 ? h('button', { type: 'button', className: 'btn rv-drive',
-onclick: () => driveTrain(svc, tr.stopIndex, ctx) }, t('Driver mode') + ' · ' + tr.at.name) : null,
 tr ? h(
 'div',
 { className: 'p-actions' },

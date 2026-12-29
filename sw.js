@@ -1,5 +1,5 @@
 const RELEASE = true;
-const VERSION = 'metroistanbul-v120-0f59ec3c12';
+const VERSION = 'metroistanbul-v121-bcbfd549c7';
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
 const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;
@@ -113,7 +113,6 @@ const APP_FILES = [
 'js/ui/speech.js',
 'js/model/color.js',
 'js/model/path.js',
-'js/model/cab.js',
 'js/model/train.js',
 'js/render/basemap.js',
 'js/render/journeyPlayer.js',
@@ -146,7 +145,7 @@ const APP_FILES = [
 'js/render/gl/triangles.js',
 'js/render/gl/vehicles.js',
 'js/render/landmarkModels.js',
-'js/render/cabScene.js',
+'js/render/stationWalls.js',
 'js/render/trainRenderer.js',
 'js/render/busRoutes.js',
 'js/render/cellField.js',

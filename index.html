@@ -105,7 +105,6 @@
   <link rel="modulepreload" href="js/data/typos.js" fetchpriority="low">
   <link rel="modulepreload" href="js/data/weather.js" fetchpriority="low">
   <link rel="modulepreload" href="js/model/path.js" fetchpriority="low">
-  <link rel="modulepreload" href="js/model/cab.js" fetchpriority="low">
   <link rel="modulepreload" href="js/model/train.js" fetchpriority="low">
   <link rel="modulepreload" href="js/render/busRoutes.js" fetchpriority="low">
   <link rel="modulepreload" href="js/render/busStops.js" fetchpriority="low">
@@ -123,7 +122,7 @@
   <link rel="modulepreload" href="js/render/gridLayout.js" fetchpriority="low">
   <link rel="modulepreload" href="js/render/schematic.js" fetchpriority="low">
   <link rel="modulepreload" href="js/render/schematicSea.js" fetchpriority="low">
-  <link rel="modulepreload" href="js/render/cabScene.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/render/stationWalls.js" fetchpriority="low">
   <link rel="modulepreload" href="js/render/trainRenderer.js" fetchpriority="low">
   <link rel="modulepreload" href="js/render/viewport.js" fetchpriority="low">
   <link rel="modulepreload" href="js/render/weather.js" fetchpriority="low">
@@ -237,7 +236,8 @@
     <div class="topbar-actions" id="topbar-actions">
       <div class="lines-menu">
         <button type="button" id="lines-toggle" class="tb-button" aria-expanded="false" aria-controls="legend-panel">
-          <span class="label" data-i18n>Lines</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" class="phone-label" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor"/></svg>
+          <span class="label" data-i18n>Lines</span><span class="label phone-label" data-i18n>Show or hide lines</span>
         </button>
         <div id="legend-panel" class="legend-panel" inert>
           <div class="legend-head">
@@ -278,7 +278,7 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/><path d="M12 7.5V12l3 2"/></svg>
         <span class="label" data-i18n>History</span>
       </button>
-      <!-- Language, theme, the link and help: in a "⋯" menu on the bar (main.js moreMenu), in the
+      <!-- Language, text size, theme, the link and help: in a "⋯" menu on the bar (main.js moreMenu), in the
            list itself when the bar is folded into one menu (phones). -->
       <div class="more-menu">
         <button type="button" id="more-toggle" class="tb-button icon-only more-toggle" aria-expanded="false" aria-controls="more-panel" title="More" aria-label="More" data-i18n-attr="title,aria-label">
@@ -289,6 +289,7 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/></svg>
         <span class="label" data-i18n>Commands</span><kbd class="palette-kbd"></kbd>
       </button>
+      <div id="text-size" class="text-size"></div>
       <button type="button" id="lang-toggle" class="tb-button">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
         <span class="label">English (US)</span>

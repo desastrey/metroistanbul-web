@@ -955,12 +955,6 @@ else dwell.add(code);
 hub.writeLink();
 location.reload();
 },
-cabConditions() {
-const hour = (clock.time / 3600 % 24 + 24) % 24;
-const [rain, fog] = hub.look.shown.split('|');
-return { night: hour < sun.sunrise || hour >= sun.sunset,
-weather: fog === 'true' ? 'fog' : rain === 'true' ? 'rain' : 'clear' };
-},
 setRepair(code, trains) {
 if (trains) repairs[code] = trains;
 else delete repairs[code];

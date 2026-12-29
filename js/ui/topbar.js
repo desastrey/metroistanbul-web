@@ -1,6 +1,7 @@
 import { fold, matchScore, NO_MATCH, readPlaces } from '../data/placeIndex.js';
 import { meant, wordsOf } from '../data/typos.js';
 import { stopWords } from './busSearch.js';
+import { sizeText, STORE_TEXT, TEXT_SIZES } from './firstPage.js';
 import { ICONS } from './icons.js';
 import { announce, byKeys, closesByKeys } from './keyboard.js';
 import { lineLabel, uniqueByLabel } from './labels.js';
@@ -49,6 +50,41 @@ apply();
 announce(button.getAttribute('aria-label'));
 });
 apply();
+}
+const SIZE_NAMES = { normal: 'Normal', large: 'Large', largest: 'Very large' };
+export function createTextSize(box, onChange) {
+let current = sizeText();
+box.setAttribute('role', 'group');
+box.setAttribute('aria-label', tr('Text size'));
+const name = document.createElement('span');
+const icon = Object.assign(document.createElement('span'), { className: 'icon', innerHTML: ICONS.text });
+name.append(icon, tr('Text size'));
+const seg = document.createElement('span');
+seg.className = 'seg';
+for (const size of TEXT_SIZES) {
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'seg-btn';
+btn.textContent = 'A';
+btn.title = tr(SIZE_NAMES[size]);
+btn.setAttribute('aria-label', btn.title);
+btn.addEventListener('click', () => {
+if (size === current) return;
+current = sizeText(size);
+save(STORE_TEXT, current);
+sync();
+onChange();
+});
+seg.append(btn);
+}
+const sync = () =>
+[...seg.children].forEach((btn, i) => {
+const on = TEXT_SIZES[i] === current;
+btn.classList.toggle('on', on);
+btn.setAttribute('aria-pressed', String(on));
+});
+sync();
+box.append(name, seg);
 }
 export function createLinesMenu({ toggle, panel, list, allButton }, lines, onChange, onFocus, onHover) {
 const known = new Set(lines.map((l) => l.code));

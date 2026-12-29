@@ -9,7 +9,7 @@ import { SVG_NS, h, hhmm, ico, patch, rowSummary, signed } from './parts.js';
 import { expose } from '../../share.js';
 export function createNotices(hub) {
 Object.assign(hub, {
-disruptions, facilitiesSection, fillLineNews, fillLive, fillLiveTile, header, liveDate, liveNotice, liveSection, seaNotice,
+disruptions, facilitiesSection, faultsAt, fillLineNews, fillLive, fillLiveTile, header, liveDate, liveNotice, liveSection, seaNotice,
 seaRiskOf, shutNotice, whenPicker, spark, starButton, shareButton: (what, how) => shareButton(what, how), timedNotice, worksNotice,
 });
 expose(hub, {
@@ -367,10 +367,13 @@ return [...groups.values()];
 }
 const faultText = (g) => `${EQUIPMENT[g.kind](g.n)} ${STATES[g.state]()}`;
 const faultSince = (g) => (g.since ? (g.n > 1 ? t('the longest {since}', { since: sinceDate(g.since) }) : sinceDate(g.since)) : null);
+function faultsAt(station) {
+return faultGroups(facilities()?.faults(equipment(), station.id) ?? []);
+}
 const ROOMS = { w: () => t('restrooms'), m: () => t('prayer room'), b: () => t('baby room') };
 function facilitiesSection(station) {
 const list = facilities()?.of(station.id) ?? [];
-const faults = faultGroups(facilities()?.faults(equipment(), station.id) ?? []);
+const faults = faultsAt(station);
 if (!list.length && !faults.length) return null;
 const names = [...new Set([...list, ...faults].map((x) => x.line))];
 return h('section', { className: 'facilities' },

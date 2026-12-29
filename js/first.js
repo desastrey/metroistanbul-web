@@ -1,7 +1,7 @@
 import { ask } from './data/early.js';
 import { textOn } from './model/color.js';
 import { lineWidthAt } from './sim/config.js';
-import { foldBar, translatePage } from './ui/firstPage.js';
+import { foldBar, sizeText, translatePage } from './ui/firstPage.js';
 const CLOSEST = 0.4;
 const EDGE = { south: 40.55, west: 28.3, north: 41.45, east: 29.9 };
 const PANEL_WIDTH = 340;
@@ -107,6 +107,7 @@ try {
 const theme = JSON.parse(localStorage.getItem('metroistanbul.theme'));
 if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
 } catch {}
+sizeText();
 translatePage();
 performance.mark('mi:page');
 start(svg).catch((err) => console.warn('The first map was not drawn:', err));

@@ -9,32 +9,70 @@ Object.assign(hub, {
 patchStation, sharedStation, showStation, siteSection,
 });
 const {
-badge, ctx, facilitiesSection, handlers, header, lineByCode, lineEnd, liveNotice, network, passengers, ridershipSection, seaNotice, services,
+badge, ctx, facilitiesSection, faultsAt, handlers, header, lineByCode, lineEnd, liveNotice, network, passengers, ridershipSection, seaNotice, services,
 setRoot, stationLink, stations, timedNotice, worksNotice,
 } = hub;
 function sharedStation(station) {
 return { title: station.name, text: `${station.name} · ${uniqueByLabel(station.lines).map(lineLabel).join(', ')}` };
 }
-let nextEl = null;
+let [noticeEl, nextEl, busEl] = [];
+let tabs = null;
+let at = {};
 function patchStation(station) {
-patch(nextEl, renderNext(station));
-patch(hub.liveEl, renderRest(station));
+patch(noticeEl, [seaNotice(station.lines), liveNotice(station.lines, true), worksNotice(station.lines), timedNotice(station.lines, station)]);
+patch(nextEl, [renderNext(station), renderWaiting(station)]);
+const buses = hub.busesHere(station);
+patch(busEl, [buses]);
+patch(hub.liveEl, [facilitiesSection(station), hub.parkingSection(station), ridershipSection(station, ctx.now())]);
+tabs.buses.button.hidden = !buses;
+const faults = faultsAt(station).length > 0;
+tabs.station.button.classList.toggle('has-fault', faults);
+tabs.station.button.title = faults ? t('Something is out of order there') : '';
+showTab();
 }
-function renderRest(station) {
+function showTab(name = at.tab, focus = false) {
+at.tab = name;
+const shown = tabs[name].button.hidden ? 'trains' : name;
+for (const [key, { button, pane }] of Object.entries(tabs)) {
+const on = key === shown;
+button.classList.toggle('on', on);
+button.setAttribute('aria-selected', String(on));
+button.tabIndex = on ? 0 : -1;
+pane.hidden = !on;
+if (on && focus) button.focus();
+}
+}
+function tabBar(station) {
+const names = { trains: t('Departures'), buses: t('Buses'), station: t('Station') };
+tabs = {};
+for (const [key, name] of Object.entries(names)) {
+tabs[key] = {
+button: h('button', { type: 'button', role: 'tab', id: `tab-${key}`, className: 'seg-btn', onclick: () => showTab(key) }, name),
+pane: h('div', { role: 'tabpanel', id: `pane-${key}`, className: `p-pane pane-${key}` }),
+};
+tabs[key].button.setAttribute('aria-controls', `pane-${key}`);
+tabs[key].pane.setAttribute('aria-labelledby', `tab-${key}`);
+}
+const onkeydown = (e) => {
+const open = Object.keys(tabs).filter((key) => !tabs[key].button.hidden);
+const i = open.findIndex((key) => tabs[key].button === e.target);
+const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: -1 }[e.key];
+if (i < 0 || to === undefined) return;
+e.preventDefault();
+e.stopPropagation();
+showTab(open.at(to % open.length), true);
+};
+return h('div', { role: 'tablist', ariaLabel: station.name, className: 'seg p-tabs', onkeydown }, Object.values(tabs).map((x) => x.button));
+}
+function renderWaiting(station) {
 const count = passengers.waitingCount.get(station.id);
 const level = passengers.crowdLevel(station.id);
 const status = level >= 1 ? t('Crowded — not everyone fits on the next train') : level >= 0.5 ? t('Busy') : null;
-return [
-h('section', {},
+return h('section', {},
 h('h3', {}, t('Waiting passengers')),
 h('div', { className: `p-waiting${level >= 1 ? ' crowded' : ''}` }, formatCount(count)),
 status ? h('div', { className: 'p-status' }, status) : null,
-),
-hub.busesHere(station),
-facilitiesSection(station),
-hub.parkingSection(station),
-ridershipSection(station, ctx.now()),
-];
+);
 }
 function renderNext(station) {
 const now0 = ctx.now();
@@ -107,13 +145,7 @@ h('span', { className: 'arr-waiting muted', title: waits }, h('span', { ariaHidd
 );
 }
 }
-return [
-seaNotice(station.lines),
-liveNotice(station.lines, true),
-worksNotice(station.lines),
-timedNotice(station.lines, station),
-h('section', { className: 'p-first' }, h('h3', {}, t('Next trains')), h('ul', { className: 'arrivals' }, rows)),
-];
+return h('section', { className: 'p-first' }, h('h3', { className: 'sr-only' }, t('Next trains')), h('ul', { className: 'arrivals' }, rows));
 }
 function lineSection(station, code) {
 const line = lineByCode.get(code);
@@ -188,7 +220,11 @@ label, ' · ', t('{n} m', { n: Math.round(metresBetween(station, point)) }));
 }
 function showStation(station) {
 const ways = railWays(services, station);
+noticeEl = h('div', { className: 'p-notices' });
 nextEl = h('div', { className: 'p-next' });
+busEl = h('div', { className: 'p-next' });
+if (at.id !== station.id) at = { id: station.id, tab: 'trains' };
+const bar = tabBar(station);
 hub.liveEl = h('div', { className: 'p-live' });
 const tool = (icon, label, onclick, more = '') => h('button', { type: 'button', className: `tool${more}`, onclick }, ico(icon), label);
 setRoot(
@@ -199,7 +235,21 @@ h(
 h('button', { type: 'button', className: 'btn btn-primary btn-icon', onclick: () => handlers.onRoute?.({ from: station.id }) }, ico('from'), t('Route from here')),
 h('button', { type: 'button', className: 'btn btn-icon', onclick: () => handlers.onRoute?.({ to: station.id }) }, ico('to'), t('Route to here')),
 ),
+noticeEl,
+bar,
+...Object.values(tabs).map((x) => x.pane),
+h('div', { className: 'p-dock-room', ariaHidden: 'true' }),
+);
+tabs.trains.pane.append(...[
 nextEl,
+h('section', {}, h('h3', {}, t('Lines')), station.lines.map((code) => lineSection(station, code))),
+walkSection(station),
+station.transfers.size
+? h('section', {}, h('h3', {}, t('Other transfers')), h('div', { className: 'chips' }, [...station.transfers].map((code) => h('span', { className: 'chip' }, transferLabel(code)))))
+: null,
+].filter(Boolean));
+tabs.buses.pane.append(busEl);
+tabs.station.pane.append(...[
 h(
 'div',
 { className: 'p-tools' },
@@ -211,14 +261,8 @@ ways.length ? tool('station', t('Inside station'), () => insideStation(station, 
 ),
 hub.liveEl,
 siteSection(station),
-h('section', {}, h('h3', {}, t('Lines')), station.lines.map((code) => lineSection(station, code))),
-walkSection(station),
-station.transfers.size
-? h('section', {}, h('h3', {}, t('Other transfers')), h('div', { className: 'chips' }, [...station.transfers].map((code) => h('span', { className: 'chip' }, transferLabel(code)))))
-: null,
 hub.closeSection(station),
-h('div', { className: 'p-dock-room', ariaHidden: 'true' }),
-);
+].filter(Boolean));
 patchStation(station);
 }
 }

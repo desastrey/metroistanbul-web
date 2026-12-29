@@ -12,6 +12,19 @@ if (LANGS.includes(saved)) return saved;
 }
 return langFor(navigator.languages?.length ? navigator.languages : [navigator.language]);
 })();
+export const STORE_TEXT = 'metroistanbul.text';
+export const TEXT_SIZES = ['normal', 'large', 'largest'];
+export function sizeText(size) {
+if (size === undefined) {
+try {
+size = JSON.parse(localStorage.getItem(STORE_TEXT));
+} catch {}
+}
+if (!TEXT_SIZES.includes(size)) size = 'normal';
+if (size === 'normal') delete document.documentElement.dataset.text;
+else document.documentElement.dataset.text = size;
+return size;
+}
 export const PAGE_TR = {
 'Go to the map': 'Haritaya geç',
 'Go to the details': 'Ayrıntılara geç',
@@ -19,6 +32,7 @@ export const PAGE_TR = {
 Search: 'Ara',
 Menu: 'Menü',
 Lines: 'Hatlar',
+'Show or hide lines': 'Hatları göster ya da gizle',
 'Hide all': 'Tümünü gizle',
 'Under construction': 'Yapım aşamasında',
 'Lines under construction': 'Yapım aşamasındaki hatlar',
