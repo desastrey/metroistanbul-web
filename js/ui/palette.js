@@ -1,5 +1,6 @@
 import { findLines, findStops } from './busSearch.js';
-import { fold, makeStationMatcher } from './topbar.js';
+import { fold } from '../data/placeIndex.js';
+import { makeStationMatcher } from './topbar.js';
 import { announce } from './keyboard.js';
 import { lineLabel, uniqueByLabel } from './labels.js';
 import { t as tr, tn } from './i18n.js';

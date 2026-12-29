@@ -68,8 +68,9 @@ ctx.fill();
 };
 const RIDER_COLOR = '#e5336b';
 const reducedMotionOn = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-function startRider() {
-const p = hub.passengers.track(hub.clock.time);
+async function startRider() {
+const p = await hub.passengers.track(hub.clock.time);
+if (p === undefined) return;
 if (!p) {
 showToast(tr('Nobody is waiting for a train right now.'));
 return;

@@ -15,13 +15,14 @@ if (key in data) return;
 data[key] = null;
 fetch(url).then((r) => {
 if (!r.ok) throw new Error(r.status);
-return r.json();
-}).then(({ items }) => {
-data[key] = items;
+return url.endsWith('.bin') ? r.arrayBuffer() : r.json();
+}).then((had) => {
+data[key] = had;
 ready?.();
 }).catch((err) => console.warn('City layer unavailable', key, err));
 }
 function readRoads() {
+data.roads = data.roads.items;
 for (const points of data.roads) {
 for (let i = 4; i < points.length; i++) points[i] += points[i - 2];
 let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
@@ -126,7 +127,7 @@ env.put.car(...env.at(x - Math.sin(a) * aside, y + Math.cos(a) * aside), a, k, a
 return {
 update, draw, solid,
 buildings(ready) {
-load('blocks', 'data/buildings.json', ready);
+load('blocks', 'data/buildings.bin', ready);
 return data.blocks;
 },
 };

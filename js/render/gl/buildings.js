@@ -78,21 +78,61 @@ void main() {
   vec3 c = shaded(u_roof.rgb * (1. + (v_own - .5) * .1), vec3(0., 0., 1.));
   color = vec4(hazed(c), 1.);
 }`;
+export function readBuildings(buffer) {
+const [stations, count] = new Uint32Array(buffer, 0, 3);
+const at = new Int32Array(buffer, 12, 2 * stations);
+const many = new Uint16Array(buffer, 12 + 8 * stations, stations);
+const tall = new Uint16Array(buffer, 12 + 10 * stations, count);
+const sides = new Uint8Array(buffer, 12 + 10 * stations + 2 * count, count);
+const steps = new Uint8Array(buffer, 12 + 10 * stations + 3 * count);
+let p = 0;
+let k = 0;
+return Array.from({ length: stations }, (_, s) => {
+const [first, from] = [k, p];
+k += many[s];
+let left = 0;
+for (let i = first; i < k; i++) left += 2 * sides[i];
+while (left > 0) if (steps[p++] < 128) left--;
+return {
+lng: at[s] / 1e5,
+lat: at[stations + s] / 1e5,
+outlines() {
+let q = from;
+const next = () => {
+let v = 0;
+let shift = 0;
+for (;;) {
+const b = steps[q++];
+v |= (b & 127) << shift;
+if (b < 128) return v & 1 ? -((v + 1) >> 1) : v >> 1;
+shift += 7;
+}
+};
+return Array.from({ length: many[s] }, (_, i) => {
+const ring = [tall[first + i]];
+let [x, y] = [0, 0];
+for (let c = sides[first + i]; c > 0; c--) ring.push((x += next()), (y += next()));
+return ring;
+});
+},
+};
+});
+}
 export function createBuildings(gl, { items, project, fixed, metresPerUnit, taken = () => false }) {
 const walls = program(gl, WALLS, WALL);
 const roofs = program(gl, ROOFS, ROOF);
 const corners = buffer(gl, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
 const pad = REACH / metresPerUnit;
-const groups = items.map(([lng, lat, rings]) => {
+const groups = items.map(({ lng, lat, outlines }) => {
 const [x, y] = project(lng, lat);
-return { x: x - fixed.x, y: y - fixed.y, rings, made: null };
+return { x: x - fixed.x, y: y - fixed.y, outlines, made: null };
 });
 let shown = [];
 let seenFrom = '';
 function make(g) {
 const wall = [];
 const top = [];
-g.rings.forEach((ring, k) => {
+g.outlines().forEach((ring, k) => {
 const tall = ring[0];
 const own = ((k * 7919 + Math.round(ring[1] * 13)) % 97) / 97;
 const pts = [];
@@ -118,7 +158,6 @@ const { points, index } = triangulate(Float64Array.from(pts), []);
 for (const i of index) top.push(points[2 * i], points[2 * i + 1], tall, own);
 });
 g.made = [new Float32Array(wall), new Float32Array(top)].map((data) => ({ buffer: buffer(gl, data), bytes: data.byteLength }));
-g.rings = null;
 }
 const parts = [WALL_BYTES, ROOF_BYTES].map((one, k) => {
 const all = buffer(gl, null);

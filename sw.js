@@ -1,5 +1,5 @@
 const RELEASE = true;
-const VERSION = 'metroistanbul-v116-7dce5cee55';
+const VERSION = 'metroistanbul-v117-d4268d3eac';
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
 const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;
@@ -24,7 +24,7 @@ const APP_FILES = [
 'data/landcover-phone.webp',
 'data/landmarks.json',
 'data/lines.json',
-'data/buildings.json',
+'data/buildings.bin',
 'data/arterials.json',
 'data/station-sites.json',
 'data/places.json',
@@ -38,7 +38,7 @@ const APP_FILES = [
 'data/walkgraph.bin',
 'data/roadgraph.bin',
 'data/access.bin',
-'data/search.json',
+'data/search.bin',
 'icons/apple-touch-icon.png',
 'icons/icon-192.png',
 'icons/icon-512.png',
@@ -57,6 +57,7 @@ const APP_FILES = [
 'js/data/facilities.js',
 'js/data/live.js',
 'js/data/parks.js',
+'js/data/placeIndex.js',
 'js/data/saved.js',
 'js/data/loader.js',
 'js/data/scenario.js',
@@ -187,6 +188,10 @@ const APP_FILES = [
 'js/sim/loads.js',
 'js/sim/onWay.js',
 'js/sim/passengers.js',
+'js/sim/passengerLink.js',
+'js/sim/passengerHost.js',
+'js/sim/passengers.worker.js',
+'js/sim/running.js',
 'js/sim/ridership.js',
 'js/sim/heap.js',
 'js/sim/search.js',
@@ -229,7 +234,7 @@ const PICTURES = {
 phone: ['data/hillshade-phone.jpg', 'data/landcover-phone.webp'],
 computer: ['data/hillshade.jpg', 'data/landcover.webp'],
 };
-const LATER = ['data/buildings.json', 'data/arterials.json', ...PICTURES.phone, ...PICTURES.computer, 'data/busnet.bin', 'data/streets.bin', 'data/walkgraph.bin', 'data/roadgraph.bin', 'data/access.bin', 'data/search.json'];
+const LATER = ['data/buildings.bin', 'data/arterials.json', ...PICTURES.phone, ...PICTURES.computer, 'data/busnet.bin', 'data/streets.bin', 'data/walkgraph.bin', 'data/roadgraph.bin', 'data/access.bin', 'data/search.bin'];
 const BLOCKS = new URL('data/blocks/', self.registration.scope).pathname;
 const paths = new Set(APP_FILES.map((f) => new URL(f, self.registration.scope).pathname));
 const fresh = (f) => new Request(f, { cache: 'no-cache' });

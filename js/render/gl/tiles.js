@@ -8,7 +8,7 @@ const UPLOADS = 3;
 const FAR = 2.6;
 const FADE = 220;
 export function createTiles(gl, { ground, project, fixed, area, streets, onPhone, redraw }) {
-const SPARE = onPhone ? 14 : 36;
+const SPARE = onPhone ? 8 : 16;
 const tiles = new Map();
 let layers = [];
 let wanted = [];

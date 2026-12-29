@@ -1,5 +1,5 @@
 import { busNet, busTitle } from '../sim/busnet.js';
-import { fold, matchScore, NO_MATCH } from './topbar.js';
+import { fold, matchScore, NO_MATCH } from '../data/placeIndex.js';
 const TOGETHER = 450;
 let index = null;
 function indexed() {

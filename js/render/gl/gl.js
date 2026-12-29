@@ -111,6 +111,49 @@ if (to) gl.uniformMatrix4fv(to, false, m);
 },
 };
 }
+export function createTarget(gl) {
+const frame = gl.createFramebuffer();
+const color = gl.createRenderbuffer();
+const depth = gl.createRenderbuffer();
+let now = null;
+let format = 0;
+function make(w, h, samples) {
+now = { w, h, samples };
+const store = (b, kind, place) => {
+const most = gl.getInternalformatParameter(gl.RENDERBUFFER, kind, gl.SAMPLES)?.[0] ?? 0;
+gl.bindRenderbuffer(gl.RENDERBUFFER, b);
+gl.renderbufferStorageMultisample(gl.RENDERBUFFER, Math.min(most, samples), kind, w, h);
+gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, b);
+};
+gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+store(depth, gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT);
+if (format) return store(color, format, gl.COLOR_ATTACHMENT0);
+while (gl.getError() !== gl.NO_ERROR && !gl.isContextLost());
+for (format of [gl.RGB8, gl.RGBA8]) {
+gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+store(color, format, gl.COLOR_ATTACHMENT0);
+copy();
+if (gl.getError() === gl.NO_ERROR) return;
+}
+throw new Error('the 3D view has nowhere to draw');
+}
+function copy() {
+gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame);
+gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+gl.blitFramebuffer(0, 0, now.w, now.h, 0, 0, now.w, now.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+}
+return {
+begin(w, h, samples) {
+if (now?.w !== w || now.h !== h || now.samples !== samples) make(w, h, samples);
+gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+},
+end() {
+copy();
+gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_STENCIL_ATTACHMENT]);
+gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+},
+};
+}
 export function vertexArray(gl, parts, index = null) {
 const vao = gl.createVertexArray();
 gl.bindVertexArray(vao);

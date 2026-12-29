@@ -1,5 +1,15 @@
-import { buffer, EDGE, picture, program, texture, vertexArray } from './gl.js';
+import { buffer, EDGE, program, texture, vertexArray } from './gl.js';
 import { meshOf } from './triangles.js';
+const ACROSS = 2000;
+async function unpacked(url, premultiply) {
+const file = await (await fetch(url)).blob();
+const how = { premultiplyAlpha: premultiply ? 'premultiply' : 'none', colorSpaceConversion: 'none' };
+const whole = await createImageBitmap(file, how);
+if (whole.width <= ACROSS) return whole;
+const small = await createImageBitmap(whole, { ...how, resizeWidth: ACROSS, resizeHeight: Math.round((whole.height * ACROSS) / whole.width), resizeQuality: 'high' });
+whole.close();
+return small;
+}
 const ENDS = `
 ${EDGE}
 vec3 ended(vec3 c, vec2 at) { return mix(c, haze.rgb, outside(at) * haze.a); }
@@ -201,10 +211,11 @@ const was = pictures.get(name);
 const p = { url, texture: was?.texture ?? null };
 pictures.set(name, p);
 try {
-const pic = await picture(url);
-if (pictures.get(name) !== p || gl.isContextLost()) return;
+const pic = await unpacked(url, name !== 'relief');
+if (pictures.get(name) !== p || gl.isContextLost()) return pic.close();
 if (p.texture) gl.deleteTexture(p.texture);
 p.texture = texture(gl, pic, { flat: name === 'relief', premultiply: name !== 'relief' });
+pic.close();
 redraw();
 } catch {
 }

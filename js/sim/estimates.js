@@ -1,14 +1,9 @@
-import { attachTracks, buildNetwork } from '../data/loader.js';
 import { busNet, setBusNet } from './busnet.js';
 import { calendarState } from './calendar.js';
 import { BASE_SPAWN_RATE } from './config.js';
 import { demandFactor } from './demand.js';
 import { createPassengerSim } from './passengers.js';
-import { createRouter } from './routing.js';
-import { configureDispatch } from './dispatch.js';
-import { createFleet } from './fleet.js';
-import { buildServices } from './scheduler.js';
-import { applyTimedClosures } from './timedClosures.js';
+import { buildRunning } from './running.js';
 import { estimateImpact } from './impact.js';
 import { estimateClosure, lineRoomOf } from './closureImpact.js';
 import { suggestLines } from './suggest.js';
@@ -26,12 +21,7 @@ const net = (name) => {
 if (!built.has(name)) {
 const s = setup[name === 'timed' ? 'current' : name];
 if (!s) throw new Error(`no ${name} network`);
-const network = buildNetwork(s.data);
-attachTracks(network, s.tracks);
-const timed = applyTimedClosures(network, buildServices(network), name === 'timed' ? setup.closures : []);
-const { services } = timed;
-if (s.dispatch?.length || s.orders?.length) configureDispatch(services, s.ridership, new Set(s.dispatch), new Set(), s.orders, s.repairs, createFleet(services, s.depots, s.repairs));
-const router = createRouter(network, services);
+const { network, services, router, timed } = buildRunning(s, name === 'timed' ? setup.closures : []);
 const x = { network, services, router, timed };
 if (s.ridership !== undefined && name !== 'timed') {
 const passengers = createPassengerSim(network, services, router, { places: setup.places, demand: setup.demand, ridership: s.ridership });

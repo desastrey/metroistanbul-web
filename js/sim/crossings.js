@@ -36,7 +36,7 @@ return false;
 const km = (a, b) => Math.hypot((b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180) * 111.32, (b.lat - a.lat) * 110.57);
 const modeOf = (line) =>
 MODES.indexOf(line.type === 'ferry' ? 'ferry' : line.type === 'marmaray' ? 'marmaray' : line.type === 'bus' ? 'metrobus' : 'rail');
-export function createCrossingRecorder(network, places, since) {
+export function createCrossingRecorder(network, places, since, log = null) {
 const side = new Map([...network.stations.values()].map((s) => [s.id, sideOf(s.lat, s.lng)]));
 const areas = (places?.districts ?? []).slice(0, 64).map((d) => ({ name: d.name, lat: d.lat, lng: d.lng, side: sideOf(d.lat, d.lng) }));
 const areaOf = new Map();
@@ -65,14 +65,16 @@ return r;
 }
 function record(mode, toAsia, time, p) {
 if (time < since()) return;
-const r = slot(Math.floor(time / SLOT));
-counts[r * W + mode * 2 + (toAsia ? 1 : 0)]++;
 const a = areaOf.get(p.origin) ?? -1;
 const b = areaOf.get(p.dest) ?? -1;
-if (a >= 0 && b >= 0 && areas[a].side !== areas[b].side) {
-const key = a * 64 + b;
-flows[r].set(key, (flows[r].get(key) ?? 0) + 1);
+const key = a >= 0 && b >= 0 && areas[a].side !== areas[b].side ? a * 64 + b : -1;
+count(Math.floor(time / SLOT), mode * 2 + (toAsia ? 1 : 0), key);
+log?.push(Math.floor(time / SLOT), mode * 2 + (toAsia ? 1 : 0), key);
 }
+function count(s, way, key) {
+const r = slot(s);
+counts[r * W + way]++;
+if (key >= 0) flows[r].set(key, (flows[r].get(key) ?? 0) + 1);
 }
 const bySvc = new Map();
 function sidesOf(svc) {
@@ -89,6 +91,9 @@ return s;
 }
 return {
 areas,
+add(list) {
+for (let k = 0; k < list.length; k += 3) count(list[k], list[k + 1], list[k + 2]);
+},
 board(svc, i, alightAt, time, p) {
 const s = sidesOf(svc);
 const j = svc.stopIndex.get(alightAt);

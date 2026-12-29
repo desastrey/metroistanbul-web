@@ -42,7 +42,7 @@ import { readAccess } from './sim/access.js';
 import { distanceFare, todayInIstanbul } from './sim/fares.js';
 import { isPoint } from './sim/points.js';
 import { readFaults } from './sim/faultsOnWay.js';
-import { createPassengerSim } from './sim/passengers.js';
+import { createPassengers } from './sim/passengerLink.js';
 import { createIncidents } from './sim/incidents.js';
 import { createControls } from './ui/controls.js';
 import { createSidePanel } from './ui/sidePanel.js';
@@ -491,7 +491,6 @@ const { timed } = sim;
 setDaysApart(timed.applied.some((c) => c.days));
 for (const s of timed.skipped) console.warn(`Closure ${closureKey(s.closure)} ignored — ${s.reason}`);
 const closedNowAll = [...(closure?.applied ?? []), ...timed.applied];
-const router = createRouter(network, sim.services);
 const planOptions = { closed: timed, place: (p) => hub.stopPoint(p.stop) };
 const planner = createPlanner(network, sim.services, planOptions);
 const cheapPlanners = new Map();
@@ -513,7 +512,12 @@ const key = `${opts?.fewChanges ? 1 : 0}|${opts?.stepFree ? 1 : 0}`;
 if (!planners.has(key)) planners.set(key, createPlanner(network, sim.services, { ...planOptions, transferWeight: opts?.fewChanges ? 1200 : undefined, stepFree: Boolean(opts?.stepFree) }));
 return planners.get(key);
 }
-const passengers = createPassengerSim(network, sim.services, router, { places, demand, ridership: simRidership, timed });
+const running = { data: closure?.data ?? scenario.data, tracks, ridership: simRidership, dispatch: [...dispatch], orders, repairs, depots };
+const passengers = createPassengers({
+network, services: sim.services, router: () => createRouter(network, sim.services), places, demand, ridership: simRidership, timed,
+setup: dwell.size ? null : { running, closures: timedClosures },
+onPage: () => warmUp(clock.time),
+});
 const lineIndexOf = new Map(network.lines.map((l) => [l.code, new Map(l.stationIds.map((id, i) => [id, i]))]));
 let crowdNow = { slot: null, byLine: new Map() };
 function crowdRatios() {
@@ -569,7 +573,7 @@ guideLayer,
 ]);
 if (passengers.ridership) useDemandCurve((t) => passengers.ridership.rate(t) / BASE_SPAWN_RATE, passengers.ridership.peakRate() / BASE_SPAWN_RATE);
 const estimator = createEstimator({
-current: { data: closure?.data ?? scenario.data, tracks, ridership: simRidership, dispatch: [...dispatch], orders, repairs, depots },
+current: running,
 before: closedNowAll.length ? { data: scenario.data, tracks: scenario.tracks, ridership } : null,
 closures: timedClosures,
 today: scenario.opened.length || pastYear ? { data: live.data, tracks: baseTracks } : null,
@@ -779,29 +783,18 @@ const d = hasDates() ? dayOf(date) : -1;
 if (d < 0 || d >= 14) useCalendar(mondayOf(date));
 jumpTo(dayOf(date) * DAY + tod, true);
 }
-let paxTime = start;
 let warmSince = null;
-const WARM_STEP = 5;
 function warmUp(t) {
 incidents.ensure(t);
 if (hub.sea.ensure(t)) hub.boatsChanged();
-paxTime = t - WARMUP_SECONDS;
+passengers.start(t - WARMUP_SECONDS);
 warmSince = performance.now();
 }
-function runPassengers(now) {
-if (warmSince === null) {
-passengers.advance(paxTime, clock.time);
-paxTime = Math.max(paxTime, clock.time);
-return;
-}
-const end = performance.now() + (now - lastInput < 300 ? 5 : 12) + (now - warmSince) / 400;
-while (paxTime < clock.time) {
-const to = Math.min(clock.time, paxTime + WARM_STEP);
-passengers.advance(paxTime, to);
-paxTime = to;
-if (performance.now() >= end) break;
-}
-if (paxTime < clock.time) return;
+const FAST = 100;
+const clockWaits = () => clock.time - passengers.time > Math.max(60, clock.speed / 4) && (warmSince === null || clock.speed > FAST);
+function runPassengers(now, soon = false) {
+passengers.follow(clock.time, { now, since: warmSince, moving: now - lastInput < 300, soon: soon || clock.speed > FAST });
+if (warmSince === null || passengers.behind(clock.time, Math.max(30, clock.speed / 4))) return;
 warmSince = null;
 performance.mark('mi:warm');
 panel?.crowdKnown();
@@ -1383,10 +1376,9 @@ clock.jump(t);
 watchDay();
 incidents.ensure(t);
 if (hub.sea.ensure(t)) hub.boatsChanged();
-passengers.reset();
-paxTime = t;
 warmSince = null;
 if (final) warmUp(t);
+else passengers.start(t);
 hub.statsHistory.length = 0;
 hub.sampleHistory();
 const day = panel.view().kind === 'train' ? sim.fleet.day(panel.view().vehicle) : null;
@@ -1444,7 +1436,9 @@ return clock.speed >= 10 ? 0 : 1000 / CALM_FPS;
 function frame(now) {
 const gap = frameGap(now);
 const film = clock.playing && warmSince === null ? hub.rec?.film : null;
-if (film ? !film.due : now - last < gap - 4) {
+const waits = film && passengers.time < clock.time;
+if (waits) runPassengers(now, true);
+if (film ? waits || !film.due : now - last < gap - 4) {
 requestAnimationFrame(frame);
 return;
 }
@@ -1452,7 +1446,7 @@ hub.scene?.setSteady(gap === 0 && !film);
 if (hub.scene) viewport.flush();
 const before = clock.time;
 const dt = film ? film.step : Math.max(0, now - last);
-clock.tick(dt / 1000);
+if (!clockWaits()) clock.tick(dt / 1000);
 if (clock.playing) motionMs += Math.min(dt, 250);
 last = now;
 incidents.ensure(clock.time);
@@ -1462,7 +1456,7 @@ const inc = started[0];
 showToast(`⚠ ${lineLabel(inc.line.code)} · ${incidentLabel(inc.kind)} · ${incidentPlace(inc)}`);
 incidentsChanged({ redraw: false });
 }
-runPassengers(now);
+runPassengers(now, Boolean(film));
 draw();
 hub.updateFollow();
 hub.updateRider();

@@ -1,6 +1,6 @@
 import { dateOf } from '../sim/calendar.js';
 import { formatClock } from '../sim/clock.js';
-import { audience, EVENTS, eventTrips } from '../sim/events.js';
+import { audience, EVENTS } from '../sim/events.js';
 import { createSeaWeather } from '../sim/seaWeather.js';
 import { t as tr } from '../ui/i18n.js';
 import { DAY } from './page.js';
@@ -25,16 +25,9 @@ let eventOn = null;
 function setEvent(id, percent = 100, stagger = false) {
 const preset = EVENTS.find((e) => e.id === id);
 const event = preset ? audience(preset, percent, stagger) : null;
-const gen =
-event &&
-eventTrips(event, {
-homeOf: (dayStart) => passengers.sampleTrip(dayStart + 8 * 3600)?.origin ?? null,
-has: (sid) => network.stations.has(sid),
-scale: passengers.ridership?.scale ?? 1,
-});
+const gen = passengers.setEvent(event);
 if (event && !gen) showToast(tr('That event’s stations aren’t on this network.'));
 eventOn = gen ? { event, gen } : null;
-passengers.setExtraTrips(eventOn ? (t0, t1) => eventOn.gen.trips(t0, t1) : null);
 if (eventOn) {
 const [x, y] = bounds.project(event.venue.lng, event.venue.lat);
 map.showEvent({ name: tr(event.name), x, y });

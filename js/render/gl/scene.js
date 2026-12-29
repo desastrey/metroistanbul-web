@@ -1,7 +1,7 @@
-import { SCENE_FLOATS, createProgramBlock, mix, picture, rgba } from './gl.js';
+import { SCENE_FLOATS, createProgramBlock, createTarget, mix, picture, rgba } from './gl.js';
 import { createBlocks } from './blocks.js';
 import { createBoxes } from './boxes.js';
-import { createBuildings, createModels } from './buildings.js';
+import { createBuildings, createModels, readBuildings } from './buildings.js';
 import { createGround, filterMatrix } from './ground.js';
 import { createLabels } from './labels.js';
 import { createLayers } from './layers.js';
@@ -20,7 +20,7 @@ const SHADOW = { day: 0.2, night: 0.12 };
 const SLOW = { ms: 26, frames: 45 };
 const TILES_EVERY = 120;
 export function createScene({ wrap, stage, svg, canvas, flat, viewport, bounds, area, map, basemap, streets, coastline, landmarks, trains, columns, city, state, onPhone, lost }) {
-const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: true, stencil: true, powerPreference: 'high-performance' });
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
 if (!gl) return null;
 const { parts } = map;
 const { project, metresPerUnit } = bounds;
@@ -31,6 +31,7 @@ const redraw = () => (want = true);
 const pixels = () => Math.min(2, window.devicePixelRatio || 1);
 let scale = pixels();
 const block = createProgramBlock(gl);
+const target = createTarget(gl);
 const strips = createStrips(gl);
 const shapes = createShapes(gl);
 const boxes = createBoxes(gl);
@@ -149,8 +150,9 @@ models: modelsShown(),
 };
 const { shade: dim, glow } = look;
 for (const [i, s] of look.shore.entries()) if (s) shore.style(i, { color: [...mix(mix(s.stroke, dim, dim[3]), glow, glow[3]).slice(0, 3), s.stroke[3] * s.alpha], metres: s.width }, { at: true });
-const pictures = [['cover', '.landcover'], ['relief', '.hillshade'], ['lights', '.city-lights']];
-for (const [name, selector] of pictures) ground.picture(name, attribute(selector, 'href'));
+const address = (selector) => attribute(selector, 'href') ?? $(selector)?.dataset.away;
+const pictures = [['cover', '.landcover', look.cover], ['relief', '.hillshade', look.relief], ['lights', '.city-lights', look.lights]];
+for (const [name, selector, shows] of pictures) if (shows) ground.picture(name, address(selector));
 readLamps();
 const name = $('.landmarks:not(.is-hidden) .lm-name');
 const shown = name && reader.look(name.closest('.landmarks'), 'svg') && reader.look(name, 'landmarks');
@@ -418,8 +420,8 @@ const { buildings: wanted, motion } = state();
 const geographic = basemap.layers().length > 0 || look.water !== null || look.ground > 0;
 const up = wanted && geographic && cityShown() && mpp < BUILDINGS_FROM && camera.tilt > 0 ? 1 : 0;
 if (up && !buildings) {
-const items = city.buildings(redraw);
-if (items) buildings = createBuildings(gl, { items, project, fixed, metresPerUnit, taken });
+const file = city.buildings(redraw);
+if (file) buildings = createBuildings(gl, { items: readBuildings(file), project, fixed, metresPerUnit, taken });
 }
 if (up) blocks ??= createBlocks(gl, { project, fixed, metresPerUnit, stands: modelled, onPhone, redraw });
 if (blocks && rise !== up) {
@@ -444,6 +446,7 @@ values.set(look.glow, 44);
 values.set(data, 48);
 values.set(look.shade, 52);
 block.send(values);
+target.begin(canvas.width, canvas.height, scale > 1.4 ? 2 : 4);
 gl.viewport(0, 0, canvas.width, canvas.height);
 gl.depthMask(true);
 gl.stencilMask(255);
@@ -521,6 +524,7 @@ gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 vehicles.alerts(look.vehicles);
 sprites.draw(2, { still });
 gl.bindVertexArray(null);
+target.end();
 want = false;
 busy = moving || tiles.moving(now) || !settledTilt;
 own = performance.now() - began;
@@ -586,9 +590,21 @@ e.preventDefault();
 lost();
 };
 canvas.addEventListener('webglcontextlost', gone);
+function pictures(there) {
+for (const el of svg.querySelectorAll('.landcover, .hillshade, .city-lights')) {
+if (!there && el.hasAttribute('href')) {
+el.dataset.away = el.getAttribute('href');
+el.removeAttribute('href');
+} else if (there && el.dataset.away) {
+if (!el.hasAttribute('href')) el.setAttribute('href', el.dataset.away);
+delete el.dataset.away;
+}
+}
+}
 let steady = false;
 return {
 canvas,
+pictures,
 start() {
 for (const [observer, root] of observers) observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
 frames.observe(wrap, { attributes: true, attributeFilter: ['class'] });
@@ -603,6 +619,7 @@ trains.setPainter(painter);
 trains.redraw();
 },
 stop() {
+pictures(true);
 trains.setPainter(null);
 for (const [observer] of observers) observer.disconnect();
 frames.disconnect();

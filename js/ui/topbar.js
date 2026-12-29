@@ -1,3 +1,4 @@
+import { fold, matchScore, NO_MATCH, readPlaces } from '../data/placeIndex.js';
 import { ICONS } from './icons.js';
 import { announce, byKeys, closesByKeys } from './keyboard.js';
 import { lineLabel, uniqueByLabel } from './labels.js';
@@ -294,8 +295,6 @@ panel.prepend(head, row);
 sync();
 onChange(current);
 }
-const TR_FOLD = { ı: 'i', İ: 'i', ş: 's', Ş: 's', ğ: 'g', Ğ: 'g', ü: 'u', Ü: 'u', ö: 'o', Ö: 'o', ç: 'c', Ç: 'c', â: 'a' };
-export const fold = (s) => s.replace(/[ıİşŞğĞüÜöÖçÇâ]/g, (c) => TR_FOLD[c]).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export function makeStationMatcher(stations) {
 const index = stations.map((s) => ({ s, key: fold(s.name) })).sort((a, b) => a.s.name.localeCompare(b.s.name, 'tr'));
 return (query, limit = 8) => {
@@ -312,18 +311,12 @@ return scored.slice(0, limit).map((m) => m.s);
 }
 let placesLoad = null;
 function loadPlaces() {
-placesLoad ??= fetch('data/search.json')
-.then((r) => (r.ok ? r.json() : { places: [] }))
-.then((doc) =>
-doc.places.map(([name, kind, lat, lng, district]) => {
-const key = fold(name);
-return { name, kind: doc.kinds[kind], lat: lat / 1e5, lng: lng / 1e5, district: doc.districts[district], key, words: key.split(' ') };
-}),
-)
-.catch(() => []);
+placesLoad ??= fetch('data/search.bin')
+.then((r) => (r.ok ? r.arrayBuffer() : null))
+.then((buffer) => buffer && readPlaces(buffer))
+.catch(() => null);
 return placesLoad;
 }
-const KIND_RANK = { mall: 0, university: 1, hospital: 2, museum: 3, sight: 4, venue: 5, park: 6, square: 7, pier: 8, area: 9, street: 10 };
 const KIND_LABEL = { mall: 'Shopping center', university: 'University', hospital: 'Hospital', museum: 'Museum', sight: 'Sight', venue: 'Venue', park: 'Park', square: 'Square', pier: 'Pier' };
 const SAYS_KIND = /mahalle|cadde|sokak|sokağı|bulvar|meydan|yolu\b/i;
 function kindLabel(p) {
@@ -331,8 +324,6 @@ if (p.kind === 'street' || p.kind === 'area') return SAYS_KIND.test(p.name) ? nu
 const label = tr(KIND_LABEL[p.kind] ?? 'Place');
 return p.key.includes(fold(label)) ? null : label;
 }
-export const NO_MATCH = Infinity;
-export const matchScore = (key, words, q) => (key === q ? -0.5 : key.startsWith(q) ? 0 : (words ?? key.split(' ')).some((w) => w.startsWith(q)) ? 1 : key.includes(q) ? 2 : NO_MATCH);
 const QUICK_STARS = 5;
 const QUICK_RECENT = 5;
 const onTouch = window.matchMedia('(hover: none)');
@@ -449,14 +440,7 @@ render();
 return;
 }
 const found = match(input.value, LIMIT).map((s) => ({ s, badges: uniqueByLabel(s.lines).slice(0, 4).map(badge), score: matchScore(fold(s.name), null, q) }));
-let placesOut = [];
-if (onPlace && places && q.length >= 2) {
-for (const p of places) {
-const score = matchScore(p.key, p.words, q);
-if (score !== NO_MATCH) placesOut.push({ place: p, score });
-}
-placesOut.sort((a, b) => a.score - b.score || KIND_RANK[a.place.kind] - KIND_RANK[b.place.kind] || a.place.name.length - b.place.name.length);
-}
+let placesOut = onPlace && places && q.length >= 2 ? places.find(q, LIMIT) : [];
 const busesOut = onBus && buses ? buses.findLines(input.value).map((b) => ({ bus: b, score: b.exact ? -2 : /\d/.test(q) ? -1 : 0 })) : [];
 let stopsOut = onPlace && buses ? buses.findStops(input.value).map((s) => ({ place: s, stop: true, score: s.score })) : [];
 const room = LIMIT - busesOut.length;
@@ -467,17 +451,7 @@ const rank = (m) => (m.stop ? 2 : m.place ? 1 : 0);
 matches = [...busesOut, ...stationsOut, ...placesOut, ...stopsOut].sort((a, b) => a.score - b.score || rank(a) - rank(b));
 render();
 }
-function districtAt({ lat, lng }) {
-let best = Infinity;
-let district = null;
-for (const p of places ?? []) {
-const dx = (p.lng - lng) * 0.755;
-const dy = p.lat - lat;
-const d = dx * dx + dy * dy;
-if (d < best) [best, district] = [d, p.district];
-}
-return best < 0.0004 ? district : null;
-}
+const districtAt = (at) => places?.districtAt(at) ?? null;
 function pick(i) {
 const m = matches[i];
 if (!m) return;

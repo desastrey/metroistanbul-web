@@ -105,11 +105,15 @@ stage.classList.toggle('press-seen', !there.some((e) => svg.contains(e)));
 function tilt(on) {
 wrap.classList.toggle('tilt', on);
 clearTimeout(timer);
+if (!on) scene?.pictures(true);
 const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 timer = setTimeout(() => {
 viewport.remeasure();
 if (!on) hide();
-else if (shown) pressable();
+else if (shown) {
+pressable();
+scene.pictures(false);
+}
 hub.drawInView();
 }, still ? 60 : TILT_MS);
 }

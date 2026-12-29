@@ -36,6 +36,33 @@ return out;
 export function boardingExtension(waiting, alighting, capacity) {
 return Math.min(20, Math.max(0, Math.ceil(30 * ((waiting + alighting) / capacity - 0.15))));
 }
+export const lineCapacity = (line) => Math.max(1, Math.round((line.capacity ?? TRAIN_CAPACITY[line.type] ?? TRAIN_CAPACITY.metro) / RIDERSHIP.scale));
+export const busRoomIn = (link, hour) => busRoom(link, hour * 3600) / RIDERSHIP.scale;
+export function stationWeights(network, stationIds) {
+const lineByCode = new Map(network.lines.map((l) => [l.code, l]));
+const demandOf = (code) => {
+const l = lineByCode.get(code);
+return l.demandWeight ?? STATION_DEMAND[l.type] ?? 1;
+};
+return stationIds.map((id) => {
+const s = network.stations.get(id);
+const typeFactor = Math.max(...s.lines.map(demandOf));
+return typeFactor * (1 + 1.5 * (s.lines.length - 1) + 0.5 * s.transfers.size);
+});
+}
+export function queuePlaces(services) {
+const out = [];
+const seen = new Set();
+for (const svc of services) {
+for (const stop of svc.profile.stops.slice(0, -1)) {
+const key = `${stop.station.id}|${svc.dirKey}`;
+if (seen.has(key)) continue;
+seen.add(key);
+out.push([stop.station.id, svc.dirKey]);
+}
+}
+return out;
+}
 export function createPassengerSim(network, services, router, options = {}) {
 const stationIds = [...network.stations.keys()];
 const timed = options.timed?.applied.length ? options.timed : null;
@@ -75,16 +102,7 @@ best = Math.min(best, x.next - t);
 }
 return best;
 }
-const lineByCode = new Map(network.lines.map((l) => [l.code, l]));
-const demandOf = (code) => {
-const l = lineByCode.get(code);
-return l.demandWeight ?? STATION_DEMAND[l.type] ?? 1;
-};
-const weights = stationIds.map((id) => {
-const s = network.stations.get(id);
-const typeFactor = Math.max(...s.lines.map(demandOf));
-return typeFactor * (1 + 1.5 * (s.lines.length - 1) + 0.5 * s.transfers.size);
-});
+const weights = stationWeights(network, stationIds);
 const patience = new Map();
 for (const svc of services) {
 if (svc.timetabled) continue;
@@ -110,7 +128,6 @@ const busBoarded = new Map();
 let busHour = null;
 let fullBuses = [];
 const turnedAway = new Map();
-const roomOf = (link, hour) => busRoom(link, hour * 3600) / RIDERSHIP.scale;
 function updateClosed(t) {
 const hour = Math.floor(t / 3600);
 let changed = false;
@@ -177,12 +194,17 @@ const hour = Math.floor(time / 3600);
 const bk = busKey(link);
 const k = `${bk}|${hour}`;
 const n = busBoarded.get(k) ?? 0;
-const room = roomOf(link, hour);
+const room = busRoomIn(link, hour);
 if (n >= room) return false;
 busBoarded.set(k, n + 1);
+log?.buses.set(k, n + 1);
 if (n + 1 >= room && hour === busHour && !fullBuses.includes(bk)) fullBuses = [...fullBuses, bk];
 return true;
 }
+const log = options.log ? { loads: [], crossings: [], starts: [], fresh: false, buses: new Map() } : null;
+const serviceNumber = log && new Map(services.map((s, i) => [s, i]));
+const stationNumber = log && new Map(stationIds.map((id, i) => [id, i]));
+const places = log && queuePlaces(services);
 const ridership = createRidership(options.ridership, stationIds, weights);
 const pairs = ridership && createTripPairs({ zones: options.ridership.zones, network, stationIds, router, ridership: options.ridership });
 const tripModel = createTripModel(network, stationIds, weights, { ...options, ridership, pairs, costOf: (o, d) => routes.cost(o, d) });
@@ -195,13 +217,18 @@ if (day !== startsDay) {
 startsFrom = startsDay === day - 1 ? day * 86400 : time;
 startsDay = day;
 for (const a of startsByHour.values()) a.fill(0);
+if (log) {
+log.starts.length = 0;
+log.fresh = true;
 }
-startsByHour.get(stationId)[Math.floor((time - day * 86400) / 3600)]++;
 }
-const lineCapacity = (line) => Math.max(1, Math.round((line.capacity ?? TRAIN_CAPACITY[line.type] ?? TRAIN_CAPACITY.metro) / RIDERSHIP.scale));
+const hour = Math.floor((time - day * 86400) / 3600);
+startsByHour.get(stationId)[hour]++;
+log?.starts.push(stationNumber.get(stationId) * 24 + hour);
+}
 const capacityOf = (svc) => lineCapacity(svc.line);
 const loads = createLoadRecorder(network);
-const crossings = createCrossingRecorder(network, options.places, () => loads.since());
+const crossings = createCrossingRecorder(network, options.places, () => loads.since(), log?.crossings);
 const queues = new Map(stationIds.map((id) => [id, new Map()]));
 const waitingCount = new Map(stationIds.map((id) => [id, 0]));
 const trips = new Map();
@@ -413,7 +440,7 @@ const tripId = `${svc.id}-${k}`;
 let trip = trips.get(tripId);
 if (!trip) {
 if (isLast) return;
-trip = { load: 0, byStop: new Map() };
+trip = { svc, k, load: 0, byStop: new Map() };
 trips.set(tripId, trip);
 }
 const leaving = trip.byStop.get(stationId);
@@ -455,6 +482,7 @@ stats.waiting -= boarding.length;
 waitingCount.set(stationId, waitingCount.get(stationId) - boarding.length);
 }
 loads.record(svc, i, trip.load, capacityOf(svc), time);
+log?.loads.push(serviceNumber.get(svc), i, trip.load, capacityOf(svc), time);
 }
 const SWEEP_EVERY = 300;
 let lastSweep = -Infinity;
@@ -579,7 +607,56 @@ busBoarded.clear();
 startsDay = null;
 loads.reset();
 crossings.reset();
+if (log) {
+for (const list of [log.loads, log.crossings, log.starts]) list.length = 0;
+log.buses.clear();
+log.fresh = true;
 }
+}
+function snapshot({ walkers: withWalkers = true } = {}) {
+const waiting = new Int32Array(places.length);
+let known = 0;
+places.forEach(([id, dirKey], n) => (known += waiting[n] = queues.get(id).get(dirKey)?.length ?? 0));
+const others = [];
+if (known !== stats.waiting) {
+const usual = new Set(places.map((x) => x.join('|')));
+for (const [id, byService] of queues) for (const [dirKey, q] of byService) if (q.length && !usual.has(`${id}|${dirKey}`)) others.push([id, dirKey, q.length]);
+}
+const aboard = [];
+for (const trip of trips.values()) {
+aboard.push(serviceNumber.get(trip.svc), trip.k, trip.load, trip.byStop.size);
+for (const [id, list] of trip.byStop) aboard.push(stationNumber.get(id), list.length);
+}
+let walking = null;
+if (withWalkers) {
+const list = [];
+walkers.forEach((w) => {
+if (!w.bus && w.at > w.start) list.push(stationNumber.get(w.way.from), stationNumber.get(w.way.to), w.start, w.at, w.p.born);
+});
+walking = Float64Array.from(list);
+}
+const plain = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v === null || typeof v !== 'object'));
+const out = {
+stats: { ...stats },
+crowded,
+fullBuses: fullest(),
+waiting,
+others,
+trips: Int32Array.from(aboard),
+walkers: walking,
+loads: Float64Array.from(log.loads),
+crossings: Int32Array.from(log.crossings),
+starts: { day: startsDay, from: startsFrom, fresh: log.fresh, list: Int32Array.from(log.starts) },
+buses: [...log.buses],
+rider: tracked && { ...plain(tracked), log: tracked.log, route: tracked.route.map(plain) },
+};
+for (const list of [log.loads, log.crossings, log.starts]) list.length = 0;
+log.buses.clear();
+log.fresh = false;
+return out;
+}
+snapshot.buffers = (s) => [s.waiting, s.trips, s.walkers, s.loads, s.crossings, s.starts.list].filter(Boolean).map((a) => a.buffer);
+const fullest = () => [...turnedAway.values()].sort((a, b) => b.n - a.n);
 function track(t) {
 const pools = [[], [], []];
 for (const [stationId, byService] of queues) {
@@ -609,6 +686,7 @@ return p;
 return {
 advance,
 reset,
+snapshot: log && snapshot,
 track,
 tracked: () => tracked,
 untrack() {
@@ -626,7 +704,7 @@ extraTrips = fn;
 stats,
 busFill: (link, t) => {
 const hour = Math.floor(t / 3600);
-const room = roomOf(link, hour);
+const room = busRoomIn(link, hour);
 return room > 0 ? (busBoarded.get(`${busKey(link)}|${hour}`) ?? 0) / room : 0;
 },
 walkersNow() {
@@ -637,7 +715,7 @@ if (!w.bus && w.at > w.start) out.push(w);
 return out;
 },
 crowded: () => crowded,
-fullBuses: () => [...turnedAway.values()].sort((a, b) => b.n - a.n),
+fullBuses: fullest,
 waitingCount,
 loadOf: (tripId) => trips.get(tripId)?.load ?? 0,
 loads,
