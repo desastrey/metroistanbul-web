@@ -78,6 +78,7 @@ import { createNearMe } from './app/nearMe.js';
 import { createLiveFaults } from './app/liveFaults.js';
 import { createClosuresMap } from './app/closuresMap.js';
 import { createLink } from './app/link.js';
+import { createBack } from './app/back.js';
 import { createTimelineView } from './app/timeline.js';
 import { createMapKeys } from './app/mapKeys.js';
 import { DAY, hideTooltip, keepForOffline, LOW, NARROW, PANEL_REFRESH_MS, PANEL_WIDTH, panelEl, panelToggle, readLink, showError, showTooltip, svg, TRAIN_HIT_PX, wrap } from './app/page.js';
@@ -812,6 +813,7 @@ else panel.close();
 wrap.classList.toggle('panel-open', open);
 panelToggle.hidden = open;
 onPanelLayout?.();
+hub.screenChanged?.();
 }
 function visibleFraction() {
 const w = wrap.clientWidth;
@@ -1155,6 +1157,7 @@ if (t) centerOn(t.x, t.y);
 },
 onSelectDepot: (id) => hub.selectDepot(id, { reveal: true }),
 onOverview: hub.showOverview,
+onShow: () => hub.screenChanged?.(),
 onDrawEnd: () => {
 hub.drawMode.stop();
 document.getElementById('draw-toggle').setAttribute('aria-pressed', 'false');
@@ -1361,6 +1364,7 @@ const nameOf = (id) => scenario.data.lines.flatMap((l) => l.stations).find((st) 
 return c.station ? tr('{name} station', { name: nameOf(c.station) }) : `${lineLabel(c.line)} ${nameOf(c.a)} – ${nameOf(c.b)}`;
 }
 createLink(hub);
+createBack(hub);
 const toast = document.getElementById('toast');
 let toastTimer = null;
 function showToast(text) {

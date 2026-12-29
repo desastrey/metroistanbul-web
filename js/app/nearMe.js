@@ -3,7 +3,7 @@ import { metresBetween, onFoot } from '../sim/points.js';
 import { t as tr } from '../ui/i18n.js';
 export function createNearMe(hub) {
 Object.assign(hub, {
-nearMe, stationsNear,
+nearMe, showNearMe, stationsNear,
 });
 const {
 bounds, frameBox, goHome, goRealTime, isRealTime, map, network, pastYear, setFollow, setPanelOpen, showToast, stopTour,

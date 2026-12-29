@@ -1,5 +1,5 @@
 const RELEASE = true;
-const VERSION = 'metroistanbul-v118-de1ffb235d';
+const VERSION = 'metroistanbul-v119-ec5fc062cf';
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
 const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;
@@ -62,10 +62,12 @@ const APP_FILES = [
 'js/data/loader.js',
 'js/data/scenario.js',
 'js/data/timetables.js',
+'js/data/typos.js',
 'js/data/weather.js',
 'js/first.js',
 'js/main.js',
 'js/app/accessView.js',
+'js/app/back.js',
 'js/app/busLine.js',
 'js/app/closuresMap.js',
 'js/app/critical.js',

@@ -1,5 +1,6 @@
 import { busNet, busTitle } from '../sim/busnet.js';
 import { fold, matchScore, NO_MATCH } from '../data/placeIndex.js';
+import { wordsOf } from '../data/typos.js';
 const TOGETHER = 450;
 let index = null;
 function indexed() {
@@ -59,6 +60,10 @@ return ix.lines
 .sort((a, b) => b.buses - a.buses)
 .slice(0, limit)
 .map((l) => ({ code: l.code, name: l.name, exact: false }));
+}
+export function stopWords() {
+const ix = indexed();
+return ix ? (ix.stopWords ??= wordsOf(ix.names.map((x) => x.key))) : null;
 }
 export function findStops(query, limit = 3) {
 const ix = indexed();

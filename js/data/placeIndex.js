@@ -1,3 +1,4 @@
+import { wordsOf } from './typos.js';
 const TR_FOLD = { ı: 'i', İ: 'i', ş: 's', Ş: 's', ğ: 'g', Ğ: 'g', ü: 'u', Ü: 'u', ö: 'o', Ö: 'o', ç: 'c', Ç: 'c', â: 'a' };
 const plain = (s) => s.replace(/[ıİşŞğĞüÜöÖçÇâ]/g, (c) => TR_FOLD[c]).toLowerCase();
 export const fold = (s) => plain(s).replace(/[^a-z0-9]+/g, ' ').trim();
@@ -57,8 +58,10 @@ lng: lngOf(i),
 district: head.districts[district[i]],
 key: keys.slice(keyAt[line], keyAt[line + 1] - 1),
 });
+let words = null;
 return {
 count,
+words: () => (words ??= wordsOf(keys.trim().split('\n'))),
 find(q, most) {
 if (!q) return [];
 const oneWord = !q.includes(' ');

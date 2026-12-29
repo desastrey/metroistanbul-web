@@ -6,7 +6,7 @@ import { insideStation, passengerMode, railWays } from '../railViews.js';
 import { h, hhmm, ico, loadColor, patch, shortName, signed } from './parts.js';
 export function createStationView(hub) {
 Object.assign(hub, {
-renderStationLive, sharedStation, showStation, siteSection,
+patchStation, sharedStation, showStation, siteSection,
 });
 const {
 badge, ctx, facilitiesSection, handlers, header, lineByCode, lineEnd, liveNotice, network, passengers, ridershipSection, seaNotice, services,
@@ -15,12 +15,30 @@ setRoot, stationLink, stations, timedNotice, worksNotice,
 function sharedStation(station) {
 return { title: station.name, text: `${station.name} · ${uniqueByLabel(station.lines).map(lineLabel).join(', ')}` };
 }
-function renderStationLive(station) {
-const now0 = ctx.now();
+let nextEl = null;
+function patchStation(station) {
+patch(nextEl, renderNext(station));
+patch(hub.liveEl, renderRest(station));
+}
+function renderRest(station) {
 const count = passengers.waitingCount.get(station.id);
 const level = passengers.crowdLevel(station.id);
-const queues = new Map(passengers.waitingByService(station.id).map((q) => [q.svcId, q.count]));
 const status = level >= 1 ? t('Crowded — not everyone fits on the next train') : level >= 0.5 ? t('Busy') : null;
+return [
+h('section', {},
+h('h3', {}, t('Waiting passengers')),
+h('div', { className: `p-waiting${level >= 1 ? ' crowded' : ''}` }, formatCount(count)),
+status ? h('div', { className: 'p-status' }, status) : null,
+),
+hub.busesHere(station),
+facilitiesSection(station),
+hub.parkingSection(station),
+ridershipSection(station, ctx.now()),
+];
+}
+function renderNext(station) {
+const now0 = ctx.now();
+const queues = new Map(passengers.waitingByService(station.id).map((q) => [q.svcId, q.count]));
 const rows = [];
 for (const code of station.lines) {
 const byDir = new Map();
@@ -94,16 +112,7 @@ seaNotice(station.lines),
 liveNotice(station.lines, true),
 worksNotice(station.lines),
 timedNotice(station.lines, station),
-h('section', { className: 'p-first' },
-h('h3', {}, t('Waiting passengers')),
-h('div', { className: `p-waiting${level >= 1 ? ' crowded' : ''}` }, formatCount(count)),
-status ? h('div', { className: 'p-status' }, status) : null,
-),
-h('section', {}, h('h3', {}, t('Next trains')), h('ul', { className: 'arrivals' }, rows)),
-hub.busesHere(station),
-facilitiesSection(station),
-hub.parkingSection(station),
-ridershipSection(station, now0),
+h('section', { className: 'p-first' }, h('h3', {}, t('Next trains')), h('ul', { className: 'arrivals' }, rows)),
 ];
 }
 function lineSection(station, code) {
@@ -179,34 +188,37 @@ label, ' · ', t('{n} m', { n: Math.round(metresBetween(station, point)) }));
 }
 function showStation(station) {
 const ways = railWays(services, station);
+nextEl = h('div', { className: 'p-next' });
 hub.liveEl = h('div', { className: 'p-live' });
+const tool = (icon, label, onclick, more = '') => h('button', { type: 'button', className: `tool${more}`, onclick }, ico(icon), label);
 setRoot(
 header({ title: station.name, badges: uniqueByLabel(station.lines).map(badge), sub: stationSub(station), back: true, star: station, share: sharedStation(station) }),
 h(
 'div',
-{ className: 'p-routes' },
+{ className: 'p-dock p-routes' },
 h('button', { type: 'button', className: 'btn btn-primary btn-icon', onclick: () => handlers.onRoute?.({ from: station.id }) }, ico('from'), t('Route from here')),
 h('button', { type: 'button', className: 'btn btn-icon', onclick: () => handlers.onRoute?.({ to: station.id }) }, ico('to'), t('Route to here')),
 ),
+nextEl,
 h(
 'div',
 { className: 'p-tools' },
-h('button', { type: 'button', className: 'tool', onclick: () => handlers.onReach?.(station) }, ico('reach'), t('Travel times')),
-h('button', { type: 'button', className: 'tool', onclick: () => handlers.onMeet?.({ ids: [station.id, null] }) }, ico('meet'), t('Meet up')),
-h('button', { type: 'button', className: 'tool', onclick: () => handlers.onBoard?.(station) }, ico('board'), t('Departure board')),
+tool('reach', t('Travel times'), () => handlers.onReach?.(station)),
+tool('meet', t('Meet up'), () => handlers.onMeet?.({ ids: [station.id, null] })),
+tool('board', t('Departure board'), () => handlers.onBoard?.(station)),
+ways.length ? tool('passengers', t('Passenger mode'), () => passengerMode(station, ctx), ' rv-ride') : null,
+ways.length ? tool('station', t('Inside station'), () => insideStation(station, ways, ctx), ' rv-inside') : null,
 ),
-ways.length ? h('div', { className: 'station-modes' },
-h('button', { type: 'button', className: 'btn rv-ride', onclick: () => passengerMode(station, ctx) }, ico('passengers'), t('Passenger mode')),
-h('button', { type: 'button', className: 'btn rv-inside', onclick: () => insideStation(station, ways, ctx) }, ico('station'), t('Inside station'))) : null,
-siteSection(station),
 hub.liveEl,
+siteSection(station),
 h('section', {}, h('h3', {}, t('Lines')), station.lines.map((code) => lineSection(station, code))),
 walkSection(station),
 station.transfers.size
 ? h('section', {}, h('h3', {}, t('Other transfers')), h('div', { className: 'chips' }, [...station.transfers].map((code) => h('span', { className: 'chip' }, transferLabel(code)))))
 : null,
 hub.closeSection(station),
+h('div', { className: 'p-dock-room', ariaHidden: 'true' }),
 );
-patch(hub.liveEl, renderStationLive(station));
+patchStation(station);
 }
 }

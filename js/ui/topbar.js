@@ -1,4 +1,6 @@
 import { fold, matchScore, NO_MATCH, readPlaces } from '../data/placeIndex.js';
+import { meant, wordsOf } from '../data/typos.js';
+import { stopWords } from './busSearch.js';
 import { ICONS } from './icons.js';
 import { announce, byKeys, closesByKeys } from './keyboard.js';
 import { lineLabel, uniqueByLabel } from './labels.js';
@@ -351,7 +353,9 @@ recent.length ? { forget: true } : null,
 }
 const MINE_ICON = { home: 'home', work: 'work', star: 'star', recent: 'recent' };
 let places = null;
+let ready = !onPlace;
 let matches = [];
+let note = null;
 let active = 0;
 let was = '';
 let from = null;
@@ -367,7 +371,8 @@ function sayCount() {
 clearTimeout(counting);
 counting = setTimeout(() => {
 if (document.activeElement !== input || !input.value) return;
-announce(matches.length ? tn(matches.length, '{n} result', '{n} results') : tr('Nothing found'));
+const found = matches.length ? tn(matches.length, '{n} result', '{n} results') : tr('Nothing found');
+announce(note === 'meant' ? `${tr('Did you mean:')} ${matches[0].s?.name ?? matches[0].place?.name ?? matches[0].bus?.name} · ${found}` : found);
 }, 700);
 }
 function render() {
@@ -423,33 +428,56 @@ pick(i);
 return li;
 }),
 );
-results.hidden = matches.length === 0;
+if (note) {
+const li = document.createElement('li');
+li.className = 'r-note';
+li.setAttribute('role', 'presentation');
+li.textContent = note === 'meant' ? tr('Did you mean:') : tr('Nothing found');
+li.addEventListener('pointerdown', (e) => e.preventDefault());
+results.prepend(li);
+}
+results.hidden = matches.length === 0 && !note;
 input.setAttribute('aria-expanded', String(matches.length > 0));
 if (matches[active]) input.setAttribute('aria-activedescendant', `${results.id}-${active}`);
 else input.removeAttribute('aria-activedescendant');
-results.children[active]?.scrollIntoView({ block: 'nearest' });
+results.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
 }
 const LIMIT = 8;
 function search() {
 active = 0;
 const q = fold(input.value);
+note = null;
 if (!q) {
 matches = quick();
 active = -1;
 render();
 return;
 }
-const found = match(input.value, LIMIT).map((s) => ({ s, badges: uniqueByLabel(s.lines).slice(0, 4).map(badge), score: matchScore(fold(s.name), null, q) }));
+matches = matchesOf(input.value, q);
+if (!matches.length && ready) {
+if (q.length >= 4) {
+stationWords ??= wordsOf(stations.map((s) => fold(s.name)));
+for (const other of meant(q, [stationWords, onPlace && places?.words(), onPlace && buses && stopWords()].filter(Boolean))) {
+matches = matchesOf(other, other);
+if (matches.length) break;
+}
+}
+note = matches.length ? 'meant' : 'none';
+}
+render();
+}
+let stationWords = null;
+function matchesOf(text, q) {
+const found = match(text, LIMIT).map((s) => ({ s, badges: uniqueByLabel(s.lines).slice(0, 4).map(badge), score: matchScore(fold(s.name), null, q) }));
 let placesOut = onPlace && places && q.length >= 2 ? places.find(q, LIMIT) : [];
-const busesOut = onBus && buses ? buses.findLines(input.value).map((b) => ({ bus: b, score: b.exact ? -2 : /\d/.test(q) ? -1 : 0 })) : [];
-let stopsOut = onPlace && buses ? buses.findStops(input.value).map((s) => ({ place: s, stop: true, score: s.score })) : [];
+const busesOut = onBus && buses ? buses.findLines(text).map((b) => ({ bus: b, score: b.exact ? -2 : /\d/.test(q) ? -1 : 0 })) : [];
+let stopsOut = onPlace && buses ? buses.findStops(text).map((s) => ({ place: s, stop: true, score: s.score })) : [];
 const room = LIMIT - busesOut.length;
 const stationsOut = found.slice(0, room - Math.min(3, placesOut.length) - Math.min(2, stopsOut.length));
 placesOut = placesOut.slice(0, room - stationsOut.length - Math.min(2, stopsOut.length));
 stopsOut = stopsOut.slice(0, room - stationsOut.length - placesOut.length);
 const rank = (m) => (m.stop ? 2 : m.place ? 1 : 0);
-matches = [...busesOut, ...stationsOut, ...placesOut, ...stopsOut].sort((a, b) => a.score - b.score || rank(a) - rank(b));
-render();
+return [...busesOut, ...stationsOut, ...placesOut, ...stopsOut].sort((a, b) => a.score - b.score || rank(a) - rank(b));
 }
 const districtAt = (at) => places?.districtAt(at) ?? null;
 function pick(i) {
@@ -463,6 +491,7 @@ return;
 if (saved && !m.bus && (!m.mine || m.mine === 'recent')) saved.note(m.place ? { lat: m.place.lat, lng: m.place.lng, label: m.place.name } : m.s.id);
 input.value = was = keepValue && !m.bus ? (m.place ? m.place.name ?? '' : m.s.name) : '';
 matches = [];
+note = null;
 render();
 clearTimeout(counting);
 from = null;
@@ -476,6 +505,7 @@ if (onPlace) {
 const load = () =>
 loadPlaces().then((list) => {
 places = list;
+ready = true;
 if (document.activeElement === input && input.value) search();
 });
 input.addEventListener('focus', load, { once: true });
@@ -500,6 +530,7 @@ else if (e.key === 'Escape') {
 if (keepValue && !matches.length && input.value === was) return;
 input.value = keepValue ? was : '';
 matches = [];
+note = null;
 clearTimeout(counting);
 if (!keepValue) {
 const to = from;
@@ -513,6 +544,7 @@ render();
 });
 input.addEventListener('blur', () => setTimeout(() => {
 matches = [];
+note = null;
 render();
 const name = chosen?.();
 if (!name || !input.isConnected || document.activeElement === input) return;

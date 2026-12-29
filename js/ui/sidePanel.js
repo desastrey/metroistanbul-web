@@ -208,12 +208,13 @@ ghost.addEventListener('animationend', done, { once: true });
 setTimeout(done, 500);
 }
 arrive();
+handlers.onShow?.();
 }
 function refresh() {
 hub.updateCrossMap();
 if (!root.classList.contains('open') || !liveEl) return;
 if (view.kind === 'overview' && hub.seaBox) patch(hub.seaBox, hub.seaContent());
-if (view.kind === 'station') patch(liveEl, hub.renderStationLive(view.station));
+if (view.kind === 'station') hub.patchStation(view.station);
 else if (view.kind === 'train') hub.updateTrain(view.vehicle);
 else if (view.kind === 'depot') patch(liveEl, hub.renderDepotLive(view.depot));
 else if (view.kind === 'line') {
@@ -269,7 +270,7 @@ liveChanged() {
 if (!liveEl) return;
 if (view.kind === 'overview' && hub.liveBox) { hub.fillLive(); hub.fillLiveTile(); }
 else if (view.kind === 'line' && hub.newsBox) hub.fillLineNews(view.code);
-else if (view.kind === 'station') patch(liveEl, hub.renderStationLive(view.station));
+else if (view.kind === 'station') hub.patchStation(view.station);
 else if (view.kind === 'route') {
 if (hub.route.stepFree && hub.route.avoidLifts && !ctx.isGuiding?.() && !ctx.isPlaying?.() && hub.route.avoidAt !== (hub.equipment()?.at ?? null)) hub.replan(true);
 else patch(liveEl, hub.renderRouteLive());
@@ -310,7 +311,7 @@ if (liveEl && view.kind === 'route') hub.replan(true);
 parksChanged() {
 if (!liveEl) return;
 if (view.kind === 'route') patch(liveEl, hub.renderRouteLive());
-else if (view.kind === 'station') patch(liveEl, hub.renderStationLive(view.station));
+else if (view.kind === 'station') hub.patchStation(view.station);
 },
 guidePlan(plan) {
 hub.route.fast = hub.route.plan = plan;

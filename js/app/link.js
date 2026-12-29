@@ -77,10 +77,15 @@ if (sea.mode !== 'season') p.set('sea', sea.mode);
 if (pastYear) p.set('year', String(pastYear));
 if (hub.schematicOn || hub.schematicWait) p.set('view', 'schematic');
 if (hub.mapStyle !== 'standard') p.set('style', hub.mapStyle);
-history.replaceState(null, '', `#${p.toString().replaceAll('%2F', '/').replaceAll('%2C', ',').replaceAll('%3A', ':').replaceAll('%7E', '~')}`);
+history.replaceState(hub.screenState?.() ?? history.state, '', `#${p.toString().replaceAll('%2F', '/').replaceAll('%2C', ',').replaceAll('%3A', ':').replaceAll('%7E', '~')}`);
 }
 hub.scheduleUrlUpdate = () => {
-if (!urlTimer) urlTimer = setTimeout(writeLink, 400);
+if (urlTimer) return;
+urlTimer = setTimeout(() => {
+urlTimer = null;
+if (hub.steppingBack?.()) hub.scheduleUrlUpdate();
+else writeLink();
+}, 400);
 };
 async function copyLink() {
 try {

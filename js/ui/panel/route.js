@@ -584,19 +584,20 @@ hub.compareNote(plan, route.base),
 fareBox(plan),
 hub.parkNote(plan),
 calmBox(plan),
-hub.carLeg(plan) ? hub.parkCostBox(plan) : monthBox(plan),
-routeActions(plan),
 ),
+goDock(),
 shutNotice(plan),
 seaRiskOf(plan),
 liveNotice(plan.legs.filter((l) => l.line).map((l) => l.line.code)),
 hub.liftNotice(plan),
 h('ol', { className: 'steps' }, steps),
+h('div', { className: 'route-more' }, routeActions(plan), hub.carLeg(plan) ? hub.parkCostBox(plan) : monthBox(plan)),
 hub.stepFreeAbout(plan),
 hub.otherWays(plan),
 plan.legs.some((l) => l.kind === 'bus')
 ? h('p', { className: 'p-note muted' }, t('İETT bus times are from İETT’s schedule (GTFS): the next bus, and its running time stretched by İBB’s traffic for the hour it sets off (April 2024, as for the car). Buses keep to their schedule less well than trains: you are at the stop {k} min early, and each bus counts as {n} minutes slower when choosing.', { n: Math.round(BUS.late / 60), k: Math.round(BUS.early / 60) }))
 : null,
+ctx.startGuide ? h('div', { className: 'p-dock-room', ariaHidden: 'true' }) : null,
 ];
 }
 function guideReplan(origin, t0, vias, more = {}) {
@@ -622,18 +623,20 @@ return { title, text: [title + dayOff(plan.depart), `${inShort(plan)} · ${t('{n
 const LEAVE_KEY = 'route:leave';
 const routeKey = () => `${endKey(route.from)}>${endKey(route.to)}|${viaIds().join(',')}|${route.bike}|${route.stepFree}|${route.stepFree && route.avoidLifts}|${route.park}`;
 let guideKey = null;
+function goDock() {
+if (!ctx.startGuide) return null;
+return h('div', { className: 'p-dock' }, ctx.isGuiding?.()
+? h('button', { type: 'button', className: 'btn guide-start on', onclick: () => ctx.stopGuide() }, t('End the live journey'))
+: h('button', { type: 'button', className: 'btn btn-primary guide-start', onclick: () => {
+guideKey = routeKey();
+ctx.startGuide(route.plan, guideReplan);
+} }, signed(t('🧭 Start the journey'))));
+}
 function routeActions(plan) {
 const guiding = ctx.isGuiding?.();
-const buttons = h('div', { className: 'route-actions' },
-ctx.playJourney && !guiding ? h('button', { type: 'button', className: 'btn play-journey', onclick: () => playRoute(plan) }, signed(t('▶ Play the journey'))) : null,
-ctx.startGuide
-? guiding
-? h('button', { type: 'button', className: 'btn guide-start on', onclick: () => ctx.stopGuide() }, t('End the live journey'))
-: h('button', { type: 'button', className: 'btn guide-start', onclick: () => {
-guideKey = routeKey();
-ctx.startGuide(plan, guideReplan);
-} }, signed(t('🧭 Start the journey')))
-: null);
+const buttons = ctx.playJourney && !guiding
+? h('div', { className: 'route-actions' }, h('button', { type: 'button', className: 'btn play-journey', onclick: () => playRoute(plan) }, signed(t('▶ Play the journey'))))
+: null;
 let remind = null;
 if (ctx.remind && !guiding) {
 const leave = plan.leaveBy ?? plan.depart;
