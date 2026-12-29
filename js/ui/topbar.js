@@ -484,7 +484,7 @@ function pick(i) {
 const m = matches[i];
 if (!m) return;
 if (m.forget) {
-saved.forget();
+saved.forget(() => document.activeElement === input && search());
 search();
 return;
 }
@@ -517,8 +517,10 @@ sayCount();
 });
 input.addEventListener('focus', () => {
 was = input.value;
-if (saved && !input.value) search();
+if (input.dataset.quiet) delete input.dataset.quiet;
+else if (saved && !input.value) search();
 });
+input.addEventListener('click', () => saved && !input.value && !matches.length && search());
 input.addEventListener('keydown', (e) => {
 if (e.isComposing) return;
 if (e.key === 'ArrowDown') {

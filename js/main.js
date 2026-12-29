@@ -306,7 +306,13 @@ const forecast = pastYear ? null : createForecast(() => forecastChanged());
 let facilities = null;
 let parks = [];
 const parkSpaces = pastYear ? null : createParkSpaces(() => panel?.parksChanged());
-const saved = createSaved(() => panel?.savedChanged());
+const saved = createSaved(() => panel?.savedChanged(), null, ({ kind, id }, undo) => {
+const text = kind === 'station' ? tr('{name} taken off your stations', { name: network.stations.get(id)?.name ?? id })
+: kind === 'home' ? tr('Home taken off')
+: kind === 'work' ? tr('Work taken off')
+: kind === 'routes' ? tr('Last journeys cleared') : tr('Recent searches cleared');
+showToast(text, { label: tr('Undo'), run: undo });
+});
 let pressedEnd = null;
 svg.addEventListener('pointerdown', () => (pressedEnd = panel?.routeFocusedEnd() ?? null), true);
 const map = renderMap(svg, network, {
@@ -892,9 +898,9 @@ b.maxY = Math.max(b.maxY, s.y);
 }
 fitted = { view: frameBox(grown(b), animate), again: (glide) => frameLine(code, glide) };
 }
-function grown(b) {
+function grown(b, span = LINE_MIN_SPAN) {
 for (const [lo, hi] of [['minX', 'maxX'], ['minY', 'maxY']]) {
-const grow = Math.max(0, LINE_MIN_SPAN - (b[hi] - b[lo])) / 2;
+const grow = Math.max(0, span - (b[hi] - b[lo])) / 2;
 b[lo] -= grow;
 b[hi] += grow;
 }
@@ -904,10 +910,19 @@ function frameRoute(animate = true) {
 const b = map.routeBox();
 if (b) fitted = { view: frameBox(grown(b), animate), again: frameRoute };
 }
+const STEP_MIN_SPAN = 450 / bounds.metresPerUnit;
+function showStep(leg, animate = true) {
+map.showLeg(leg);
+if (leg === null) return frameRoute(animate);
+const b = map.legBox(leg);
+if (!b) return;
+const view = viewport.frame(grown(b, STEP_MIN_SPAN), { animate, ...coveredEdges(), bottom: panelEl.offsetHeight });
+fitted = { view, again: (glide) => showStep(leg, glide) };
+}
 function frameRouteSoon() {
 clearTimeout(routeFrame);
 routeFrame = setTimeout(() => {
-if (panel.view().kind === 'route' && !hub.guide?.active() && !hub.player?.playing()) frameRoute();
+if (panel.view().kind === 'route' && !hub.guide?.active() && !hub.player?.playing()) map.legShown() === null ? frameRoute() : showStep(map.legShown());
 }, wrap.clientWidth > NARROW ? 0 : 600);
 }
 function frameBox(b, animate = true) {
@@ -1138,6 +1153,7 @@ scheduleUrlUpdate();
 },
 onMeet: hub.openMeet,
 onMeetChange: hub.showMeetRoutes,
+onStep: (leg) => showStep(leg),
 onRouteChange: (from, to, plan, found) => {
 const inView = fitted?.again === frameRoute && stillFitted();
 map.showRoute(plan);
@@ -1149,7 +1165,7 @@ scheduleUrlUpdate();
 onSelectLine: selectLine,
 onSelectBus: hub.selectBus,
 onSelectStop: (stop) => hub.selectStop(stop),
-onSelectStation: hub.selectStation,
+onSelectStation: (station) => hub.selectStation(station, { open: true }),
 onSelectTrain: (id) => {
 hub.selectTrain(id);
 const t = vehicleById(id);
@@ -1367,11 +1383,41 @@ createLink(hub);
 createBack(hub);
 const toast = document.getElementById('toast');
 let toastTimer = null;
-function showToast(text) {
-toast.textContent = text;
+const canHover = window.matchMedia('(hover: hover)');
+function showToast(text, action = null) {
+const had = document.activeElement;
+toast.replaceChildren(text);
+if (action) {
+const button = document.createElement('button');
+button.type = 'button';
+button.textContent = action.label;
+button.addEventListener('mousedown', (e) => e.preventDefault());
+button.addEventListener('click', () => {
+const byKey = document.activeElement === button;
+action.run();
+hideToast(true);
+if (byKey) (had?.isConnected ? had : panelEl.querySelector('.p-name'))?.focus({ preventScroll: true });
+});
+toast.append(button);
+}
+toast.style.top = '';
+if (action && wrap.clientWidth <= NARROW) requestAnimationFrame(() => {
+const list = document.querySelector('.topbar .search-results:not([hidden])');
+if (list) toast.style.top = `${list.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top + 8}px`;
+});
 toast.classList.add('show');
 clearTimeout(toastTimer);
-toastTimer = setTimeout(() => toast.classList.remove('show'), Math.max(2200, text.length * 65));
+toastTimer = setTimeout(hideToast, action ? 8000 : Math.max(2200, text.length * 65));
+}
+function hideToast(now = false) {
+clearTimeout(toastTimer);
+const button = toast.querySelector('button');
+if (button && now !== true && (document.activeElement === button || (canHover.matches && button.matches(':hover')))) {
+toastTimer = setTimeout(hideToast, 1500);
+return;
+}
+toast.classList.remove('show');
+button?.remove();
 }
 function showToastAfterTyping(text) {
 if (typing(document.activeElement)) document.addEventListener('focusout', () => setTimeout(showToastAfterTyping, 400, text), { once: true });

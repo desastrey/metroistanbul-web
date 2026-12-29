@@ -253,6 +253,8 @@ else if (view.kind === 'meet') hub.recomputeMeet(true);
 else refresh();
 },
 view: () => view,
+stepsOn: () => hub.stepsOn(),
+showSteps: (on) => hub.showSteps(on),
 shared() {
 if (view.kind === 'route') return hub.sharedRoute();
 if (view.kind === 'meet') return hub.sharedMeet();
@@ -294,6 +296,7 @@ if (view.kind === 'overview') { hub.myPlaces?.changed(); hub.syncTiles(); }
 else if (view.kind === 'station') keepFocus(root, () => root.querySelector('.p-star')?.replaceWith(hub.starButton(view.station)));
 else if (view.kind === 'route' && hub.route.inputs) {
 for (const key of ['from', 'to']) if (document.activeElement !== hub.route.inputs[key]) hub.route.inputs[key].value = hub.endName(hub.route[key]);
+hub.patchLast();
 }
 },
 goTo: (kind) => hub.goTo(kind),

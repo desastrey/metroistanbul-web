@@ -4,6 +4,7 @@ import { PARK_HOURS } from '../../sim/car.js';
 import { busNet } from '../../sim/busnet.js';
 import { BUS } from '../../sim/config.js';
 import { fareBack, fareOf, monthCost, NEW_PASS, todayInIstanbul } from '../../sim/fares.js';
+import { sameRoute } from '../../data/saved.js';
 import { emptiestCars } from '../../model/train.js';
 import { fromPark, PARK } from '../../sim/parkRide.js';
 import { END, START } from '../../sim/planner.js';
@@ -15,11 +16,11 @@ import { formatTL, lineLabel } from '../labels.js';
 import { findLines, findStops } from '../busSearch.js';
 import { announce } from '../keyboard.js';
 import { createSearch } from '../topbar.js';
-import { h, hhmm, loadColor, patch, pct, signed } from './parts.js';
+import { h, hhmm, ico, loadColor, patch, pct, signed } from './parts.js';
 import { expose } from '../../share.js';
 export function createRouteView(hub) {
 Object.assign(hub, {
-endName, planArriveBy, renderRouteLive, replan, setEndpoint, sharedRoute: () => (route.plan ? shared() : null), showRoute, whenTime,
+endName, patchLast, planArriveBy, renderRouteLive, replan, setEndpoint, sharedRoute: () => (route.plan ? shared() : null), showRoute, showSteps, stepsOn: cards, whenTime,
 });
 expose(hub, {
 get ROUTE_BIKE_KEY() { return ROUTE_BIKE_KEY; },
@@ -84,6 +85,7 @@ return 2;
 })(),
 };
 const MAX_VIAS = 3;
+const LAST_ROUTES = 5;
 const PICKUP = 60;
 const viaIds = () => route.vias.filter(Boolean);
 function chainPlan(ends, t0, opts) {
@@ -136,7 +138,42 @@ route[key] = end;
 if (route.inputs) route.inputs[key].value = endName(end);
 replan();
 }
+const isHere = (end) => isPoint(end) && end.label === 'My location';
+function noteRoute() {
+if (!ctx.saved || isHere(route.to)) return;
+ctx.saved.noteRoute(isHere(route.from) ? null : ctx.placeToSave(route.from), ctx.placeToSave(route.to));
+}
+function lastRoutes() {
+if (!ctx.saved || route.from || route.to || viaIds().length) return null;
+const [home, work] = ['home', 'work'].map((k) => ctx.saved.get(k));
+const daily = home && work ? [{ from: home, to: work, icon: 'work' }, { from: work, to: home, icon: 'home' }] : [];
+const last = ctx.saved.routes().filter((x) => !daily.some((y) => sameRoute(x, y))).slice(0, LAST_ROUTES);
+const end = (x) => (x === null ? null : ctx.savedEnd(x) ?? undefined);
+const rows = [...daily, ...last].map((x) => ({ icon: x.icon ?? 'recent', from: end(x.from), to: end(x.to) })).filter((x) => x.from !== undefined && x.to);
+if (!rows.length) return null;
+const mine = { home: t('Home'), work: t('Work') };
+const name = (x) => (mine[ctx.saved.kindOf(x)] ? mine[ctx.saved.kindOf(x)] : x === null ? t('My location') : isPoint(x) && !x.named && x.near ? t('Near {name}', { name: stations.get(x.near).name }) : endName(x));
+return h('section', { className: 'last-routes' },
+h('div', { className: 'my-head' }, h('h3', {}, t('Last journeys')),
+last.length ? h('button', { type: 'button', className: 'link-button', onclick: () => ctx.saved.forgetRoutes() }, t('Clear')) : null),
+h('ul', {}, rows.map((x) => h('li', { key: `${endKey(x.from)}>${endKey(x.to)}` },
+h('button', { type: 'button', className: 'last-route', onclick: () => takeRoute(x.from, x.to) }, ico(x.icon),
+h('span', {}, name(x.from), h('span', { className: 'muted' }, ' → '), name(x.to)))))));
+}
+let lastEl = null;
+function patchLast() {
+if (lastEl) patch(lastEl, [lastRoutes()]);
+}
+async function takeRoute(from, to) {
+showRoute({ from, to, vias: [], quiet: true });
+if (from) return;
+const here = await ctx.locate();
+if (hub.view.kind !== 'route' || route.from || endKey(route.to) !== endKey(to)) return;
+if (here) setEndpoint('from', here);
+else route.inputs.from.focus();
+}
 const onSheet = window.matchMedia('(max-width: 700px)');
+const onTouch = window.matchMedia('(hover: none)');
 function showResult() {
 if (!onSheet.matches) return;
 setTimeout(() => {
@@ -224,20 +261,33 @@ calm.crowded = b;
 fast.crowded = a;
 return calm;
 }
-function setCalm(on) {
-route.useCalm = on && Boolean(route.calm);
-if (route.useCalm) route.useCheap = false;
+function takeWay(id) {
+route.useCheap = id === 'cheap';
+route.useCalm = id === 'calm';
+route.carWay = false;
 replan();
 }
-function calmBox(plan) {
-if (!route.calm) return null;
-const other = route.useCalm ? route.fast : route.calm;
-const dt = mins(Math.abs(other.duration - plan.duration));
-const label = route.useCalm
-? t('Fastest: {n} min quicker, {m} min in a crowd', { n: dt, m: mins(other.crowded) })
-: t('Less crowded: {n} min longer, {m} min in a crowd instead of {k}', { n: dt, m: other.crowded >= 60 ? mins(other.crowded) : 0, k: mins(plan.crowded) });
-return h('button', { type: 'button', className: `btn fare-swap${route.useCalm ? '' : ' cheaper'} calm-swap`, onclick: () => setCalm(!route.useCalm) }, label);
+function waysRow(plan) {
+if (ctx.isGuiding?.() || route.park || viaIds().length || plan.legs.every(onOwn)) return null;
+const car = hub.carWay(plan);
+const ways = [
+{ id: 'fast', name: t('Fast'), way: route.fast },
+{ id: 'cheap', name: t('Cheap'), way: route.cheap },
+{ id: 'calm', name: t('Calm'), way: route.calm },
+].filter((x) => x.way);
+if (ways.length + (car ? 1 : 0) < 2) return null;
+const card = ({ on, name, time, fare, more, onclick, title = '' }) =>
+h('button', { type: 'button', className: `way-card${on ? ' on' : ''}`, ...(on === null ? {} : { ariaPressed: String(on) }), title, onclick },
+h('span', { className: 'way-card-name' }, name), h('strong', {}, time), h('span', {}, fare), h('span', { className: 'muted' }, more));
+return h('div', { className: 'way-cards', role: 'group', ariaLabel: t('Ways to go') },
+ways.map(({ id, name, way }) => card({
+on: way === plan, name, time: t('{n} min', { n: mins(way.duration) }), fare: way.fare ? tl(way.fare.total) : t('free of charge'), more: changes(way),
+title: id === 'calm' ? crowdText() : '', onclick: () => takeWay(id),
+})),
+car ? card({ on: null, name: t('By car'), time: t('{n} min', { n: mins(car.seconds) }), fare: `~${tl0(car.cost)}`, more: t('+ parking'), title: t('Show on the map'), onclick: () => hub.toCar() }) : null);
 }
+const crowdText = () => t('{m} min in a crowd, {k} on the fast way', { m: route.calm.crowded >= 60 ? mins(route.calm.crowded) : 0, k: mins(route.fast.crowded) });
+const crowdNote = () => (route.useCalm ? h('div', { className: 'muted' }, crowdText()) : null);
 const fareDay = (plan) => ctx.dateOf?.(plan.depart) ?? undefined;
 const fareOn = (plan) => fareOf(plan, fareCard, fareDay(plan));
 function replan(auto = false) {
@@ -245,6 +295,7 @@ if (ctx.isGuiding?.()) {
 if (guideKey === routeKey()) {
 if (route.plan) route.plan.fare = route.plan.legs.some((l) => !onOwn(l)) ? fareOn(route.plan) : null;
 if (hub.liveEl && hub.view.kind === 'route') patch(hub.liveEl, renderRouteLive());
+handlers.onRouteChange?.(route.from, route.to, route.plan, false);
 return;
 }
 ctx.stopGuide();
@@ -264,6 +315,7 @@ const fastest = (more) => (!route.from || !route.to ? null
 : parked ? planFrom((t0) => ctx.parkRide(route.from, route.to, t0, { ...opts, ...more }))
 : vias.length ? planFrom((t0) => chainPlan([route.from, ...vias, route.to], t0, { ...opts, ...more }))
 : route.from !== route.to ? byTrain(more) : null);
+patchLast();
 route.around = null;
 route.noWayRound = false;
 route.avoidAt = equipment()?.at ?? null;
@@ -299,21 +351,28 @@ if (!route.cheap || p.fare.total < route.cheap.fare.total || (p.fare.total === r
 }
 } else if (route.fast) route.fast.fare = null;
 if (!route.cheap) route.useCheap = false;
-route.calm = route.useCheap || only ? null : calmerPlan(route.fast, planFrom, opts);
+route.calm = only ? null : calmerPlan(route.fast, planFrom, opts);
+if (route.calm && route.cheap && wayOf(route.calm) === wayOf(route.cheap)) route.calm = null;
 if (!route.calm) route.useCalm = false;
 route.plan = route.useCalm ? route.calm : route.useCheap ? route.cheap : route.fast;
-if (route.plan === route.calm && route.calm) route.calm.fare = route.calm.legs.some((l) => !onOwn(l)) ? fareOn(route.calm) : null;
+if (route.calm) route.calm.fare = route.calm.legs.some((l) => !onOwn(l)) ? fareOn(route.calm) : null;
 route.base = route.plan && ctx.whatIf && !only ? ctx.whatIf.plan(route.from, route.to, route.plan.depart, opts) : undefined;
 route.withSteps = route.stepFree && route.fast && !only ? ctx.plan(route.from, route.to, arriving ? route.fast.depart : at, { bike: route.bike }) : null;
 if (hub.liveEl && hub.view.kind === 'route') patch(hub.liveEl, renderRouteLive());
-if (newEnds && route.plan) showResult();
+if (newEnds && route.plan) {
+showResult();
+if (!vias.length) noteRoute();
+}
 if (!auto && hub.view.kind === 'route') sayRoute();
-const way = route.plan && [endKey(route.from), endKey(route.to), ...route.plan.legs.map((l) => `${l.kind}:${l.line?.code ?? l.code ?? ''}:${l.from}>${l.to}`)].join('|');
-const found = !auto && way !== route.way;
+const way = route.plan && `${endKey(route.from)}|${endKey(route.to)}|${wayOf(route.plan)}`;
+const was = route.way;
+const found = !auto && way !== was;
 if (found || !way) route.way = way;
 handlers.onRouteChange?.(route.from, route.to, route.plan, found);
+if (cards() && way !== was) stepShown();
 hub.showCarWay();
 }
+const wayOf = (plan) => plan.legs.map((l) => `${l.kind}:${l.line?.code ?? l.code ?? ''}:${l.from}>${l.to}`).join('|');
 const endKey = (end) => (isPoint(end) ? `${end.lat},${end.lng}` : (end ?? ''));
 const FARE_CARD_KEY = 'metroistanbul.fareCard';
 let fareCard = (() => {
@@ -396,11 +455,6 @@ fareCard === 'student' && !soon ? t('The pass: from {date}, by the Assembly’s 
 ].filter(Boolean).join(' ')),
 );
 }
-function setCheap(on) {
-route.useCheap = on && Boolean(route.cheap);
-if (route.useCheap) route.useCalm = false;
-replan();
-}
 const tl = (x) => (x === 0 ? t('free of charge') : formatTL(x));
 const dayAndMonth = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'long' });
 function fareChip(paid) {
@@ -411,17 +465,6 @@ return h('span', { className: 'fare-chip', title: what }, `${tl(paid.fare)}`, h(
 }
 function fareBox(plan) {
 if (!plan.fare) return null;
-const other = route.useCheap ? route.fast : route.cheap;
-let swap = null;
-if (other?.fare) {
-const dt = mins(Math.abs(other.duration - plan.duration));
-const label = route.useCheap
-? t('Fastest: {fare}, {n} min quicker', { fare: tl(other.fare.total), n: dt })
-: other.duration - plan.duration >= 60
-? t('Cheaper: {fare}, {n} min longer', { fare: tl(other.fare.total), n: dt })
-: t('Cheaper: {fare}, as quick', { fare: tl(other.fare.total) });
-swap = h('button', { type: 'button', className: `btn fare-swap${route.useCheap ? '' : ' cheaper'}`, onclick: () => setCheap(!route.useCheap) }, label);
-}
 const cards = h('div', { className: 'fare-cards', role: 'group', ariaLabel: t('İstanbulkart') },
 [['full', t('Full fare')], ['student', t('Student')]].map(([id, label]) =>
 h('button', { type: 'button', className: fareCard === id ? 'on' : '', ariaPressed: String(fareCard === id), onclick: () => setFareCard(id) }, label)));
@@ -429,9 +472,7 @@ return h('div', { className: 'route-fare' },
 h('div', { className: 'fare-head' },
 h('div', {}, h('strong', {}, tl(plan.fare.total)), ' ', h('span', { className: 'muted' }, route.useCheap ? t('· the cheapest way found') : fareCard === 'student' ? t('· student İstanbulkart') : t('· full-fare İstanbulkart'))),
 cards),
-backNote(plan),
 holidayPanel.fareNote(plan.depart) ? h('p', { className: 'fare-back muted' }, holidayPanel.fareNote(plan.depart)) : null,
-swap,
 );
 }
 function backNote(plan) {
@@ -462,9 +503,10 @@ const car = hub.carLeg(plan);
 return [
 `${hhmm(plan.depart)} → ${hhmm(plan.arrive)}`,
 car ? t('{n} min by car', { n: mins(car.end - car.start) }) : null,
-onFoot ? t('on foot') : onBike ? t('by bicycle') : plan.transfers === 0 ? t('no transfers') : tn(plan.transfers, '{n} transfer', '{n} transfers'),
+onFoot ? t('on foot') : onBike ? t('by bicycle') : changes(plan),
 ].filter(Boolean).join(' · ');
 }
+const changes = (plan) => (plan.transfers === 0 ? t('no transfers') : tn(plan.transfers, '{n} transfer', '{n} transfers'));
 function sayRoute() {
 const { from, to, plan } = route;
 if (!from || !to) return announce(from ? `${t('From')}: ${endName(from)}` : to && `${t('To')}: ${endName(to)}`);
@@ -473,6 +515,7 @@ const lines = plan.legs.filter((l) => l.kind === 'ride' || l.kind === 'bus').map
 announce([t('{n} min', { n: mins(plan.duration) }), inShort(plan), lines.join(', ')].filter(Boolean).join(' · '));
 }
 function renderRouteLive() {
+if (cards()) return renderRouteResult();
 return [hub.flightRow(), hub.stepFreeRow(), hub.accessRow(), ...renderRouteResult()];
 }
 const farOut = (end) => isPoint(end) && !walkLinks(stations, end).length && !busNet()?.near(end.lat, end.lng, 2500).length;
@@ -492,24 +535,58 @@ if (far) return [h('p', { className: 'muted route-hint' }, t(far === route.from 
 if (route.stepFree) return [h('p', { className: 'muted route-hint' }, t('No step-free route found.'))];
 return [h('p', { className: 'muted route-hint' }, t(isPoint(route.from) || isPoint(route.to) ? 'No route found.' : 'No route found between these stations.'))];
 }
+if (cards()) return [stepsNav(plan), h('ol', { className: 'steps cards', onscroll: stepScrolled }, stepsOf(plan)), goDock(), h('div', { className: 'p-dock-room', ariaHidden: 'true' })];
+const dock = goDock();
+return [
+h('div', { className: 'route-summary' },
+h('div', { className: 'route-top' }, h('div', { className: 'route-total', role: 'heading', ariaLevel: '3' }, t('{n} min', { n: mins(plan.duration) })), hub.shareButton(shared)),
+h('div', { className: 'muted' }, inShort(plan)),
+hub.whenNote(plan),
+hub.stepFreeNote(plan),
+hub.compareNote(plan, route.base),
+fareBox(plan),
+crowdNote(),
+waysRow(plan),
+hub.parkNote(plan),
+),
+dock,
+shutNotice(plan),
+seaRiskOf(plan),
+liveNotice(plan.legs.filter((l) => l.line).map((l) => l.line.code)),
+hub.liftNotice(plan),
+h('ol', { className: 'steps' }, stepsOf(plan)),
+h('div', { className: 'route-more' }, plan.fare ? backNote(plan) : null, routeActions(plan), hub.carLeg(plan) ? hub.parkCostBox(plan) : monthBox(plan)),
+hub.stepFreeAbout(plan),
+hub.otherWays(plan),
+plan.legs.some((l) => l.kind === 'bus')
+? h('p', { className: 'p-note muted' }, t('İETT bus times are from İETT’s schedule (GTFS): the next bus, and its running time stretched by İBB’s traffic for the hour it sets off (April 2024, as for the car). Buses keep to their schedule less well than trains: you are at the stop {k} min early, and each bus counts as {n} minutes slower when choosing.', { n: Math.round(BUS.late / 60), k: Math.round(BUS.early / 60) }))
+: null,
+dock ? h('div', { className: 'p-dock-room', ariaHidden: 'true' }) : null,
+];
+}
+function stepsOf(plan) {
 const byLift = (s) => (s ? ` · ${t('about {n} min in elevators', { n: (s / 60).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: 1 }) })}` : '');
 const steps = [];
+const add = (leg, li) => {
+li.dataset.leg = leg;
+steps.push(li);
+};
 const paidAt = new Map((plan.fare?.legs ?? []).map((x) => [x.index, x]));
 const paidTo = new Map((plan.fare?.legs ?? []).map((x) => [x.last, x]));
 const viaAt = new Map((plan.vias ?? []).map((v, k) => [v.index, { ...v, k }]));
 plan.legs.forEach((leg, index) => {
 const via = viaAt.get(index);
 if (via) {
-steps.push(h('li', { className: 'step via' },
+add(index, h('li', { className: 'step via' },
 h('div', { className: 'step-title' }, h('span', { className: 'meet-tag small', style: { background: PEOPLE_COLORS[via.k + 1], color: '#fff' } }, hub.PEOPLE[via.k + 1]), ' ', t('Pick up your friend at {name}', { name: stations.get(via.id).name })),
 h('div', { className: 'step-meta num' }, t('{time} · {n} min to meet', { time: hhmm(via.at), n: Math.round(PICKUP / 60) }))));
 }
 if (leg.kind === 'car') {
-steps.push(hub.carStep(leg));
+add(index, hub.carStep(leg));
 return;
 }
 if (leg.kind === 'bike') {
-steps.push(
+add(index,
 h('li', { className: 'step bike' },
 h('div', { className: 'step-title' }, leg.to === END ? t('Cycle to your destination') : t('Cycle to {name}', { name: nameAt(plan, leg.to) })),
 h('div', { className: 'step-meta' }, leg.from === START || leg.to === END
@@ -520,7 +597,7 @@ h('div', { className: 'step-meta' }, leg.from === START || leg.to === END
 return;
 }
 if (leg.kind === 'walk') {
-steps.push(
+add(index,
 h('li', { className: 'step walk' },
 h('div', { className: 'step-title' }, leg.to === END ? t('Walk to your destination') : t(stopOfId(leg.to) !== null ? 'Walk to the {name} bus stop' : 'Walk to {name}', { name: nameAt(plan, leg.to) })),
 h('div', { className: 'step-meta' }, t('about {n} min', { n: mins(leg.end - leg.start) }) + byLift(leg.lift)),
@@ -530,7 +607,7 @@ return;
 }
 if (leg.kind === 'bus') {
 const between = Boolean(leg.link);
-steps.push(
+add(index,
 h('li', { className: 'step bus' },
 h('div', { className: 'step-title' }, busBadge(leg.code), h('span', {}, ` ${leg.head ? t('toward {to}', { to: leg.head }) : t('İETT bus')}`), fareChip(paidAt.get(index))),
 h('div', { className: 'step-row' },
@@ -552,7 +629,7 @@ return;
 }
 const end = leg.svc.loop ? null : leg.svc.terminus;
 const crowd = crowdKnown(plan) ? rideCrowd(leg) : null;
-steps.push(
+add(index,
 h('li', { className: 'step ride', style: { color: leg.line.color } },
 h('div', { className: 'step-title' }, badge(leg.line.code), h('span', {}, leg.svc.loop ? t(' Loop') : t(' toward {to}', { to: end.name })), fareChip(paidAt.get(index))),
 h('div', { className: 'step-row' },
@@ -573,32 +650,8 @@ refundNote(paidTo.get(index)),
 ),
 );
 });
-steps.push(h('li', { className: 'step arrive' }, h('div', { className: 'step-title' }, t('Arrive at {name}', { name: endName(route.to) })), h('div', { className: 'step-meta num' }, hhmm(plan.arrive) + byLift(plan.lift))));
-return [
-h('div', { className: 'route-summary' },
-h('div', { className: 'route-top' }, h('div', { className: 'route-total', role: 'heading', ariaLevel: '3' }, t('{n} min', { n: mins(plan.duration) })), hub.shareButton(shared)),
-h('div', { className: 'muted' }, inShort(plan)),
-hub.whenNote(plan),
-hub.stepFreeNote(plan),
-hub.compareNote(plan, route.base),
-fareBox(plan),
-hub.parkNote(plan),
-calmBox(plan),
-),
-goDock(),
-shutNotice(plan),
-seaRiskOf(plan),
-liveNotice(plan.legs.filter((l) => l.line).map((l) => l.line.code)),
-hub.liftNotice(plan),
-h('ol', { className: 'steps' }, steps),
-h('div', { className: 'route-more' }, routeActions(plan), hub.carLeg(plan) ? hub.parkCostBox(plan) : monthBox(plan)),
-hub.stepFreeAbout(plan),
-hub.otherWays(plan),
-plan.legs.some((l) => l.kind === 'bus')
-? h('p', { className: 'p-note muted' }, t('İETT bus times are from İETT’s schedule (GTFS): the next bus, and its running time stretched by İBB’s traffic for the hour it sets off (April 2024, as for the car). Buses keep to their schedule less well than trains: you are at the stop {k} min early, and each bus counts as {n} minutes slower when choosing.', { n: Math.round(BUS.late / 60), k: Math.round(BUS.early / 60) }))
-: null,
-ctx.startGuide ? h('div', { className: 'p-dock-room', ariaHidden: 'true' }) : null,
-];
+add(plan.legs.length, h('li', { className: 'step arrive' }, h('div', { className: 'step-title' }, t('Arrive at {name}', { name: endName(route.to) })), h('div', { className: 'step-meta num' }, hhmm(plan.arrive) + byLift(plan.lift))));
+return steps;
 }
 function guideReplan(origin, t0, vias, more = {}) {
 const opts = { ...more, bike: route.bike, calm: route.useCalm, stepFree: route.stepFree, avoid: route.noWayRound ? null : hub.avoiding() };
@@ -624,14 +677,76 @@ const LEAVE_KEY = 'route:leave';
 const routeKey = () => `${endKey(route.from)}>${endKey(route.to)}|${viaIds().join(',')}|${route.bike}|${route.stepFree}|${route.stepFree && route.avoidLifts}|${route.park}`;
 let guideKey = null;
 function goDock() {
-if (!ctx.startGuide) return null;
-return h('div', { className: 'p-dock' }, ctx.isGuiding?.()
+const guiding = ctx.isGuiding?.();
+const byStep = onSheet.matches && !guiding
+? h('button', { type: 'button', className: 'btn by-step', ariaPressed: String(stepping), onclick: () => showSteps(!stepping) }, stepping ? t('All steps') : t('Step by step'))
+: null;
+if (!ctx.startGuide) return byStep && h('div', { className: 'p-dock' }, byStep);
+return h('div', { className: `p-dock${byStep ? ' p-routes' : ''}` }, byStep, guiding
 ? h('button', { type: 'button', className: 'btn guide-start on', onclick: () => ctx.stopGuide() }, t('End the live journey'))
 : h('button', { type: 'button', className: 'btn btn-primary guide-start', onclick: () => {
 guideKey = routeKey();
+if (stepping) showSteps(false);
 ctx.startGuide(route.plan, guideReplan);
 } }, signed(t('🧭 Start the journey'))));
 }
+let stepping = false;
+let stepAt = 0;
+function cards() {
+return stepping && onSheet.matches && hub.view.kind === 'route' && Boolean(route.plan) && !ctx.isGuiding?.();
+}
+const stepList = () => hub.liveEl?.querySelector('.steps.cards');
+onSheet.addEventListener('change', () => {
+if (!stepping || hub.view.kind !== 'route') return;
+patch(hub.liveEl, renderRouteLive());
+if (cards()) toStep(stepAt, false);
+else handlers.onStep?.(null);
+});
+function showSteps(on, at = 0) {
+stepping = on;
+stepAt = at;
+if (on) route.carWay = false;
+hub.showCarWay();
+if (hub.view.kind !== 'route' || !hub.liveEl) return;
+patch(hub.liveEl, renderRouteLive());
+root.scrollTop = 0;
+if (cards()) {
+toStep(stepAt, false);
+stepShown();
+} else {
+handlers.onStep?.(null);
+root.querySelector('.route-summary')?.scrollIntoView({ block: 'start' });
+}
+handlers.onShow?.();
+}
+function stepsNav(plan) {
+const n = plan.legs.length + (plan.vias?.length ?? 0) + 1;
+stepAt = Math.min(stepAt, n - 1);
+const go = (by, label, sign) => h('button', { type: 'button', className: 'btn', ariaLabel: label, title: label, disabled: by < 0 ? stepAt === 0 : stepAt === n - 1, onclick: () => toStep(stepAt + by) }, sign);
+return h('div', { className: 'steps-nav' }, go(-1, t('Previous step'), '‹'), h('span', { className: 'num' }, t('Step {i} of {n}', { i: stepAt + 1, n })), go(1, t('Next step'), '›'));
+}
+function toStep(i, glide = true) {
+const list = stepList();
+const card = list?.children[i];
+if (card) list.scrollTo({ left: card.offsetLeft - (list.clientWidth - card.offsetWidth) / 2, behavior: glide && !reducedMotion() ? 'smooth' : 'instant' });
+}
+let resting = 0;
+function stepScrolled() {
+clearTimeout(resting);
+resting = setTimeout(() => {
+const list = stepList();
+if (!list) return;
+const middle = list.scrollLeft + list.clientWidth / 2;
+const off = [...list.children].map((x) => Math.abs(x.offsetLeft + x.offsetWidth / 2 - middle));
+const i = off.indexOf(Math.min(...off));
+if (i === stepAt) return;
+stepAt = i;
+patch(hub.liveEl, renderRouteLive());
+stepShown();
+announce(`${t('Step {i} of {n}', { i: i + 1, n: list.children.length })} · ${list.children[i].querySelector('.step-title')?.textContent ?? ''}`);
+}, 90);
+}
+const stepShown = () => handlers.onStep?.(Number(stepList()?.children[stepAt]?.dataset.leg ?? 0));
 function routeActions(plan) {
 const guiding = ctx.isGuiding?.();
 const buttons = ctx.playJourney && !guiding
@@ -733,6 +848,7 @@ if (next.when) route.when = { ...next.when };
 const from = stationField(t('From'), 'from');
 const to = stationField(t('To'), 'to');
 route.inputs = { from: from.input, to: to.input };
+stepping = false;
 const viaBoxes = route.vias.map((id, i) => {
 const input = h('input', { type: 'search', className: 'route-input', placeholder: t('Choose a station'), autocomplete: 'off', spellcheck: false, ariaLabel: t('Stop {n}', { n: i + 1 }) });
 const results = h('ul', { className: 'search-results', role: 'listbox', hidden: true });
@@ -787,16 +903,24 @@ signed(t('✈ To {name}', { name: stations.get(id).name })))))
 : null;
 swap.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M21 16l-4 4-4-4"/></svg>';
 hub.liveEl = h('div', { className: 'p-live' });
+lastEl = h('div', { className: 'route-last' });
 setRoot(
 header({ title: t('Plan a route'), sub: t('Simulation time {time}', { time: hhmm(ctx.now()) }), back: true }),
 h('div', { className: 'route-form' }, h('div', { className: 'route-fields' }, from.box, ...viaBoxes, to.box), swap),
+lastEl,
 h('div', { className: 'route-quick' }, addVia, here, fly),
 whenRow(),
 hub.liveEl,
 );
 replan();
+if (next.steps) showSteps(true, next.stepAt);
 if (next.quiet) return;
-if (!route.from) setTimeout(() => from.input.focus(), 50);
+if (!route.from) {
+const rows = lastRoutes() !== null;
+if (rows && (onSheet.matches || onTouch.matches)) return;
+if (rows) from.input.dataset.quiet = '1';
+setTimeout(() => from.input.focus(), 50);
+}
 else if (!route.to) setTimeout(() => to.input.focus(), 50);
 }
 }

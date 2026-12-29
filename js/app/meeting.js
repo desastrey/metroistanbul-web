@@ -188,9 +188,9 @@ map.setSelected(null);
 hub.panel.show({ kind: 'route', ...ends });
 setPanelOpen(true);
 }
-function selectStation(station, { reveal = true, end = null } = {}) {
+function selectStation(station, { reveal = true, end = null, open = false } = {}) {
 hideTooltip();
-if (hub.panel.view().kind === 'route') {
+if (hub.panel.view().kind === 'route' && !open) {
 hub.panel.fillRoute(station.id, end);
 return;
 }

@@ -42,6 +42,16 @@ const LANDCOVER = { href: 'data/landcover.webp', phone: 'data/landcover-phone.we
 export const ON_PHONE = Math.min(window.screen?.width || Infinity, window.screen?.height || Infinity) <= 500;
 const SHARED_EDGE = 1.5;
 const LINE_HIT = 14;
+function boxOf(points) {
+const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+for (const p of points) {
+b.minX = Math.min(b.minX, p.x);
+b.maxX = Math.max(b.maxX, p.x);
+b.minY = Math.min(b.minY, p.y);
+b.maxY = Math.max(b.maxY, p.y);
+}
+return b.minX <= b.maxX ? b : null;
+}
 function el(name, attrs = {}) {
 const node = document.createElementNS(SVG_NS, name);
 for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
@@ -1235,6 +1245,7 @@ for (const c of reachLayer.querySelectorAll('.reach-dot')) c.setAttribute('r', 4
 let reachSig = null;
 let lastRoute = null;
 let routeStarts = null;
+let lastLeg = null;
 let lastRouteMarks = true;
 let lastEnds = null;
 let roadCache = new WeakMap();
@@ -1367,18 +1378,17 @@ carLayer.append(el('polyline', { class: 'car-casing', points }), el('polyline', 
 },
 routeIsBus: () => (Array.isArray(lastRoute) ? lastRoute : [lastRoute]).some((p) => p?.busLine),
 routeStarts: () => routeStarts,
-routeBox() {
-const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-for (const way of routeLayer.querySelectorAll('polyline')) {
-for (const p of way.points) {
-b.minX = Math.min(b.minX, p.x);
-b.maxX = Math.max(b.maxX, p.x);
-b.minY = Math.min(b.minY, p.y);
-b.maxY = Math.max(b.maxY, p.y);
-}
-}
-return b.minX <= b.maxX ? b : null;
+routeBox: () => boxOf([...routeLayer.querySelectorAll('polyline')].flatMap((way) => [...way.points])),
+legBox(leg) {
+const points = (n) => [...(routeLayer.querySelector(`[data-leg="${n}"]`)?.points ?? [])];
+return boxOf(points(leg).length ? points(leg) : points(leg - 1).slice(-1));
 },
+showLeg(leg) {
+lastLeg = leg;
+for (const way of routeLayer.querySelectorAll('[data-leg]')) way.classList.toggle('leg-on', way.dataset.leg === String(leg));
+routeLayer.classList.toggle('one-leg', routeLayer.querySelector('.leg-on') !== null);
+},
+legShown: () => lastLeg,
 showRoute(planOrPlans, { ends: marks = true } = {}) {
 lastRoute = planOrPlans;
 lastRouteMarks = marks;
@@ -1390,35 +1400,36 @@ routeStarts = plans.length ? new Set(plans.flatMap((p) => p.legs.filter((l) => l
 for (const d of dots) d.g.classList.remove('on-route');
 if (!plans.length) {
 carLayer.replaceChildren();
+api.showLeg(null);
 return;
 }
 let plan = null;
 const pos = (id) => (plan?.points?.[id] ? pointPos(plan.points[id]) : [stations.get(id).x, stations.get(id).y]);
 const onRoute = new Set();
 const parkMarks = [];
-for (const [leg, p] of plans.flatMap((p) => p.legs.map((leg) => [leg, p]))) {
+for (const [leg, p, n] of plans.flatMap((p) => p.legs.map((leg, n) => [leg, p, n]))) {
 plan = p;
 if (onOwn(leg)) {
 const points = fmt(api.legRoad(leg, plan) ?? [pos(leg.from), pos(leg.to)]);
 if (leg.kind === 'car') {
-routeLayer.append(el('polyline', { class: 'route-casing', points }));
+routeLayer.append(el('polyline', { 'data-leg': n, class: 'route-casing', points }));
 const [x, y] = pos(leg.to);
 parkMarks.push([x, y]);
 }
-routeLayer.append(el('polyline', { class: `route-${leg.kind}`, points }));
+routeLayer.append(el('polyline', { 'data-leg': n, class: `route-${leg.kind}`, points }));
 onRoute.add(leg.from).add(leg.to);
 continue;
 }
 if (leg.kind === 'bus') {
 const road = api.legRoad(leg, plan);
 if (leg.faint) {
-if (road) routeLayer.append(el('polyline', { class: 'route-bus route-busline faint', points: fmt(road) }));
+if (road) routeLayer.append(el('polyline', { 'data-leg': n, class: 'route-bus route-busline faint', points: fmt(road) }));
 continue;
 }
 const points = fmt(road ?? (leg.via?.length > 1 ? leg.via : leg.link ? leg.stops : [leg.from, leg.to]).map(pos));
 const line = plan.busLine ? ' route-busline' : '';
-routeLayer.append(el('polyline', { class: `route-casing${line}`, points }));
-routeLayer.append(el('polyline', { class: `route-bus${line}`, points }));
+routeLayer.append(el('polyline', { 'data-leg': n, class: `route-casing${line}`, points }));
+routeLayer.append(el('polyline', { 'data-leg': n, class: `route-bus${line}`, points }));
 if (road) {
 leg.stops.forEach((id, k) => {
 const [x, y] = pos(id);
@@ -1435,8 +1446,8 @@ const seg = m.get(`${leg.stops[k]}>${b}`) ?? [pos(leg.stops[k]), pos(b)];
 return k === 0 ? seg : seg.slice(1);
 });
 const points = fmt(pts);
-routeLayer.append(el('polyline', { class: 'route-casing', points }));
-routeLayer.append(el('polyline', { class: 'route-ride', points, stroke: leg.line.color }));
+routeLayer.append(el('polyline', { 'data-leg': n, class: 'route-casing', points }));
+routeLayer.append(el('polyline', { 'data-leg': n, class: 'route-ride', points, stroke: leg.line.color }));
 leg.stops.forEach((id) => onRoute.add(id));
 }
 for (const d of dots) d.g.classList.toggle('on-route', onRoute.has(d.s.id));
@@ -1455,6 +1466,7 @@ letter.textContent = 'P';
 g.append(el('rect', { x: -10, y: -10, width: 20, height: 20, rx: 5 }), letter);
 parkLayer.append(g);
 }
+api.showLeg(lastLeg);
 routeMarkers();
 },
 showRouteEnds(ends) {

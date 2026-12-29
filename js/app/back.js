@@ -18,6 +18,7 @@ if (kind === 'stop') return { kind, id: view.stop };
 if (kind === 'train') return { kind, id: view.vehicle };
 if (kind === 'depot') return { kind, id: view.depot };
 if (kind === 'near') return { kind, id: `${view.here.lat},${view.here.lng}`, here: view.here, accuracy: view.accuracy };
+if (kind === 'route' && panel.stepsOn()) return { kind, id: 'steps', ends: endsOf(kind) };
 if (kind === 'route' || kind === 'meet') return { kind, ends: endsOf(kind) };
 return { kind };
 }
@@ -47,7 +48,7 @@ if (!now?.screen || !touched) return write('replaceState', { screen: next, befor
 const was = keyOf(now.screen);
 if (key === was) return;
 if ((now.screen.kind === 'route' || now.screen.kind === 'meet') && next.kind !== now.screen.kind) write('replaceState', { ...now, screen: { ...now.screen, ends: endsOf(now.screen.kind) } });
-const out = next.kind === 'map' || next.kind === 'overview' || now.screen.over;
+const out = next.kind === 'map' || next.kind === 'overview' || now.screen.over || (now.screen.id === 'steps' && next.kind === 'route');
 if (out && !next.over && now.before === key) {
 leaving = setTimeout(() => (leaving = 0), 1000);
 history.back();
@@ -78,7 +79,7 @@ stop: ({ id }) => busNet() && hub.selectStop(id),
 train: ({ id }) => hub.vehicleById(id) && hub.selectTrain(id),
 depot: ({ id }) => hub.selectDepot(id),
 near: ({ here, accuracy }) => hub.showNearMe(here.lat, here.lng, accuracy),
-route: ({ ends }) => hub.openRoute({ ...ends, quiet: true }),
+route: ({ ends, id }) => hub.openRoute({ ...ends, quiet: true, steps: id === 'steps' }),
 meet: ({ ends }) => hub.openMeet(ends),
 draw: () => hub.startDraw(drawn),
 };
@@ -90,6 +91,10 @@ if (to.of !== view.kind) hub.showOverview();
 return hub.setPanelOpen(false);
 }
 if (same(plain(viewNow(view)), { ...to, over: undefined })) return hub.setPanelOpen(true);
+if (to.kind === 'route' && view.kind === 'route' && same(plain(endsOf('route')), to.ends)) {
+panel.showSteps(to.id === 'steps');
+return hub.setPanelOpen(true);
+}
 if (view.kind !== 'overview') hub.showOverview();
 openers[to.kind]?.(to);
 hub.setPanelOpen(true);

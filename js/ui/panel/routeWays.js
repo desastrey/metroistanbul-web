@@ -10,7 +10,7 @@ import { h, hhmm, ico, patch, pct, signed } from './parts.js';
 import { expose } from '../../share.js';
 export function createRouteWays(hub) {
 Object.assign(hub, {
-accessRow, carStep, compareNote, flightRow, liftBox, liftNotice, otherWays, parkCostBox, parkingSection, parkNote, showCarWay, stepFreeNote, stepFreeRow,
+accessRow, carStep, carWay, toCar, compareNote, flightRow, liftBox, liftNotice, otherWays, parkCostBox, parkingSection, parkNote, showCarWay, stepFreeNote, stepFreeRow,
 whenNote,
 });
 expose(hub, {
@@ -178,6 +178,15 @@ return m < 60 ? t('{n} min', { n: m }) : t('{h} h {m} min', { h: Math.floor(m / 
 };
 const kg = (x) => `${x.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: x < 10 ? 1 : 0 })} kg`;
 const roughTL = (x) => `${Math.round(x).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')} TL`;
+function carWay(plan) {
+const [a, b] = [endPos(route.from), endPos(route.to)];
+const car = a && b ? ctx.carTrip?.(a, b, plan.depart) : null;
+return car && !car.none ? { seconds: car.seconds, cost: car.fuel + car.toll } : null;
+}
+function toCar() {
+setCarWay(true);
+hub.liveEl.querySelector('.way-car')?.scrollIntoView({ block: 'center', behavior: hub.reducedMotion() ? 'auto' : 'smooth' });
+}
 function showCarWay() {
 ctx.showCarWay?.(hub.view.kind === 'route' && route.carWay && route.plan ? route.carPath : null);
 }
@@ -330,7 +339,7 @@ route.carPath = car.path;
 const costs = [t('~{fuel} gas', { fuel: roughTL(car.fuel) })];
 for (const x of car.tolls) costs.push(t('{fare} {name}', { fare: tl(x.fare), name: x.sgs ? t('free-flow toll points') : x.name }));
 rows.push(
-h('li', { className: 'way' },
+h('li', { className: 'way way-car' },
 h('div', { className: 'way-head' }, h('span', { className: 'way-name' }, t('By car')), h('strong', { className: 'num' }, dur(car.seconds)), vs(car.seconds)),
 h('div', { className: 'step-meta' },
 `${t('{km} km in traffic at {time}, {p} min to park', { km: (car.metres / 1000).toFixed(car.metres < 10000 ? 1 : 0), time: hhmm(plan.depart), p: PARK_MINUTES })} · ${kg(car.co2)} CO₂`),
