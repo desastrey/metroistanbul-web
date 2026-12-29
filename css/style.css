@@ -1530,6 +1530,8 @@ vector-effect: non-scaling-stroke; pointer-events: none;
 .cx-table thead th { font-size: var(--f11-5); font-weight: 700; color: var(--ink-muted); }
 .cx-table th { text-align: left; font-weight: 700; white-space: nowrap; }
 .cx-table td, .cx-table thead th:not(:first-child) { text-align: right; padding-left: 8px; }
+:root:is([data-text="large"], [data-text="largest"]) .cx-table { font-size: min(var(--f12-5), 15px); }
+:root:is([data-text="large"], [data-text="largest"]) .cx-table thead th { font-size: min(var(--f11-5), 13px); white-space: normal; }
 .cx-table .cx-total th, .cx-table .cx-total td { font-weight: 700; border-bottom: 0; }
 .map.flows-mode .line, .map.flows-mode .construction { opacity: 0.18; }
 .map.flows-mode .station { opacity: 0.5; }
@@ -2073,6 +2075,8 @@ font-weight: 700;
 .access-table tbody td { font-weight: 700; }
 .access-table tr.sub th, .access-table tr.sub td { padding-top: 0; color: var(--ink-muted); font-weight: 700; font-size: var(--f12); }
 .access-table tr.sub th { padding-left: 10px; }
+:root:is([data-text="large"], [data-text="largest"]) .access-table { font-size: min(var(--f13), 16px); }
+:root:is([data-text="large"], [data-text="largest"]) .access-table :is(th, td) { white-space: normal; }
 .access-chart-wrap { position: relative; margin-top: 12px; }
 .access-chart .series { stroke: var(--ink); }
 .access-chart .series.base { stroke: var(--ink-muted); stroke-dasharray: 4 3; }
@@ -2659,6 +2663,8 @@ animation: hp-draw 0.9s ease-out forwards;
 .route-fare strong { font-size: var(--f15); font-variant-numeric: tabular-nums; }
 .fare-chip { margin-left: auto; padding-left: 8px; font-size: var(--f12); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
 .fare-chip small { font-weight: 700; color: var(--ink-muted); }
+:root[data-text="largest"] .fare-chip { text-align: right; }
+:root[data-text="largest"] .fare-chip small { display: block; white-space: normal; }
 .sea-box { display: grid; gap: 6px; }
 .sea-card.past { opacity: 0.6; }
 .sea-modes { display: grid; gap: 6px; margin-top: 6px; }
@@ -2947,8 +2953,11 @@ padding: 9px 16px; background: var(--surface); border-top: 1px solid var(--separ
 .p-routes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
 .p-dock.p-routes { margin-top: 0; }
 .p-routes .btn { height: 38px; padding: 0 6px; gap: 5px; white-space: nowrap; }
-.p-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(52px + 7 * var(--more)), 1fr)); gap: 6px; margin-top: 14px; }
-.p-tools .tool { width: auto; min-height: 56px; margin: 0; padding: 7px 2px; gap: 4px; font-size: var(--f11); justify-content: flex-start; overflow-wrap: anywhere; }
+@media (min-width: 701px), (max-width: 360px) { :root[data-text="largest"] .p-routes .btn { padding: 0 4px; font-size: min(var(--f13), 14.5px); } }
+.p-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 6px; margin-top: 14px; }
+:root[data-text="large"] .p-tools { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(73px, 1fr)); }
+:root[data-text="largest"] .p-tools { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+.p-tools .tool { width: auto; min-height: 56px; margin: 0; padding: 7px 2px; gap: 4px; font-size: var(--f11); justify-content: flex-start; overflow-wrap: break-word; }
 .tool {
 display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
 min-height: 62px; padding: 8px 4px;
@@ -2964,7 +2973,7 @@ cursor: pointer; transition: background-color 0.15s ease, transform 0.12s ease;
 details.event-day { margin: 0 0 6px; }
 .ov-tools { display: flex; flex-direction: column; margin-top: 14px; }
 .tool-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-:root[data-text="largest"] .tool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:root:is([data-text="large"], [data-text="largest"]) .tool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tool-grid .tool { position: relative; justify-content: flex-start; min-height: 66px; padding: 9px 2px 7px; font-size: var(--f11); overflow-wrap: anywhere; }
 .tool-grid .tool[hidden] { display: none; }
 .tool-grid .tool[aria-expanded="true"] { background: var(--accent); color: #fff; }
