@@ -3866,3 +3866,87 @@ transition: transform .2s var(--ease);
 }
 .phone-bar button:is(:active, [aria-expanded="true"])::before { transform: scaleX(1); }
 }
+.locator {
+position: absolute; left: calc(16px + var(--safe-l)); bottom: calc(94px + var(--safe-b)); z-index: 3;
+border-radius: 15px; background: var(--glass-solid); box-shadow: var(--shadow);
+border: 1px solid var(--glass-border); overflow: hidden;
+}
+.locator button { font: inherit; border: 0; padding: 0; background: none; color: var(--ink); cursor: pointer; }
+.locator button:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+.locator-map { display: block; position: relative; width: 166px; overflow: hidden; }
+.locator-map[hidden], .locator[hidden] { display: none; }
+.locator-map canvas { display: block; width: 100%; }
+.locator-window {
+position: absolute; border: 2px solid var(--accent-text); background: var(--accent-soft);
+border-radius: 3px; box-shadow: 0 0 0 1px var(--surface), 0 0 0 160px #08152720;
+}
+.locator .locator-toggle {
+display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+padding: 7px 11px; font-size: var(--f12); font-weight: 700;
+}
+.locator-toggle::after { content: '−'; font-size: var(--f15); }
+.locator-toggle[aria-expanded="false"]::after { content: '+'; }
+.map-wrap:is(.touring, .recording, .guide-on, .journey-play, .has-timeline, .measuring) .locator,
+.map-wrap:has(.line-legend.open, .map-legend:not([hidden]), .follow-banner:not([hidden])) .locator { display: none; }
+@media (max-width: 700px) {
+.locator { left: 12px; bottom: calc(var(--dock) + 42px); }
+.locator-map { width: 112px; }
+.locator .locator-toggle { min-height: 36px; }
+.map-wrap.panel-open .locator { display: none; }
+}
+@media (max-height: 500px) { .locator { display: none; } }
+.topbar .search-results { overflow-y: auto; max-height: min(62dvh, 510px); overscroll-behavior: contain; }
+.topbar .search-results .r-meta { display: block; font-size: var(--f11-5); margin-top: 3px; color: var(--ink-muted); font-weight: 550; overflow: hidden; text-overflow: ellipsis; }
+.topbar .search-results .r-lines { max-width: 44%; }
+.topbar .search-results li.active { background: var(--accent-soft); }
+.map-menu-box { width: min(250px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); overflow-y: auto; overscroll-behavior: contain; border-radius: 16px; padding: 6px; }
+.map-menu-box button[hidden] { display: none; }
+.map-menu-box button[data-point="near"] { border-top: 1px solid var(--separator); }
+.map-menu-box button[data-point="near"]::after { float: right; content: '+'; }
+.map-menu-box button[aria-expanded="true"]::after { content: '−'; }
+.map-menu-box button[data-point="measure"] { color: var(--accent-text); }
+.point-stations { background: var(--fill); border-radius: 10px; }
+.point-stations button { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.point-stations small { white-space: nowrap; color: var(--ink-muted); }
+.measuring .map { cursor: crosshair; }
+.map-ruler { pointer-events: none; position: absolute; z-index: 3; transform-origin: 0 0; border-top: 3px dashed var(--accent-text); filter: drop-shadow(0 0 2px var(--surface)); }
+.map-ruler::before, .map-ruler::after { content: ''; position: absolute; left: -7px; top: -9px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-text); border: 2px solid var(--surface); }
+.map-ruler::after { left: auto; right: -7px; }
+.measure-strip {
+display: flex; align-items: center; gap: 10px; position: absolute; z-index: 6; left: 50%;
+bottom: calc(44px + var(--safe-b)); transform: translateX(-50%); padding: 5px 5px 5px 15px;
+font-size: var(--f13); font-weight: 650; background: var(--surface); box-shadow: var(--shadow-lg); border-radius: 24px;
+}
+.measure-strip[hidden] { display: none; }
+.measure-strip button { width: 36px; height: 36px; border-radius: 50%; border: none; font-size: var(--f20); background: var(--fill); color: inherit; cursor: pointer; }
+@media (max-width: 700px) {
+.measure-strip { top: calc(var(--bar-h) + 78px); bottom: auto; width: max-content; max-width: 95%; }
+.map-menu-box button { min-height: 42px; }
+}
+.f-camera { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%; border: none; color: var(--ink); background: var(--fill); cursor: pointer; }
+.f-camera[hidden] { display: none; }
+.f-camera[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
+@media (max-width: 700px) {
+.map-wrap.panel-open .follow-banner { top: calc(var(--bar-h) + 74px); bottom: auto; z-index: 6; width: max-content; }
+}
+.topbar:has(+ .tracking-shot), .tracking-shot > :not(.stage, .follow-banner, .weather-canvas, .fog, .attribution, .error) { visibility: hidden; }
+.tracking-shot .stage {
+transform-origin: center; rotate: var(--heading, 0deg); scale: var(--overscan);
+pointer-events: none;
+}
+.tracking-shot .stage * { pointer-events: none !important; }
+.tracking-shot .map :is(.names, .places, .line-badges, .crowd-labels, .lm-name, .diagram-names) { visibility: hidden; }
+.map-wrap.tracking-shot .follow-banner { top: calc(16px + var(--safe-t)); bottom: auto; width: max-content; }
+.occupancy-forecast { background: var(--fill); border-radius: var(--r-md); padding: 12px; margin: 12px 0; font-size: var(--f13); }
+.forecast-row { display: grid; grid-template-columns: 5em 1fr 3.6em; align-items: center; margin: 10px 0; font-variant-numeric: tabular-nums; }
+.forecast-row b { text-align: right; }
+.forecast-track { background: var(--separator); height: 7px; border-radius: 5px; overflow: hidden; }
+.forecast-track i { display: block; height: 100%; border-radius: inherit; transition: width .36s var(--ease); }
+.occupancy-forecast small { color: var(--ink-muted); font-size: var(--f11-5); line-height: 1.45; }
+.forecast-row small { grid-column: 2 / -1; text-align: right; }
+.map-menu-box button { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+.map-menu-box { width: calc(100vw - 24px); border-radius: 22px; padding: 9px; max-height: calc(100dvh - 48px - var(--safe-b)); margin-top: calc(-1 * var(--safe-b)); }
+.map-menu-box button { min-height: 44px; }
+.topbar .search-results .r-meta { white-space: normal; }
+}

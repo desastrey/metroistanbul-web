@@ -159,6 +159,34 @@ if (does === 'overview') panelToggle.click();
 });
 document.getElementById('stage').addEventListener('pointerdown', () => phone.matches && hub.lineLegend.isOpen() && showLines(false));
 })();
+let travel;
+function stationTimes() {
+const view = hub.panel.view();
+const route = view.kind === 'route' ? hub.panel.route() : null;
+let from = route?.from ?? view.station?.id ?? hub.savedEnd(saved?.get('home'));
+if (!from) {
+const [fx, fy] = freeMiddle();
+const { w, h, left, top } = hub.viewport.size();
+const p = hub.viewport.toWorld(left + w * fx, top + h * fy);
+let best = Infinity;
+for (const s of network.stations.values()) {
+const at = hub.baseGeometry().pos.get(s.id) ?? s;
+const d = Math.hypot(at.x - p.x, at.y - p.y);
+if (d < best) { best = d; from = s.id; }
+}
+}
+const origin = network.stations.get(from)?.name ?? from?.label;
+if (!origin) return null;
+const key = [from.lat ?? from, from.lng, Math.floor(clock.time / 60), route?.stepFree].join('|');
+if (travel?.key !== key) {
+const times = hub.plannerFor({ stepFree: route?.stepFree }).reach(from, clock.time);
+travel = { key, times };
+}
+return (s) => {
+const seconds = travel.times.get(s.id);
+return Number.isFinite(seconds) && seconds > 0 ? tr('From {origin} · {n} min', { origin, n: Math.ceil(seconds / 60) }) : '';
+};
+}
 createSearch(
 { input: document.getElementById('search'), results: document.getElementById('search-results') },
 [...network.stations.values()],
@@ -169,6 +197,7 @@ hub.viewport.flyTo(station.x, station.y, 8, ...freeMiddle());
 },
 {
 button: document.getElementById('search-go'),
+stationTimes, railLines: network.lines, onRail: selectLine,
 onNothing: () => hub.showToast(tr('Nothing found')),
 buses: { findLines, findStops },
 onBus: (code) => selectBus(code),

@@ -310,6 +310,7 @@ let focusCode = null;
 let width = 0;
 let height = 0;
 let dpr = 1;
+let cameraScale = 1;
 let solid = null;
 let colors = null;
 let colorsAt = -Infinity;
@@ -328,7 +329,7 @@ transferRing: cs.getPropertyValue(cs.getPropertyValue('color-scheme').includes('
 return colors;
 }
 function resize() {
-dpr = Math.min(window.devicePixelRatio || 1, 2);
+dpr = Math.min((window.devicePixelRatio || 1) * cameraScale, 2);
 width = canvas.clientWidth;
 height = canvas.clientHeight;
 canvas.width = solid ? 1 : Math.max(1, Math.round(width * dpr));
@@ -1203,6 +1204,10 @@ setSelected,
 hitTest,
 setHiddenLines,
 setColorByLoad,
+setCameraScale(scale) {
+cameraScale = scale;
+if (Math.min((window.devicePixelRatio || 1) * scale, 2) !== dpr) resize();
+},
 setFocusLine,
 redraw,
 setPulses(on) {

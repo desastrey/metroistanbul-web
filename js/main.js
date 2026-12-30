@@ -66,6 +66,7 @@ import { createStreets } from './render/streets.js';
 import { createRider } from './app/rider.js';
 import { createTimeMap } from './app/timeMap.js';
 import { createReachMap } from './app/reachMap.js';
+import { createLocator } from './app/locator.js';
 import { createPoints } from './app/points.js';
 import { createMenus } from './app/menus.js';
 import { createSchematicMap } from './app/schematicMap.js';
@@ -439,6 +440,7 @@ panLimit: { minX: limitX0, minY: limitY0, maxX: limitX1, maxY: limitY1 },
 onChange: (upp, zoom, settled, ended, step) => {
 hub.trains.setScale(upp, zoom);
 hub.updateScaleBar(upp);
+hub.drawMeasure?.();
 updateTiles(ended || (settled && settledUpp !== null && upp > settledUpp));
 if (step) {
 map.setScale(upp, zoom, true);
@@ -1289,11 +1291,13 @@ svg.addEventListener('click', (e) => {
 if (viewport.didMove() || hub.fillRouteAt(e)) return;
 if (panel.view().kind !== 'overview') hub.showOverview();
 });
+const updateLocator = createLocator(hub);
 createPoints(hub);
 const board = createBoard({ services: sim.services, passengers, now: () => clock.time });
 createFollow(hub);
 function setFollow(id) {
 const had = hub.followBanner.contains(document.activeElement);
+hub.stopCamera?.();
 hub.following = id;
 hub.followAt = null;
 hub.followBanner.hidden = !id;
@@ -1597,6 +1601,8 @@ reminders.tick();
 hub.weather.draw(film ? film.now : now);
 if (film ? film.count % film.slowEvery === 0 : now - lastSlowUpdate > PANEL_REFRESH_MS) {
 lastSlowUpdate = now;
+updateLocator();
+hub.drawMeasure?.();
 if (trainTip.classList.contains('show')) previewTrain();
 updateCrowding();
 updateDepots();

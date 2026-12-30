@@ -366,7 +366,7 @@ const QUICK_STARS = 5;
 const QUICK_RECENT = 5;
 const onTouch = window.matchMedia('(hover: none)');
 let searches = 0;
-export function createSearch({ input, results }, stations, badge, onPick, { keepValue = false, shortcut = true, button = null, onNothing = null, onPlace = null, buses = null, onBus = null, onStop = null, saved = null, chosen = null, clear = null } = {}) {
+export function createSearch({ input, results }, stations, badge, onPick, { keepValue = false, shortcut = true, button = null, stationTimes = null, railLines = [], onRail = null, onNothing = null, onPlace = null, buses = null, onBus = null, onStop = null, saved = null, chosen = null, clear = null } = {}) {
 const match = makeStationMatcher(stations);
 const byId = saved ? new Map(stations.map((s) => [s.id, s])) : null;
 function quick() {
@@ -422,6 +422,7 @@ if (results.hidden) results.replaceChildren();
 });
 return;
 }
+const timeFor = matches.some((m) => m.s && !m.mine) ? stationTimes?.() : null;
 results.replaceChildren(
 ...matches.map((m, i) => {
 const li = document.createElement('li');
@@ -447,6 +448,10 @@ name.textContent = tr('Clear recent searches');
 name.textContent = m.mine === 'home' ? tr('Home') : tr('Work');
 lines.className = 'r-kind';
 lines.textContent = called;
+} else if (m.rail) {
+name.textContent = m.rail.name;
+lines.className = 'r-lines';
+lines.append(badge(m.rail.code));
 } else if (m.bus) {
 li.classList.add('r-bus');
 const b = document.createElement('span');
@@ -462,9 +467,18 @@ if (m.stop) lines.textContent = [tr('Bus stop'), districtAt(m.place)].filter(Boo
 else if (m.place) lines.textContent = m.mine ? '' : [kindLabel(m.place), m.place.district].filter(Boolean).join(' · ');
 else lines.append(...m.badges);
 }
+if (stationTimes && !m.mine && !m.forget) {
+const meta = document.createElement('small');
+meta.className = 'r-meta';
+const eta = m.s && timeFor?.(m.s);
+meta.textContent = [m.rail ? tr('Rail line') : m.bus ? tr('İETT bus') : m.stop ? tr('Bus stop') : m.s ? tr('Station') : tr('Place'), eta].filter(Boolean).join(' · ');
+if (m.stop) lines.textContent = districtAt(m.place) ?? '';
+name.append(' ', meta);
+name.title = name.textContent;
+}
 li.append(name, lines);
 li.setAttribute('aria-label', [
-m.bus ? li.title : name.textContent,
+m.bus ? li.title : m.rail ? m.rail.code + ' ' + name.textContent : name.textContent,
 m.badges ? uniqueByLabel(m.s.lines).map(lineLabel).join(', ') : lines.textContent,
 ].filter(Boolean).join(', '));
 li.addEventListener('pointerdown', (e) => {
@@ -518,12 +532,14 @@ const found = match(text, LIMIT).map((s) => ({ s, badges: uniqueByLabel(s.lines)
 let placesOut = onPlace && places && q.length >= 2 ? places.find(q, LIMIT) : [];
 const busesOut = onBus && buses ? buses.findLines(text).map((b) => ({ bus: b, score: b.exact ? -2 : /\d/.test(q) ? -1 : 0 })) : [];
 let stopsOut = onPlace && buses ? buses.findStops(text).map((s) => ({ place: s, stop: true, score: s.score })) : [];
-const room = LIMIT - busesOut.length;
-const stationsOut = found.slice(0, room - Math.min(3, placesOut.length) - Math.min(2, stopsOut.length));
+const rail = railLines.filter((line) => !['bus', 'ferry'].includes(line.type) && (fold(lineLabel(line.code)) === q || fold(line.code) === q))
+.slice(0, 2).map((line) => ({ rail: line, score: -3 }));
+const room = Math.max(0, LIMIT - busesOut.length - rail.length);
+const stationsOut = found.slice(0, Math.max(0, room - Math.min(3, placesOut.length) - Math.min(2, stopsOut.length)));
 placesOut = placesOut.slice(0, room - stationsOut.length - Math.min(2, stopsOut.length));
 stopsOut = stopsOut.slice(0, room - stationsOut.length - placesOut.length);
 const rank = (m) => (m.stop ? 2 : m.place ? 1 : 0);
-return [...busesOut, ...stationsOut, ...placesOut, ...stopsOut].sort((a, b) => a.score - b.score || rank(a) - rank(b));
+return [...rail, ...busesOut, ...stationsOut, ...placesOut, ...stopsOut].sort((a, b) => a.score - b.score || rank(a) - rank(b)).slice(0, LIMIT);
 }
 const districtAt = (at) => places?.districtAt(at) ?? null;
 function pick(i) {
@@ -534,7 +550,7 @@ saved.forget(() => document.activeElement === input && search());
 search();
 return;
 }
-if (saved && !m.bus && (!m.mine || m.mine === 'recent')) saved.note(m.place ? { lat: m.place.lat, lng: m.place.lng, label: m.place.name } : m.s.id);
+if (saved && !m.rail && !m.bus && (!m.mine || m.mine === 'recent')) saved.note(m.place ? { lat: m.place.lat, lng: m.place.lng, label: m.place.name } : m.s.id);
 input.value = was = keepValue && !m.bus ? (m.place ? m.place.name ?? '' : m.s.name) : '';
 matches = [];
 note = null;
@@ -542,7 +558,8 @@ render();
 clearTimeout(counting);
 from = null;
 if (!keepValue || !byKeys() || onTouch.matches) input.blur();
-if (m.bus) onBus(m.bus.code);
+if (m.rail) onRail(m.rail.code);
+else if (m.bus) onBus(m.bus.code);
 else if (m.stop && onStop) onStop(m.place.stop);
 else if (m.place) onPlace(m.place);
 else onPick(m.s);

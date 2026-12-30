@@ -27,13 +27,69 @@ now: followBanner.querySelector('.f-now'),
 next: followBanner.querySelector('.f-next'),
 };
 const followFraction = visibleFraction;
+const stage = document.getElementById('stage');
+const camera = followBanner.querySelector('.f-camera');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let shot = null;
+function cameraSize() {
+const { w, h } = hub.viewport.size();
+const scale = Math.hypot(w, h) / Math.min(w, h) + .02;
+stage.style.setProperty('--overscan', scale);
+hub.trains.setCameraScale(scale);
+}
+function stopCamera() {
+if (!shot) return;
+const zoom = shot.zoom;
+shot = null;
+wrap.classList.remove('tracking-shot');
+stage.style.removeProperty('--heading');
+stage.style.removeProperty('--overscan');
+hub.trains.setCameraScale(1);
+camera.ariaPressed = 'false';
+const train = following && hub.vehicleById(following);
+if (train) hub.viewport.flyTo(train.x, train.y, zoom, ...followFraction());
+placeFollowBanner();
+}
+hub.stopCamera = stopCamera;
+camera.onclick = () => {
+if (shot) return stopCamera();
+const train = following && hub.vehicleById(following);
+if (!train) return;
+const zoom = hub.viewport.getNextView().zoom;
+shot = { zoom, heading: 0, time: performance.now() };
+camera.ariaPressed = 'true';
+cameraSize();
+wrap.classList.add('tracking-shot');
+hub.viewport.flyTo(train.x, train.y, Math.max(zoom, 16), .5, .5, 700, { smooth: true });
+placeFollowBanner();
+};
+function aim(train) {
+const now = performance.now();
+const dt = Math.min(100, now - shot.time);
+shot.time = now;
+if (!reduced.matches && Number.isFinite(train.angle) && !train.idle) {
+const delta = ((-90 - train.angle - shot.heading) % 360 + 540) % 360 - 180;
+const turn = delta * (1 - Math.exp(-dt / 420));
+shot.heading += Math.max(-dt * .11, Math.min(dt * .11, turn));
+} else if (reduced.matches) shot.heading = 0;
+stage.style.setProperty('--heading', shot.heading + 'deg');
+hub.viewport.panTo(train.x, train.y, .5, .5);
+}
+window.addEventListener('resize', () => { if (shot) cameraSize(); });
+window.addEventListener('keydown', (e) => {
+if (!shot || e.key !== 'Escape') return;
+e.preventDefault();
+e.stopImmediatePropagation();
+stopCamera();
+camera.focus();
+}, true);
 const simControlsEl = document.getElementById('sim-controls');
 function placeFollowBanner() {
 if (followBanner.hidden) return;
 const box = wrap.getBoundingClientRect();
 const st = followBanner.style;
 st.left = st.top = st.maxWidth = '';
-if (box.width <= NARROW) return;
+if (shot || box.width <= NARROW) return;
 const visible = hub.panel?.isOpen() ? box.width - PANEL_WIDTH : box.width;
 st.left = `${visible / 2}px`;
 st.maxWidth = `${visible - 32}px`;
@@ -49,8 +105,10 @@ if (!following) return;
 const v = hub.panel.view();
 const t = (v.kind === 'train' && v.vehicle === following) || (v.kind === 'bus' && v.busId === following) ? hub.vehicleById(following) : null;
 if (!t) return setFollow(null);
-const [fx, fy] = followFraction();
-hub.viewport.panTo(t.x, t.y, fx, fy);
+camera.hidden = !!hub.tiltOn || wrap.classList.contains('gl');
+if (shot && (camera.hidden || hub.tour || document.documentElement.classList.contains('focus-map'))) stopCamera();
+if (shot) aim(t);
+else hub.viewport.panTo(t.x, t.y, ...followFraction());
 const net = t.bus ? busNet() : null;
 const stopName = (i) => net.title(net.name[net.seqStop[net.pStart[t.pattern] + i]]);
 const empty = t.idle === 'out' ? tr('Empty, from the depot') : t.idle === 'in' ? tr('Empty, to the depot') : null;

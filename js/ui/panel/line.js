@@ -2,6 +2,7 @@ import { formatClock } from '../../sim/clock.js';
 import { RIDERSHIP } from '../../sim/config.js';
 import { dispatchStats, nextSlot, signalStates } from '../../sim/dispatch.js';
 import { isFree } from '../../sim/fares.js';
+import { demandFactor } from '../../sim/demand.js';
 import { SLOT } from '../../sim/loads.js';
 import { DAY, nextStart, scheduledStarts, serviceAt, weekdayOf } from '../../sim/scheduler.js';
 import { t, tn, weekdayShort } from '../i18n.js';
@@ -63,6 +64,35 @@ h('div', { className: 'signals' }, Array.from(signalStates(s, time), (v, i) =>
 light(v, s.profile.stops[i].station.name + ' · ' + labels[v]))))),
 h('div', { className: 'signal-key' }, labels.map((name, i) => h('span', {}, light(i, name), name))));
 }
+function forecast(line, time, current, capacity) {
+const sample = passengers.loads.sum(line.code, time - 1800, time, time);
+const sum = (values) => values.reduce((a, b) => a + b, 0);
+const base = sample && sum(sample.cap);
+const ratio = base ? sum(sample.vol) / base : capacity ? current / capacity : null;
+const reference = base ? time - sample.seconds / 2 : time;
+const patterns = services.filter((s) => s.line === line);
+const supply = (at) => patterns.reduce((n, svc) => {
+const gap = serviceAt(svc, at)?.headway;
+return n + (gap ? passengers.capacityOf(svc) / gap : 0);
+}, 0);
+const seats = supply(reference);
+const demand = demandFactor(reference);
+const note = t('Estimated from recent simulated loads, demand and service frequency.');
+return h('div', { className: 'occupancy-forecast' },
+h('strong', {}, t('Occupancy forecast')),
+[15, 30, 60].map((minutes) => {
+const at = time + minutes * 60;
+const future = supply(at);
+const value = future && seats && demand && ratio != null ? Math.min(1, ratio * demandFactor(at) / demand * seats / future) : null;
+const missing = !future ? t('No service expected') : t('Insufficient data');
+return h('div', { className: 'forecast-row', title: hhmm(at) },
+h('span', {}, '+' + t('{n} min', { n: minutes })),
+value == null ? h('small', {}, missing) : [
+h('span', { className: 'forecast-track' }, h('i', { style: { width: value * 100 + '%', background: loadColor(value) } })),
+h('b', {}, pct(value * 100)),
+]);
+}), h('small', {}, note));
+}
 function renderLineLive(line) {
 const trains = ctx.trains().filter((tr) => tr.line === line);
 let load = 0;
@@ -105,6 +135,7 @@ stat(t('Average occupancy'), pct(smooth(`${line.code}.ratio`, ratio * 100))),
 stat(t('Waiting at its stations'), count(`${line.code}.waiting`, waiting)),
 ),
 h('div', { className: 'bar' }, h('div', { className: 'bar-fill', style: { width: `${Math.min(100, ratio * 100)}%`, background: loadColor(ratio) } })),
+forecast(line, now0, load, cap),
 hub.fleetSection(line, now0),
 ];
 }

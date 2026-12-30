@@ -1,5 +1,5 @@
 const RELEASE = true;
-const VERSION = 'metroistanbul-v127-729a04a941';
+const VERSION = 'metroistanbul-v128-2cc7f65de5';
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
 const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;
@@ -83,6 +83,7 @@ const APP_FILES = [
 'js/app/liveFaults.js',
 'js/app/nearMe.js',
 'js/app/page.js',
+'js/app/locator.js',
 'js/app/points.js',
 'js/app/reachMap.js',
 'js/app/pagePicture.js',

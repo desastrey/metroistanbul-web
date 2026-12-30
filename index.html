@@ -62,6 +62,7 @@
   <link rel="modulepreload" href="js/app/liveFaults.js" fetchpriority="low">
   <link rel="modulepreload" href="js/app/nearMe.js" fetchpriority="low">
   <link rel="modulepreload" href="js/app/page.js" fetchpriority="low">
+  <link rel="modulepreload" href="js/app/locator.js" fetchpriority="low">
   <link rel="modulepreload" href="js/app/points.js" fetchpriority="low">
   <link rel="modulepreload" href="js/app/reachMap.js" fetchpriority="low">
   <link rel="modulepreload" href="js/app/recording.js" fetchpriority="low">
@@ -324,6 +325,7 @@
     <div id="follow-banner" class="follow-banner" hidden>
       <span class="f-badge"></span>
       <span class="f-text"><span class="f-now"></span><span class="f-next"></span></span>
+      <button type="button" class="f-camera" aria-pressed="false" aria-label="Cinematic follow" title="Cinematic follow" data-i18n-attr="title,aria-label"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="13" height="14" rx="3"/><path d="m15 10 7-4v12l-7-4z"/></svg></button>
       <button type="button" class="f-stop" aria-label="Stop following" title="Stop following" data-i18n-attr="title,aria-label">×</button>
     </div>
     <div id="scenario-banner" class="scenario-banner" role="status" hidden>
@@ -454,6 +456,10 @@
     <div class="map-menu-box" role="menu">
       <button type="button" role="menuitem" data-end="from" data-i18n>Route from here</button>
       <button type="button" role="menuitem" data-end="to" data-i18n>Route to here</button>
+      <button type="button" role="menuitem" data-point="near" data-i18n>Stations nearby</button>
+      <button type="button" role="menuitem" data-point="measure" data-i18n>Measure distance</button>
+      <button type="button" role="menuitem" data-point="copy" data-i18n>Copy coordinates</button>
+      <button type="button" role="menuitem" data-point="share" data-i18n>Share location</button>
       <button type="button" role="menuitem" class="menu-mine" data-save="home" data-i18n>My home is here</button>
       <button type="button" role="menuitem" data-save="work" data-i18n>My work is here</button>
     </div>
