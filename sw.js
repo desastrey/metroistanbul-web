@@ -1,5 +1,5 @@
 const RELEASE = true;
-const VERSION = 'metroistanbul-v125-3c86497e66';
+const VERSION = 'metroistanbul-v126-bcd7e54384';
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
 const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;

@@ -994,6 +994,8 @@ cursor: pointer;
 --r-md: 14px;
 --r-lg: 18px;
 --r-pill: 999px;
+--primary-gradient: linear-gradient(125deg, #316de8, #204cc6);
+--primary-shadow: 0 3px 9px #154cc629;
 --accent: #2563eb;
 --accent-hover: #1d4ed8;
 --on-accent: #fff;
@@ -1017,15 +1019,17 @@ cursor: pointer;
 }
 @media (prefers-color-scheme: dark) {
 :root:not([data-theme="light"]) {
---glass: #101927f2;
---glass-solid: #162031fa;
+--glass: #121213ee;
+--glass-solid: #1c1c1efa;
 --glass-border: #ffffff24;
 --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
 --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.45), 0 18px 48px rgba(0, 0, 0, 0.5);
---accent: #3066df;
---accent-hover: #2456c4;
---accent-text: #9bc3ff;
---accent-soft: #639aff29;
+--primary-gradient: initial;
+--primary-shadow: none;
+--accent: #545458;
+--accent-hover: #636366;
+--accent-text: #f5f5f7;
+--accent-soft: #ffffff1f;
 --focus: #7ab4ff;
 --thumb: #46474e;
 --sky-night: #101012;
@@ -1036,15 +1040,17 @@ cursor: pointer;
 }
 }
 :root[data-theme="dark"] {
---glass: #101927f2;
---glass-solid: #162031fa;
+--glass: #121213ee;
+--glass-solid: #1c1c1efa;
 --glass-border: #ffffff24;
 --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
 --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.45), 0 18px 48px rgba(0, 0, 0, 0.5);
---accent: #3066df;
---accent-hover: #2456c4;
---accent-text: #9bc3ff;
---accent-soft: #639aff29;
+--primary-gradient: initial;
+--primary-shadow: none;
+--accent: #545458;
+--accent-hover: #636366;
+--accent-text: #f5f5f7;
+--accent-soft: #ffffff1f;
 --focus: #7ab4ff;
 --thumb: #46474e;
 --sky-night: #101012;
@@ -1054,7 +1060,7 @@ cursor: pointer;
 --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 .brand { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 16px 0 6px; border-radius: var(--r-pill); font-size: var(--f16); }
-.brand .logo { width: 28px; height: 28px; color: var(--accent); flex: none; }
+.brand .logo { width: 28px; height: 28px; color: var(--ink); flex: none; }
 .brand .brand-text { font-weight: 700; color: var(--ink); }
 .sim-controls,
 .zc-group,
@@ -3627,7 +3633,8 @@ transition: opacity 1.2s ease;
 .overview-stats .stat:nth-child(5) { --tone: #51aec9; }
 .overview-stats .stat:nth-child(6) { --tone: #26af8c; }
 .overview-stats .stat:nth-child(-n+2) {
-background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 17%, transparent), transparent), var(--glass);
+--stat-tint: linear-gradient(120deg, color-mix(in srgb, var(--tone) 17%, transparent), transparent);
+background: var(--stat-tint), var(--glass);
 border-color: color-mix(in srgb, var(--tone) 30%, var(--glass-border));
 }
 .overview-stats .stat .stat-value { font-size: min(var(--f20), 22px); }
@@ -3712,13 +3719,20 @@ background: var(--ink); color: var(--surface); font-size: var(--f12); font-weigh
 .help-switch { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-weight: 700; cursor: pointer; }
 .help-switch input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .help-note { margin: 4px 0 0; color: var(--ink-muted); font-size: var(--f13); }
-.sim-controls button.sim-play, .phone-bar [data-does="route"], .overview-stats .stat:first-child {
-background: linear-gradient(125deg, #316de8, #204cc6);
-color: white;
-box-shadow: 0 3px 9px #154cc629;
+.sim-controls button.sim-play, .phone-bar [data-does="route"] {
+background: var(--primary-gradient, var(--fill));
+color: light-dark(white, var(--ink));
+box-shadow: var(--primary-shadow);
 }
-.overview-stats .stat:first-child :is(.stat-label, .ico) { color: #eff6ff; }
-.overview-stats .stat:first-child .stat-spark { --accent: white; }
+.phone-bar [data-does="route"] { background: var(--primary-gradient, transparent); }
+.overview-stats .stat:first-child {
+background: var(--primary-gradient, var(--stat-tint)), var(--glass);
+color: light-dark(white, var(--ink));
+box-shadow: var(--primary-shadow);
+}
+.overview-stats .stat:first-child .stat-label { color: light-dark(#eff6ff, var(--ink-muted)); }
+.overview-stats .stat:first-child .ico { color: light-dark(#eff6ff, var(--tone)); }
+.overview-stats .stat:first-child .stat-spark { --accent: light-dark(white, var(--tone)); }
 .metro-control { background: var(--accent-soft); }
 .topbar .tb-button[aria-expanded="true"], .zoom-controls .tools-toggle[aria-expanded="true"] {
 background: var(--accent-soft); color: var(--accent-text);
