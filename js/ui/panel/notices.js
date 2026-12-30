@@ -411,7 +411,7 @@ row('escalator', (n) => tn(n, '{n} escalator or walkway out of service', '{n} es
 return rows.length ? [h('div', { className: 'live-sub' }, t('Elevators and escalators')), ...rows] : [];
 }
 const stationLink = (st) => h('button', { type: 'button', className: 'link', dataset: { station: st.id } }, st.name);
-function header({ title, badges, sub, back, star = null, color = null, share = null }) {
+function header({ title, badges, sub, back, star = null, mark = null, color = null, share = null }) {
 const accent = star ? lineByCode.get(star.lines[0])?.color ?? 'var(--accent)' : color;
 return h(
 'header',
@@ -425,16 +425,16 @@ badges?.length ? h('div', { className: 'p-badges' }, badges) : null,
 sub ? h('div', { className: 'p-sub' }, sub) : null,
 ),
 share ? shareButton(() => share, { word: false }) : null,
-star ? starButton(star) : null,
+star ? starButton('station', star.id) : mark ? starButton(mark.kind, mark.id) : null,
 h('button', { type: 'button', className: 'p-close', ariaLabel: t('Close panel'), title: t('Close'), onclick: () => handlers.onClose?.() }, ico('close')),
 );
 }
 const shareButton = (what, { word = true } = {}) => h('button', { type: 'button', className: word ? 'p-share' : 'p-share sign', title: word ? '' : t('Share'), ariaLabel: t('Share'), onclick: () => ctx.share(what()) }, ico('share'), word ? t('Share') : null);
-function starButton(station) {
+function starButton(kind, id) {
 if (!ctx.saved) return null;
-const on = ctx.saved.has(station.id);
-const label = on ? t('Take off my stations') : t('Add to my stations');
-return h('button', { type: 'button', className: 'p-close p-star', ariaPressed: String(on), ariaLabel: label, title: label, onclick: () => ctx.saved.toggle(station.id) }, ico('star'));
+const on = ctx.saved.has(id, kind);
+const label = kind === 'station' ? (on ? t('Take off my stations') : t('Add to my stations')) : on ? t('Take off my places') : t('Add to my places');
+return h('button', { type: 'button', className: 'p-close p-star', ariaPressed: String(on), ariaLabel: label, title: label, onclick: () => ctx.saved.toggle(id, kind) }, ico('star'));
 }
 const stat = (label, value, extra, icon) => h('div', { className: 'stat' }, icon ? ico(icon) : null, h('div', { className: 'stat-value' }, value), h('div', { className: 'stat-label' }, label), extra);
 const SPARK_SPAN = 120;

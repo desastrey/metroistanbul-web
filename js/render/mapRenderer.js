@@ -12,7 +12,8 @@ const LABEL_FONT = 11;
 const BUSY_LEVEL = 0.5;
 const NAME_FONT = 11;
 const MAJOR_NAME_FONT = 12.5;
-const nameFont = (s) => (s.isTransfer ? MAJOR_NAME_FONT : NAME_FONT);
+let textScale = 1;
+const nameFont = (s) => (s.isTransfer ? MAJOR_NAME_FONT : NAME_FONT) * textScale;
 const PLACE_FONT = 12;
 const WATER_FONT = 13;
 const UNITS_PER_DEGREE = 10000;
@@ -361,7 +362,7 @@ const t = haloText({ class: 'district', x, y, 'text-anchor': 'middle' });
 const name = p.name.toLocaleUpperCase('tr');
 t.textContent = name;
 placeLayer.append(t.node);
-const label = { t, x, y, size: PLACE_FONT, spacing: 2.4, name };
+const label = { t, x, y, px: PLACE_FONT, size: PLACE_FONT * textScale, spacing: 2.4, name };
 placeTexts.push(label);
 districtNames.push(label);
 }
@@ -370,7 +371,7 @@ const [x, y] = project(p.lng, p.lat);
 const t = el('text', { class: 'water-label', x, y, 'text-anchor': 'middle' });
 t.textContent = p.name;
 placeLayer.append(t);
-placeTexts.push({ t, x, y, size: WATER_FONT, spacing: 2.2, angle: p.angle ?? 0 });
+placeTexts.push({ t, x, y, px: WATER_FONT, size: WATER_FONT * textScale, spacing: 2.2, angle: p.angle ?? 0 });
 }
 }
 const LANDMARK_ZOOM = 2.5;
@@ -417,7 +418,7 @@ const ringLayer = el('g', { class: 'time-rings' });
 let ringLabels = [];
 const placeRingLabels = () => {
 for (const r of ringLabels) {
-r.t.setAttribute('font-size', 11 * upp);
+r.t.setAttribute('font-size', 11 * textScale * upp);
 r.t.setAttribute('y', r.y - 4 * upp);
 }
 };
@@ -851,25 +852,26 @@ b.g.style.display = 'none';
 continue;
 }
 const [ox, oy] = badgeWay(b);
+const [bw, bh, step] = [b.w, BADGE_H, BADGE_STEP_PX].map((n) => n * textScale);
 let best = null;
 for (const [deg, pen] of BADGE_TURNS) {
 const a = (deg * Math.PI) / 180;
 const ux = ox * Math.cos(a) - oy * Math.sin(a);
 const uy = ox * Math.sin(a) + oy * Math.cos(a);
-const e = (Math.abs(ux) * b.w) / 2 + (Math.abs(uy) * BADGE_H) / 2;
-const f = (Math.abs(uy) * b.w) / 2 + (Math.abs(ux) * BADGE_H) / 2;
+const e = (Math.abs(ux) * bw) / 2 + (Math.abs(uy) * bh) / 2;
+const f = (Math.abs(uy) * bw) / 2 + (Math.abs(ux) * bh) / 2;
 const along = 2 * e + 3;
 const across = 2 * f + 3;
 const steps = [[0, 0]];
 if (zoom >= ZOOM.transferNames) {
-if (along <= BADGE_STEP_PX) steps.push([along, 0]);
-if (across <= BADGE_STEP_PX) steps.push([0, across], [0, -across]);
+if (along <= step) steps.push([along, 0]);
+if (across <= step) steps.push([0, across], [0, -across]);
 }
 for (const [out, side] of steps) {
 const dist = rad + e + out;
 const cx = sx + ux * dist - uy * side;
 const cy = sy + uy * dist + ux * side;
-const box = { x0: cx - b.w / 2, x1: cx + b.w / 2, y0: cy - BADGE_H / 2, y1: cy + BADGE_H / 2 };
+const box = { x0: cx - bw / 2, x1: cx + bw / 2, y0: cy - bh / 2, y1: cy + bh / 2 };
 if (dotBoxes.hit(box) || names.hit(box) || taken.hit(box)) continue;
 if (boxGap(box, stBox) > BADGE_GAP_PX && !near.some((o) => boxGap(box, o) <= BADGE_GAP_PX)) continue;
 const cost = pen + (out || side ? 1.5 : 0) + lineCost(box);
@@ -886,7 +888,7 @@ taken.add({ x0: box.x0 - 2, x1: box.x1 + 2, y0: box.y0 - 2, y1: box.y1 + 2 });
 atStation.set(b.id, [...near, box]);
 out.push(box);
 b.g.style.display = '';
-b.g.setAttribute('transform', `translate(${(best.cx * upp).toFixed(1)} ${(best.cy * upp).toFixed(1)}) scale(${upp})`);
+b.g.setAttribute('transform', `translate(${(best.cx * upp).toFixed(1)} ${(best.cy * upp).toFixed(1)}) scale(${upp * textScale})`);
 }
 return out;
 }
@@ -921,8 +923,8 @@ d.countAt = { dx: d.hx + 3, dy: -d.hy - 3, anchor: 'start' };
 if (!around) return;
 const sx = d.s.x / around.upp;
 const sy = d.s.y / around.upp;
-const w = textWidth(d.label.textContent, LABEL_FONT, upp) + 2;
-const h = LABEL_FONT * 0.8;
+const w = textWidth(d.label.textContent, LABEL_FONT * textScale, upp) + 2;
+const h = LABEL_FONT * textScale * 0.8;
 const [gx, gy] = [d.hx + 3, d.hy + 3];
 let best = null;
 const spots = [
@@ -944,7 +946,7 @@ if (!d.countAt) countSpot(d);
 d.label.setAttribute('x', d.s.x + d.countAt.dx * upp);
 d.label.setAttribute('y', d.s.y + d.countAt.dy * upp);
 d.label.setAttribute('text-anchor', d.countAt.anchor);
-d.label.setAttribute('font-size', LABEL_FONT * upp);
+d.label.setAttribute('font-size', LABEL_FONT * textScale * upp);
 }
 const countShows = (d) =>
 d.count > 0 &&
@@ -1145,8 +1147,8 @@ if (zoom >= LANDMARK_NAMES) {
 for (const m of landmarkMarks) {
 const sx = m.x / upp;
 const sy = m.y / upp;
-const half = (textWidth(m.name, 10) + 4) / 2;
-const b = { x0: sx - half, x1: sx + half, y0: sy + 1, y1: sy + 14 };
+const half = (textWidth(m.name, 10 * textScale) + 4) / 2;
+const b = { x0: sx - half, x1: sx + half, y0: sy + 1, y1: sy + 11 + 3 * textScale };
 m.label.style.display = placed.hit(b) || dotBoxes.hit(b) ? 'none' : '';
 }
 }
@@ -1197,13 +1199,13 @@ const far = DISTRICT_FAR_M / 11.1 / upp;
 for (const p of districtNames) {
 const sx = p.x / upp;
 const sy = p.y / upp;
-const w = p.name.length * (PLACE_FONT * 0.66 + p.spacing);
+const w = p.name.length * (p.size * 0.66 + p.spacing);
 let best = null;
 for (const [dx, dy] of DISTRICT_SHIFT) {
 if (Math.hypot(dx, dy) > far) break;
 const x = sx + dx;
 const y = sy + dy;
-const b = { x0: x - w / 2, x1: x + w / 2, y0: y - PLACE_FONT * 0.9, y1: y + PLACE_FONT * 0.25 };
+const b = { x0: x - w / 2, x1: x + w / 2, y0: y - p.size * 0.9, y1: y + p.size * 0.25 };
 if (placed.hit(b) || dotBoxes.hit(b) || taken.hit(b)) continue;
 if (lineCost({ x0: b.x0 - 2, x1: b.x1 + 2, y0: b.y0 - 2, y1: b.y1 + 2 })) continue;
 best = { dx, dy, b };
@@ -1283,11 +1285,11 @@ setDiagramSea(sea) {
 diagramSea.setAttribute('d', (sea?.rings ?? []).map((r) => `M${r.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}Z`).join(''));
 if (diagramNames.childNodes.length) return;
 for (const { name, x, y, angle } of sea?.names ?? []) {
-const text = el('text', { class: 'water-label', x, y, 'text-anchor': 'middle', 'font-size': WATER_FONT * upp, 'letter-spacing': 2.2 * upp });
+const text = el('text', { class: 'water-label', x, y, 'text-anchor': 'middle', 'font-size': WATER_FONT * textScale * upp, 'letter-spacing': 2.2 * upp });
 text.textContent = name;
 if (angle) text.setAttribute('transform', `rotate(${angle} ${x} ${y})`);
 diagramNames.append(text);
-placeTexts.push({ t: text, x, y, size: WATER_FONT, spacing: 2.2, angle });
+placeTexts.push({ t: text, x, y, px: WATER_FONT, size: WATER_FONT * textScale, spacing: 2.2, angle });
 }
 },
 setGeometry(schematic) {
@@ -1749,7 +1751,7 @@ const g = el('g', { class: 'event-mark' });
 const star = 'M0-6.5L1.9-2.1L6.6-1.9L2.9 1.1L4.1 5.7L0 3.1L-4.1 5.7L-2.9 1.1L-6.6-1.9L-1.9-2.1Z';
 const label = haloText({ class: 'event-name', x: 17, y: 5 });
 label.textContent = venue.name;
-label.setAttribute('font-size', 13);
+label.setAttribute('font-size', 13 * textScale);
 g.append(el('circle', { class: 'event-glow', r: 22 }), el('circle', { r: 12 }), el('path', { d: star }), label.node);
 eventLayer.append(g);
 eventMark = { g, x: venue.x, y: venue.y };
@@ -1795,8 +1797,17 @@ stationHidden,
 countShows,
 crowdKind: (d) => (d.level >= 1 ? 'crowded' : d.level >= BUSY_LEVEL ? 'busy' : ''),
 nameSize: (d) => nameFont(d.s),
+get textScale() { return textScale; },
 baseName,
 mainTypes: MAIN_TYPES,
+},
+setTextScale(k) {
+if (k === textScale) return;
+textScale = k;
+for (const p of placeTexts) p.size = p.px * k;
+for (const d of dots) d.nameDrawn = null;
+laidOutAt = null;
+api.setScale(upp, zoom);
 },
 setSeen(on) {
 seen = on;

@@ -1,3 +1,4 @@
+import { busNet } from '../sim/busnet.js';
 import { onOwn } from '../sim/points.js';
 import { findSign, signOf } from './dom.js';
 import { t } from './i18n.js';
@@ -293,13 +294,22 @@ root.scrollTop = top;
 },
 savedChanged() {
 if (view.kind === 'overview') { hub.myPlaces?.changed(); hub.syncTiles(); }
-else if (view.kind === 'station') keepFocus(root, () => root.querySelector('.p-star')?.replaceWith(hub.starButton(view.station)));
+else if (['station', 'stop', 'bus'].includes(view.kind)) {
+const id = view.kind === 'station' ? view.station.id : view.kind === 'bus' ? view.code : busNet().code[view.stop];
+keepFocus(root, () => root.querySelector('.p-star')?.replaceWith(hub.starButton(view.kind, id)));
+}
 else if (view.kind === 'route' && hub.route.inputs) {
 for (const key of ['from', 'to']) if (document.activeElement !== hub.route.inputs[key]) hub.route.inputs[key].value = hub.endName(hub.route[key]);
 hub.patchLast();
+if (liveEl && hub.route.plan) patch(liveEl, hub.renderRouteLive());
 }
 },
+tripsChanged() {
+if (view.kind === 'overview') hub.myTrips.changed();
+},
+fareTotal: (plan) => (plan.legs.some((l) => !onOwn(l)) ? hub.fareOn(plan)?.total ?? 0 : 0),
 goTo: (kind) => hub.goTo(kind),
+goNamed: (x) => hub.goNamed(x),
 askPlace(kind) {
 hub.myPlaces?.ask(kind);
 hub.syncTiles();

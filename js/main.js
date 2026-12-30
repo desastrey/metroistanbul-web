@@ -15,6 +15,7 @@ import { createLive } from './data/live.js';
 import { createForecast } from './data/weather.js';
 import { loadFacilities } from './data/facilities.js';
 import { createSaved } from './data/saved.js';
+import { createTrips } from './data/trips.js';
 import { createParkSpaces, loadParks } from './data/parks.js';
 import { loadTimetables, withTimetables } from './data/timetables.js';
 import { HILLSHADE, projectStations, renderMap } from './render/mapRenderer.js';
@@ -46,6 +47,8 @@ import { createPassengers } from './sim/passengerLink.js';
 import { createIncidents } from './sim/incidents.js';
 import { createControls } from './ui/controls.js';
 import { createSidePanel } from './ui/sidePanel.js';
+import { starName } from './ui/busSearch.js';
+import { firstVisit, mapText } from './ui/firstPage.js';
 import { lineLabel, opensAt, registerLineLabels } from './ui/labels.js';
 import { lang, t as tr } from './ui/i18n.js';
 import { createBoard } from './ui/board.js';
@@ -308,11 +311,14 @@ let parks = [];
 const parkSpaces = pastYear ? null : createParkSpaces(() => panel?.parksChanged());
 const saved = createSaved(() => panel?.savedChanged(), null, ({ kind, id }, undo) => {
 const text = kind === 'station' ? tr('{name} taken off your stations', { name: network.stations.get(id)?.name ?? id })
+: kind === 'stop' || kind === 'bus' ? tr('{name} taken off your places', { name: starName(kind, id) })
+: kind === 'named' ? tr('“{name}” taken off your journeys', { name: id })
 : kind === 'home' ? tr('Home taken off')
 : kind === 'work' ? tr('Work taken off')
 : kind === 'routes' ? tr('Last journeys cleared') : tr('Recent searches cleared');
 showToast(text, { label: tr('Undo'), run: undo });
 });
+const trips = createTrips(() => panel?.tripsChanged());
 let pressedEnd = null;
 svg.addEventListener('pointerdown', () => (pressedEnd = panel?.routeFocusedEnd() ?? null), true);
 const map = renderMap(svg, network, {
@@ -460,6 +466,8 @@ panel.refresh?.();
 },
 });
 viewport.fit(bounds);
+map.setTextScale(mapText());
+window.addEventListener('textsize', () => map.setTextScale(mapText()));
 const boundsOf = (points, cut = [0, 0, 0, 0]) => {
 const q = (arr, f) => arr[Math.round(f * (arr.length - 1))];
 const xs = points.map((s) => s.x).sort((a, b) => a - b);
@@ -716,6 +724,9 @@ if (guideClosedPanel) setPanelOpen(true);
 guideClosedPanel = false;
 panel?.guideEnded();
 if (had) hub.restFocus();
+},
+onDone: (plan, seconds) => {
+if (isRealTime()) trips.add({ date: todayInIstanbul(), seconds, fare: panel.fareTotal(plan) });
 },
 onTrip: (id) => {
 if (!hub.trainList.some((x) => x.id === id)) return;
@@ -988,6 +999,7 @@ history: () => hub.statsHistory,
 plan: (from, to, t = clock.time, opts = {}) => plannerFor(opts).plan(from, to, t, { ...opts, crowd: opts.calm ? calmPenalty : null }),
 place: hub.placePoint,
 saved,
+trips,
 savedEnd: hub.savedEnd,
 placeToSave: hub.placeToSave,
 facilities: () => facilities,
@@ -1135,7 +1147,7 @@ incidentsChanged();
 },
 {
 onRoute: hub.openRoute,
-onSay: (text) => showToast(text),
+onSay: (text, action) => showToast(text, action),
 onReach: hub.showReach,
 onBoard: (station) => board.open(station),
 onFollow: (id) => setFollow(id),
@@ -1616,6 +1628,12 @@ parks = list;
 if (list.length) panel.parksReady();
 });
 }
+let tips = null;
+const showTips = () => import('./ui/welcome.js')
+.then(({ createWelcome }) => (tips ??= createWelcome({ wrap, t: tr, focusMap: () => hub.restFocus() })).show())
+.catch((err) => console.warn('No tips:', err));
+hub.showTips = showTips;
+if (firstVisit) setTimeout(showTips, 1500);
 setTimeout(hub.prepareSchematic, 2000);
 Promise.all([streets, busLines, people, roads]).then(() => setTimeout(keepForOffline, 4000));
 }

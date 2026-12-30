@@ -74,6 +74,7 @@ title: (l && busTitle(l.name)) || t('İETT bus {code}', { code: v.code }),
 badges: [busBadge(v.code, false)],
 sub: s ? t('İETT bus · {n} stops', { n: all.size }) : t('İETT bus'),
 back: true,
+mark: l || !net ? { kind: 'bus', id: v.code } : null,
 });
 },
 actions(v) {
@@ -307,7 +308,7 @@ const toward = (net, stop) => (net.to[stop] ? t('toward {to}', { to: net.title(n
 const stop = {
 head(v) {
 const net = busNet();
-return header({ title: nameOf(net, v.stop), badges: [h('span', { className: 'badge badge-bus' }, 'İETT')], sub: [t('Bus stop'), toward(net, v.stop)].filter(Boolean).join(' · '), back: true });
+return header({ title: nameOf(net, v.stop), badges: [h('span', { className: 'badge badge-bus' }, 'İETT')], sub: [t('Bus stop'), toward(net, v.stop)].filter(Boolean).join(' · '), back: true, mark: { kind: 'stop', id: net.code[v.stop] } });
 },
 actions(v) {
 const point = () => ctx.stopPoint(v.stop);

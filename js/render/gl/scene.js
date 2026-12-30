@@ -608,7 +608,7 @@ pictures,
 start() {
 for (const [observer, root] of observers) observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
 frames.observe(wrap, { attributes: true, attributeFilter: ['class'] });
-themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-text'] });
 dark?.addEventListener?.('change', theme);
 [seenRoot, seenLight] = [rootKey(), lightKey()];
 layers.restyle(true);

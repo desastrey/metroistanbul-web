@@ -8,18 +8,21 @@ import { createHolidayPanel } from '../holidayPanel.js';
 import { monthName, t, tp } from '../i18n.js';
 import { ICONS } from '../icons.js';
 import { formatCount, lineLabel } from '../labels.js';
+import { starName } from '../busSearch.js';
 import { createMyPlaces } from '../myPlaces.js';
+import { createMyTrips } from '../myTrips.js';
 import { createLastWays } from './lastWays.js';
 import { SVG_NS, dayWords, h, hhmm, ico, loadColor, patch, pct, rankBar, rowSummary, signed } from './parts.js';
 import { expose } from '../../share.js';
 export function createOverview(hub) {
 Object.assign(hub, {
-goTo, patchOverview, renderCharts, ridershipSection, showOverview,
+goNamed, goTo, patchOverview, renderCharts, ridershipSection, showOverview,
 });
 expose(hub, {
 get syncTiles() { return syncTiles; },
 get holidayPanel() { return holidayPanel; },
 get myPlaces() { return myPlaces; },
+get myTrips() { return myTrips; },
 get simNote() { return simNote; },
 });
 const {
@@ -443,6 +446,7 @@ ranksEl = h('div', { className: 'p-live' });
 const tools = toolGrid([
 { icon: 'home', label: t('My places'), el: myPlaces?.section() },
 { icon: 'live', label: t('Lines right now'), el: liveSection() },
+{ icon: 'trips', label: t('My journeys'), el: myTrips.section() },
 { icon: 'holiday', label: t('Public holidays'), el: holidayPanel.section() },
 { icon: 'event', label: t('Event day'), el: hub.eventSection() },
 { icon: 'sea', label: t('Weather at sea'), el: hub.seaSection() },
@@ -461,12 +465,14 @@ patchOverview();
 renderCharts();
 }
 const holidayPanel = createHolidayPanel({ h, rowSummary, holidays: ctx.holidays ?? null });
+const myTrips = createMyTrips({ h, rowSummary, trips: ctx.trips, money: (x) => `${formatCount(Math.round(x))} TL`, say: (text, action) => handlers.onSay?.(text, action) });
 const lastWays = createLastWays(hub);
 const myPlaces = ctx.saved
 ? createMyPlaces({
 h, ico, rowSummary, patch, badge, stationLink: (st) => stationLink(st), stations,
 saved: ctx.saved, endOf: ctx.savedEnd, toSave: ctx.placeToSave, place: ctx.place, locate: ctx.locate,
-go: (kind) => goTo(kind),
+go: (kind) => goTo(kind), goNamed: (x) => goNamed(x),
+nextOfStar: (kind, id) => hub.nextOfStar(kind, id), starName,
 departures: (st) => hub.departureRows(hub.departuresFrom(st, ctx.now(), 2), ctx.now()),
 commute: () => commuteCard(),
 lastWays: () => lastWays.card(),
@@ -515,6 +521,16 @@ const here = await ctx.locate();
 if (hub.view.kind !== 'route' || hub.route.from || hub.endKey(hub.route.to) !== hub.endKey(to)) return;
 const other = ctx.savedEnd(ctx.saved.get(kind === 'home' ? 'work' : 'home'));
 if (here ?? other) hub.setEndpoint('from', here ?? other);
+else hub.route.inputs?.from.focus();
+}
+async function goNamed(x) {
+const [from, to] = [x.from === null ? null : ctx.savedEnd(x.from), ctx.savedEnd(x.to)];
+if (!to || (x.from !== null && !from)) return handlers.onSay?.(t('{name} isn’t on this network', { name: x.name }));
+handlers.onRoute?.({ from, to, vias: [], now: true, quiet: true });
+if (from) return;
+const here = await ctx.locate();
+if (hub.view.kind !== 'route' || hub.route.from || hub.endKey(hub.route.to) !== hub.endKey(to)) return;
+if (here) hub.setEndpoint('from', here);
 else hub.route.inputs?.from.focus();
 }
 const simNote = () => (ctx.isRealTime && !ctx.isRealTime()

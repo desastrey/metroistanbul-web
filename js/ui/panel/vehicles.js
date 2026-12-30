@@ -1,15 +1,16 @@
 import { carLoads } from '../../model/train.js';
 import { carCount } from '../../render/trainRenderer.js';
 import { busNet } from '../../sim/busnet.js';
-import { boardAt, RAIL_NEAR } from '../../sim/busTimes.js';
+import { boardAt, lineWays, nextCalls, RAIL_NEAR } from '../../sim/busTimes.js';
 import { createBusViews } from '../busPanel.js';
+import { starName } from '../busSearch.js';
 import { t, tp } from '../i18n.js';
 import { formatCount, formatEta, incidentLabel, lineLabel, uniqueByLabel, vehicleName, vehicleOf } from '../labels.js';
 import { h, hhmm, ico, loadColor, patch, pct, signed } from './parts.js';
 import { expose } from '../../share.js';
 export function createVehicleViews(hub) {
 Object.assign(hub, {
-busesHere, busesNear, renderRiderLive, showBus, showBusStop, showRider, showTrain, stopLink, updateBus, updateTrain,
+busesHere, busesNear, nextOfStar, renderRiderLive, showBus, showBusStop, showRider, showTrain, stopLink, updateBus, updateTrain,
 });
 expose(hub, {
 get busViews() { return busViews; },
@@ -207,6 +208,32 @@ const stops = net.near(place.lat, place.lng, metres).map((x) => x.stop);
 board = { key, net, stops, list: stops.length ? boardAt(net, stops, now0, { n: 2 }) : [] };
 }
 return board.list.length ? busViews().rows(board.list, now0, opts) : null;
+}
+const STAR_LINES = 4;
+const starRows = new Map();
+function nextOfStar(kind, id) {
+const net = busNet();
+const now0 = ctx.now();
+const stop = kind === 'stop' ? net?.stopOf(id) : undefined;
+const line = kind === 'bus' ? net?.lineOf(id) : undefined;
+const name = kind === 'bus' ? busBadge(id, line !== undefined) : stop !== undefined ? stopLink(stop) : h('span', {}, starName(kind, id));
+if (!net) return [name, h('span', { className: 'muted' }, t('Loading İETT’s bus lines…'))];
+if (stop === undefined && line === undefined) return [name, h('span', { className: 'muted' }, t('Not in İETT’s schedule'))];
+const key = Math.floor(now0 / 10);
+let kept = starRows.get(`${kind} ${id}`);
+if (kept?.key !== key || kept.net !== net) {
+const list = stop !== undefined
+? boardAt(net, [stop], now0, { n: 2 }).filter((x) => x.next.length).slice(0, STAR_LINES)
+: lineWays(net, line, now0).slice(0, 2).map((w) => ({ line, next: nextCalls(net, w.patterns.map((p) => [p, 0]), now0, 2) })).filter((x) => x.next.length);
+starRows.set(`${kind} ${id}`, (kept = { key, net, list }));
+}
+const when = (time) => (time - now0 > 3600 ? t('at {time}', { time: hhmm(time) }) : formatEta(Math.max(0, time - now0)));
+const end = (p) => net.title(net.pHead[p]) || net.title(net.name[net.seqStop[net.pStart[p + 1] - 1]]);
+const rows = kept.list.map(({ line: l, next }) => h('li', {},
+kind === 'stop' ? busBadge(net.lines[l].code) : null,
+h('span', { className: 'near-dir', title: end(next[0].pattern) }, signed(`→ ${end(next[0].pattern)}`)),
+h('span', { className: 'near-times' }, next.filter((x, j) => j === 0 || x.time - now0 <= 3600).map((x) => h('span', { className: 'near-eta' }, when(x.time))))));
+return [name, rows.length ? h('ul', { className: 'near-deps' }, rows) : h('span', { className: 'muted' }, t('No more buses in the next hours.'))];
 }
 function busesHere(station) {
 const rows = busesNear(station, RAIL_NEAR, { from: true });

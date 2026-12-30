@@ -25,7 +25,7 @@ return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s /
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const isRide = (leg) => !onOwn(leg);
-export function createGuide({ stations, clock, vehicles, legRoad, busAt, wrap, t: tr, lineLabel, reminders, pan, onPlan, onStop, onTrip, locate, isLive, goLive, point: pointOf, stopPoint, faults = () => [], voice = null }) {
+export function createGuide({ stations, clock, vehicles, legRoad, busAt, wrap, t: tr, lineLabel, reminders, pan, onPlan, onStop, onDone, onTrip, locate, isLive, goLive, point: pointOf, stopPoint, faults = () => [], voice = null }) {
 const { where } = createLocator({ stations, vehicles, legRoad, busAt });
 let g = null;
 const card = document.createElement('div');
@@ -66,6 +66,7 @@ else say(tr('No way found from where you are.'));
 } else if (act === 'live') {
 goLive();
 if (!g) return;
+g.began = clock.time;
 const legs = g.plan.legs;
 const origin = legs[0].from === START ? g.plan.points?.[START] : legs[0].from;
 const alt = origin ? replan(origin, clock.time, viasFrom(0)) : null;
@@ -423,7 +424,7 @@ return paid && !paid.night && paid.refund > 0 ? paid.refund : null;
 }
 const refundTip = (x) => tr('On the way out, tap your card on the refund reader: {x} back', { x: formatTL(x) });
 function start(plan, replan) {
-g = { plan, replan, follow: true, alert: null, dismissed: new Set(), checkedAt: -Infinity, note: null, lastPan: null, trail: [], arrivedAt: null, watching: null, fix: null, told: null, verdict: null, around: new Set(), voice: false };
+g = { plan, replan, follow: true, alert: null, dismissed: new Set(), checkedAt: -Infinity, note: null, lastPan: null, trail: [], arrivedAt: null, began: Math.max(clock.time, plan.leaveBy ?? plan.depart), done: false, watching: null, fix: null, told: null, verdict: null, around: new Set(), voice: false };
 card.hidden = false;
 wrap.classList.add('guide-on');
 onPlan(plan);
@@ -434,8 +435,15 @@ if (gps === '1') watch(true);
 try { if (localStorage.getItem(VOICE_KEY) === '1') aloud(true); } catch {   }
 render();
 }
+function finish(at) {
+if (g.done) return;
+g.done = true;
+onDone?.(g.plan, at - g.began);
+}
 function stop() {
 if (!g) return;
+const last = g.plan.legs.filter(isRide).at(-1);
+if (last && clock.time >= last.arrive + shiftOf(last).arrive) finish(Math.min(clock.time, g.plan.arrive));
 watch(false);
 if (g.voice) voice.hush();
 g = null;
@@ -487,7 +495,10 @@ if (isRide(n)) return `${pick}${badge(n)} ${esc(towards(n))} · ${hhmm(n.board +
 return pick + esc(goOn(plan, n));
 };
 if (w.state === 'arrived') {
-g.arrivedAt ??= t;
+if (g.arrivedAt === null) {
+g.arrivedAt = t;
+finish(Math.min(t, exp.arrive));
+}
 if (g.watching !== null && t - g.arrivedAt > 120 && (g.verdict?.kind ?? 'ok') === 'ok') watch(false);
 return { main: esc(tr('You have arrived ✓')), sub: esc(`${nameOf(plan, legs.at(-1).to)} · ${hhmm(plan.arrive)}`), count: null, next: null, done: true };
 }

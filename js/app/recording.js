@@ -66,7 +66,7 @@ if (weather.width && weather.offsetParent) g.drawImage(weather, 0, 0, w, h);
 async function takePhoto() {
 showToast(tr('Preparing the picture…'));
 try {
-const skip = ['side-panel', 'line-legend', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro'];
+const skip = ['side-panel', 'line-legend', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'welcome-tips'];
 const scale = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
 const layers = await pageLayers(skip, scale);
 if (layers.inScene !== Boolean(hub.scene)) throw new Error('The view changed meanwhile');
@@ -160,7 +160,7 @@ backgroundLoop();
 }
 const minutes = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs) % 60).padStart(2, '0')}`;
 const hint = (secs) => tr('● Recording {t} · press ⏺ or V to stop', { t: minutes(secs) });
-const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'tour-hint', 'tour-caption', 'map-keys', 'map-keys-hint'];
+const SKIP_IN_FILM = ['side-panel', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'welcome-tips', 'tour-hint', 'tour-caption', 'map-keys', 'map-keys-hint'];
 async function snapBackground() {
 if (!rec) return;
 try {

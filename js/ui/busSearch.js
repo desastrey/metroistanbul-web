@@ -1,7 +1,14 @@
 import { busNet, busTitle } from '../sim/busnet.js';
 import { fold, matchScore, NO_MATCH } from '../data/placeIndex.js';
 import { wordsOf } from '../data/typos.js';
+import { t } from './i18n.js';
 const TOGETHER = 450;
+export function starName(kind, id) {
+if (kind === 'bus') return id;
+const net = busNet();
+const stop = net?.stopOf(id);
+return stop === undefined ? t('Bus stop {n}', { n: id }) : net.title(net.name[stop]);
+}
 let index = null;
 function indexed() {
 const net = busNet();

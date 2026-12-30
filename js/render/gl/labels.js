@@ -75,7 +75,7 @@ sprites.set('names', items);
 badges();
 }
 function badges() {
-const { zoom, upp, focus, zooms, mainTypes } = parts;
+const { zoom, upp, focus, zooms, mainTypes, textScale: k } = parts;
 const items = [];
 const shown = reader.look(kinds.badge.outer, 'probe');
 if (shown) {
@@ -93,16 +93,16 @@ first.set(b.line.code, d);
 at.set(d, [...(at.get(d) ?? []), b]);
 }
 for (const [d, list] of at) {
-let x = -list.reduce((sum, b) => sum + b.w + BADGE.apart, -BADGE.apart) / 2;
+let x = -list.reduce((sum, b) => sum + b.w * k + BADGE.apart, -BADGE.apart) / 2;
 for (const b of list) {
 const label = b.g.textContent;
 const { color } = b.line;
 items.push({
-id: `${b.line.code}|${b.end}`, x: d.s.x - fixed.x, y: d.s.y - fixed.y, up: -Math.max(d.r, 3) * 1.35, dx: x + b.w / 2, dy: BADGE.h / 2 + 1,
-w: b.w + 4, h: BADGE.h + 4, room: 1, rank: 1160, far: focus ? 9 : 2.3, alpha: shown.alpha,
-key: `b|${label}|${color}|${rim}`,
+id: `${b.line.code}|${b.end}`, x: d.s.x - fixed.x, y: d.s.y - fixed.y, up: -Math.max(d.r, 3) * 1.35, dx: x + (b.w * k) / 2, dy: (BADGE.h * k) / 2 + 1,
+w: b.w * k + 4, h: BADGE.h * k + 4, room: 1, rank: 1160, far: focus ? 9 : 2.3, alpha: shown.alpha,
+key: `b|${label}|${color}|${rim}|${k}`,
 paint(c) {
-const [w, h] = [b.w / 2, BADGE.h / 2];
+const [w, h] = [(b.w * k) / 2, (BADGE.h * k) / 2];
 c.beginPath();
 c.arc(-w + h, 0, h, Math.PI / 2, -Math.PI / 2);
 c.arc(w - h, 0, h, -Math.PI / 2, Math.PI / 2);
@@ -112,13 +112,13 @@ c.fill();
 c.strokeStyle = rim;
 c.lineWidth = 2;
 c.stroke();
-c.font = `800 ${BADGE.size}px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif`;
+c.font = `800 ${BADGE.size * k}px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif`;
 c.textAlign = 'center';
 c.fillStyle = textOn(color);
-c.fillText(label, 0, BADGE.size * 0.36);
+c.fillText(label, 0, BADGE.size * k * 0.36);
 },
 });
-x += b.w + BADGE.apart;
+x += b.w * k + BADGE.apart;
 }
 }
 }
@@ -130,7 +130,7 @@ const items = [];
 for (const d of parts.dots) {
 const look = looks[parts.crowdKind(d)];
 if (!look || !parts.countShows(d) || d.merged) continue;
-const text = textSprite(String(d.count), { size: 11, color: look.color, halo: look.halo, haloWidth: look.haloWidth });
+const text = textSprite(String(d.count), { size: 11 * parts.textScale, color: look.color, halo: look.halo, haloWidth: look.haloWidth });
 items.push({ ...text, id: d.s.id, x: d.s.x - fixed.x, y: d.s.y - fixed.y, dx: text.w / 2 + 4 + d.r, room: 1, rank: d.level >= 1 ? 1150 : 900, solid: d.level >= 1, far: d.level >= 1 ? 1.8 : 1.3, alpha: look.alpha });
 }
 sprites.set('counts', items);
@@ -155,7 +155,7 @@ sprites.set('places', items);
 function landmarks(look, solid) {
 sprites.set('landmark-names', !look ? [] : parts.landmarks.map(({ name, x, y }) => {
 const model = solid?.has(name);
-const text = textSprite(name, { size: 10, color: css(model ? look.ink : look.fill), halo: css(look.halo), haloWidth: 3 });
+const text = textSprite(name, { size: 10 * parts.textScale, color: css(model ? look.ink : look.fill), halo: css(look.halo), haloWidth: 3 });
 return { ...text, id: name, x: x - fixed.x, y: y - fixed.y, dy: text.h / 2 + (model ? 5 : 1), rank: model ? 990 : 700, far: 2, alpha: model ? 0.9 : look.alpha };
 }));
 }

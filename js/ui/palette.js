@@ -1,5 +1,6 @@
-import { findLines, findStops } from './busSearch.js';
+import { findLines, findStops, stopWords } from './busSearch.js';
 import { fold } from '../data/placeIndex.js';
+import { meant, wordsOf } from '../data/typos.js';
 import { makeStationMatcher } from './topbar.js';
 import { announce } from './keyboard.js';
 import { lineLabel, uniqueByLabel } from './labels.js';
@@ -52,8 +53,24 @@ const lineKeys = lines.map((l) => ({ ...l, key: fold(`${l.label} ${l.code} ${l.n
 let rows = [];
 let active = 0;
 let cmds = [];
+let wrong = false;
 function find() {
 const q = input.value.trim();
+rows = rowsFor(q);
+wrong = false;
+if (!rows.length && q.length >= 4) {
+const own = wordsOf([...stations.map((s) => fold(s.name)), ...lineKeys.map((l) => l.key), ...cmds.map((c) => fold(`${c.label} ${c.keywords ?? ''}`))]);
+for (const other of meant(fold(q), [own, stopWords()].filter(Boolean))) {
+rows = rowsFor(other);
+wrong = rows.length > 0;
+if (wrong) break;
+}
+}
+if (q.length >= 2) rows.push({ kind: 'search', label: tr('Find “{q}” on the map', { q }), sub: tr('Places and streets'), run: () => onSearch(q) });
+active = 0;
+render();
+}
+function rowsFor(q) {
 const ws = fold(q).split(' ').filter(Boolean);
 const has = (key) => ws.every((w) => key.includes(w));
 const first = [];
@@ -75,11 +92,9 @@ const row = { kind: 'line', label: l.name, badges: [badge(l.code)], sub: tr('Lin
 const stationRows = match(q, 6).map((s) => ({ kind: 'station', label: s.name, trail: uniqueByLabel(s.lines).slice(0, 4).map(badge), says: uniqueByLabel(s.lines).map(lineLabel).join(', '), run: () => onStation(s) }));
 const busRows = findLines(q, 3).map((b) => ({ kind: 'bus', label: b.name || b.code, busCode: b.code, sub: tr('İETT bus'), run: () => onBus(b.code) }));
 const stopRows = findStops(q, 2).map((x) => ({ kind: 'stop', label: x.name, busCode: 'İETT', sub: tr('Bus stop'), run: () => onStop(x.stop) }));
-rows = [...exact, ...first, ...stationRows.slice(0, 2), ...lineRows.slice(0, 4), ...out, ...stationRows.slice(2), ...busRows, ...stopRows].slice(0, 11);
-if (q.length >= 2) rows.push({ kind: 'search', label: tr('Find “{q}” on the map', { q }), sub: tr('Places and streets'), run: () => onSearch(q) });
-} else rows = out;
-active = 0;
-render();
+return [...exact, ...first, ...stationRows.slice(0, 2), ...lineRows.slice(0, 4), ...out, ...stationRows.slice(2), ...busRows, ...stopRows].slice(0, 11);
+}
+return out;
 }
 function render() {
 list.replaceChildren(
@@ -131,22 +146,23 @@ li.addEventListener('click', () => pick(i));
 return li;
 }),
 );
-if (!rows.length) {
+if (!rows.length || wrong) {
 const li = document.createElement('li');
-li.className = 'pl-empty';
+li.className = wrong ? 'pl-note' : 'pl-empty';
 li.setAttribute('role', 'presentation');
-li.textContent = tr('Nothing found');
-list.append(li);
+li.textContent = wrong ? tr('Did you mean:') : tr('Nothing found');
+list.prepend(li);
 }
 mark();
 }
 function mark() {
-[...list.children].forEach((li, i) => {
+const items = [...list.querySelectorAll('.pl-row')];
+items.forEach((li, i) => {
 li.classList.toggle('active', i === active);
 li.setAttribute('aria-selected', String(i === active));
 });
 input.setAttribute('aria-activedescendant', rows.length ? `pl-${active}` : '');
-list.children[active]?.scrollIntoView({ block: 'nearest' });
+items[active]?.scrollIntoView({ block: 'nearest' });
 }
 function pick(i) {
 const r = rows[i];
@@ -168,7 +184,7 @@ let counting = 0;
 input.addEventListener('input', () => {
 find();
 clearTimeout(counting);
-counting = setTimeout(() => dialog.open && announce(rows.length ? tn(rows.length, '{n} result', '{n} results') : tr('Nothing found')), 700);
+counting = setTimeout(() => dialog.open && announce(rows.length ? `${wrong ? `${tr('Did you mean:')} ${rows[0].label} · ` : ''}${tn(rows.length, '{n} result', '{n} results')}` : tr('Nothing found')), 700);
 });
 input.addEventListener('keydown', (e) => {
 if (e.isComposing) return;

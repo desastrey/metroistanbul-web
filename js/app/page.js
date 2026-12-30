@@ -140,7 +140,10 @@ return out;
 }
 translatePage();
 createThemeToggle(document.getElementById('theme-toggle'));
-createTextSize(document.getElementById('text-size'), () => window.dispatchEvent(new Event('resize')));
+createTextSize(document.getElementById('text-size'), () => {
+window.dispatchEvent(new Event('resize'));
+window.dispatchEvent(new Event('textsize'));
+});
 (function languageToggle() {
 const button = document.getElementById('lang-toggle');
 const other = lang === 'tr' ? 'en' : 'tr';

@@ -16,11 +16,12 @@ import { formatTL, lineLabel } from '../labels.js';
 import { findLines, findStops } from '../busSearch.js';
 import { announce } from '../keyboard.js';
 import { createSearch } from '../topbar.js';
+import { createLeaveWhen } from './leaveWhen.js';
 import { h, hhmm, ico, loadColor, patch, pct, signed } from './parts.js';
 import { expose } from '../../share.js';
 export function createRouteView(hub) {
 Object.assign(hub, {
-endName, patchLast, planArriveBy, renderRouteLive, replan, setEndpoint, sharedRoute: () => (route.plan ? shared() : null), showRoute, showSteps, stepsOn: cards, whenTime,
+crowdOn, endName, patchLast, planArriveBy, renderRouteLive, replan, setEndpoint, sharedRoute: () => (route.plan ? shared() : null), showRoute, showSteps, stepsOn: cards, whenTime,
 });
 expose(hub, {
 get ROUTE_BIKE_KEY() { return ROUTE_BIKE_KEY; },
@@ -147,18 +148,64 @@ function lastRoutes() {
 if (!ctx.saved || route.from || route.to || viaIds().length) return null;
 const [home, work] = ['home', 'work'].map((k) => ctx.saved.get(k));
 const daily = home && work ? [{ from: home, to: work, icon: 'work' }, { from: work, to: home, icon: 'home' }] : [];
-const last = ctx.saved.routes().filter((x) => !daily.some((y) => sameRoute(x, y))).slice(0, LAST_ROUTES);
+const named = ctx.saved.named().map((x) => ({ ...x, icon: 'star' }));
+const own = [...daily, ...named];
+const last = ctx.saved.routes().filter((x) => !own.some((y) => sameRoute(x, y))).slice(0, LAST_ROUTES);
 const end = (x) => (x === null ? null : ctx.savedEnd(x) ?? undefined);
-const rows = [...daily, ...last].map((x) => ({ icon: x.icon ?? 'recent', from: end(x.from), to: end(x.to) })).filter((x) => x.from !== undefined && x.to);
+const rows = [...own, ...last].map((x) => ({ icon: x.icon ?? 'recent', name: x.name, from: end(x.from), to: end(x.to) })).filter((x) => x.from !== undefined && x.to);
 if (!rows.length) return null;
 const mine = { home: t('Home'), work: t('Work') };
 const name = (x) => (mine[ctx.saved.kindOf(x)] ? mine[ctx.saved.kindOf(x)] : x === null ? t('My location') : isPoint(x) && !x.named && x.near ? t('Near {name}', { name: stations.get(x.near).name }) : endName(x));
 return h('section', { className: 'last-routes' },
 h('div', { className: 'my-head' }, h('h3', {}, t('Last journeys')),
 last.length ? h('button', { type: 'button', className: 'link-button', onclick: () => ctx.saved.forgetRoutes() }, t('Clear')) : null),
-h('ul', {}, rows.map((x) => h('li', { key: `${endKey(x.from)}>${endKey(x.to)}` },
+h('ul', {}, rows.map((x) => h('li', { key: `${x.name ?? ''}|${endKey(x.from)}>${endKey(x.to)}` },
 h('button', { type: 'button', className: 'last-route', onclick: () => takeRoute(x.from, x.to) }, ico(x.icon),
-h('span', {}, name(x.from), h('span', { className: 'muted' }, ' → '), name(x.to)))))));
+h('span', {}, x.name ? h('strong', {}, `${x.name} `) : null, name(x.from), h('span', { className: 'muted' }, ' → '), name(x.to)))))));
+}
+let naming = null;
+const namedEnds = () => [isHere(route.from) ? null : ctx.placeToSave(route.from), ctx.placeToSave(route.to)];
+function nameBox() {
+if (!ctx.saved || !route.from || !route.to || viaIds().length || isHere(route.to) || ctx.isGuiding?.()) return null;
+const redraw = () => patch(hub.liveEl, renderRouteLive());
+const name = ctx.saved.nameOf(...namedEnds());
+const open = () => {
+naming = name ?? (isPoint(route.to) && !route.to.named ? '' : endName(route.to).slice(0, 40));
+redraw();
+const input = hub.liveEl.querySelector('.name-input');
+input?.focus({ preventScroll: true });
+input?.select();
+};
+const close = () => {
+naming = null;
+redraw();
+hub.liveEl.querySelector('.route-name .link-button')?.focus({ preventScroll: true });
+};
+if (naming === null) {
+return h('div', { className: `route-name${name ? ' on' : ''}` }, ico('star'),
+name ? h('strong', {}, name) : null,
+h('button', { type: 'button', className: 'link-button', onclick: open }, name ? t('Rename') : t('Save this route with a name')),
+name ? h('button', { type: 'button', className: 'link-button', onclick: () => ctx.saved.unnameRoute(name) }, t('Remove')) : null);
+}
+return h('form', {
+className: 'route-name',
+onsubmit: (e) => {
+e.preventDefault();
+if (!naming.trim()) return hub.liveEl.querySelector('.name-input')?.focus();
+const said = naming.trim();
+ctx.saved.nameRoute(naming, ...namedEnds());
+close();
+handlers.onSay?.(t('“{name}” is in My places', { name: said }));
+},
+onkeydown: (e) => {
+if (e.key !== 'Escape') return;
+e.stopPropagation();
+close();
+},
+},
+h('input', { type: 'text', className: 'route-input name-input', maxLength: 40, value: naming, placeholder: t('Mom’s, Gym…'), autocomplete: 'off', ariaLabel: t('A name for this route'), oninput: (e) => { naming = e.target.value; } }),
+h('button', { type: 'submit', className: 'btn btn-primary' }, t('Save')),
+h('button', { type: 'button', className: 'btn', onclick: close }, t('Cancel')));
 }
 let lastEl = null;
 function patchLast() {
@@ -214,6 +261,7 @@ lo = mid;
 }
 return best;
 }
+const leaveWhen = createLeaveWhen(hub);
 const CROWD_LEVELS = [[0.35, 'seats', 'Seats free'], [0.7, 'standing', 'Standing room'], [0.95, 'crowded', 'Crowded'], [Infinity, 'packed', 'Packed']];
 const crowdKnown = (plan) => Boolean(ctx.crowdOf) && Math.abs(plan.depart - ctx.now()) <= 3600;
 function rideStretches(leg) {
@@ -227,12 +275,22 @@ out.push({ seconds: Math.max(0, stops[i + 1].arrive - stops[i].depart), ratio: c
 }
 return out;
 }
-function rideCrowd(leg) {
+function rideCrowd(leg, scale = 1) {
 const known = rideStretches(leg).filter((s) => s.ratio !== null);
 const secs = known.reduce((a, s) => a + s.seconds, 0);
 if (!secs) return null;
-const mean = known.reduce((a, s) => a + s.seconds * s.ratio, 0) / secs;
-return CROWD_LEVELS.find(([limit]) => mean < limit);
+const mean = (known.reduce((a, s) => a + s.seconds * s.ratio, 0) / secs) * scale;
+const [limit, id, label] = CROWD_LEVELS.find(([top]) => mean < top);
+return Object.assign([limit, id, label], { ratio: mean });
+}
+function crowdOn(plan, scale) {
+if (!ctx.crowdOf) return null;
+let most = null;
+for (const leg of plan.legs) {
+const x = leg.kind === 'ride' ? rideCrowd(leg, scale(leg)) : null;
+if (x && !(most?.ratio >= x.ratio)) most = { ratio: x.ratio, id: x[1], label: x[2] };
+}
+return most;
 }
 function carTip(leg) {
 const ratio = rideStretches(leg)[0]?.ratio ?? null;
@@ -303,6 +361,7 @@ ctx.stopGuide();
 const key = `${endKey(route.from)}>${endKey(route.to)}`;
 const newEnds = key !== route.key;
 if (newEnds) route.useCheap = route.useCalm = route.carWay = false;
+if (newEnds) naming = null;
 route.key = key;
 const at = whenTime();
 const arriving = route.when.mode === 'arrive';
@@ -555,7 +614,7 @@ seaRiskOf(plan),
 liveNotice(plan.legs.filter((l) => l.line).map((l) => l.line.code)),
 hub.liftNotice(plan),
 h('ol', { className: 'steps' }, stepsOf(plan)),
-h('div', { className: 'route-more' }, plan.fare ? backNote(plan) : null, routeActions(plan), hub.carLeg(plan) ? hub.parkCostBox(plan) : monthBox(plan)),
+h('div', { className: 'route-more' }, leaveWhen.box(plan), plan.fare ? backNote(plan) : null, routeActions(plan), hub.carLeg(plan) ? hub.parkCostBox(plan) : monthBox(plan)),
 hub.stepFreeAbout(plan),
 hub.otherWays(plan),
 plan.legs.some((l) => l.kind === 'bus')
@@ -778,7 +837,7 @@ redraw();
 }
 }
 }
-return h('div', {}, buttons, remind, simNote());
+return h('div', {}, buttons, nameBox(), remind, simNote());
 }
 function playRoute(plan) {
 if (!plan.vias?.length) return ctx.playJourney([{ plan, label: '' }]);

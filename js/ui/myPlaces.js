@@ -1,16 +1,17 @@
 import { keepFocus } from './dom.js';
-import { t } from './i18n.js';
+import { t, tn } from './i18n.js';
 import { findLines, findStops } from './busSearch.js';
 import { createSearch } from './topbar.js';
 const KINDS = ['home', 'work'];
-export function createMyPlaces({ h, ico, rowSummary, patch, badge, stationLink, stations, saved, endOf, toSave, place, locate, go, departures, commute, lastWays, say, simNote }) {
+export function createMyPlaces({ h, ico, rowSummary, patch, badge, stationLink, stations, saved, endOf, toSave, place, locate, go, goNamed, departures, nextOfStar, starName, commute, lastWays, say, simNote }) {
 let box = null;
 let liveEl = null;
 let wayEl = null;
 let lastEl = null;
 let setting = null;
 let editing = false;
-const any = () => KINDS.some((k) => saved.get(k)) || saved.stations().length > 0;
+const stars = () => saved.stations().length + saved.stops().length + saved.buses().length > 0;
+const any = () => KINDS.some((k) => saved.get(k)) || stars() || saved.named().length > 0;
 const label = (kind) => (kind === 'home' ? t('Home') : t('Work'));
 const nameOf = (x) => (typeof x === 'string' ? stations.get(x)?.name ?? x : x.label ?? t('Point on the map'));
 function set(kind, end) {
@@ -49,7 +50,7 @@ setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 async function fromFile(file) {
 const got = file.size < 100000 ? saved.fromFile(await file.text().catch(() => '')) : null;
-const what = got && [got.home && t('Home'), got.work && t('Work'), got.stations && t(got.stations === 1 ? '{n} station' : '{n} stations', { n: got.stations })].filter(Boolean);
+const what = got && [got.home && t('Home'), got.work && t('Work'), got.stations && tn(got.stations, '{n} station', '{n} stations'), got.stops && tn(got.stops, '{n} bus stop', '{n} bus stops'), got.buses && tn(got.buses, '{n} bus line', '{n} bus lines'), got.named && tn(got.named, '{n} named journey', '{n} named journeys')].filter(Boolean);
 say(!got ? t('That isn’t a file of My places') : what.length ? t('Read from the file: {what}', { what: what.join(', ') }) : t('There are no places in that file'));
 }
 function fileLinks() {
@@ -65,14 +66,19 @@ change ? h('button', { type: 'button', className: 'link-button', onclick: change
 h('button', { type: 'button', className: 'meet-remove', title: t('Remove'), ariaLabel: t('Remove {name}', { name }), onclick: remove }, '×'));
 return h('ul', { className: 'my-list' },
 KINDS.filter((k) => saved.get(k)).map((k) => row(nameOf(saved.get(k)), label(k), () => { setting = k; fill(); }, () => set(k, null))),
+saved.named().map((x) => row(x.name, null, null, () => saved.unnameRoute(x.name))),
 saved.stations().map((id) => row(nameOf(id), null, null, () => saved.toggle(id))),
+saved.stops().map((id) => row(starName('stop', id), t('Bus stop'), null, () => saved.toggle(id, 'stop'))),
+saved.buses().map((id) => row(id, t('Bus'), null, () => saved.toggle(id, 'bus'))),
 saved.recent().length ? h('li', {}, h('button', { type: 'button', className: 'link-button', onclick: () => saved.forget() }, t('Clear recent searches'))) : null);
 }
 const fill = () => (box ? keepFocus(box, build) : null);
 function build() {
 if (!any()) editing = false;
 const actions = h('div', { className: 'p-routes' }, KINDS.map(button));
-const note = h('p', { className: 'p-note muted' }, t('Kept in this browser only. Tap the star in a station’s panel and its next trains are here when the app opens.'));
+const named = saved.named().length ? h('div', { className: 'my-named', role: 'group', ariaLabel: t('Named journeys') }, saved.named().map((x) =>
+h('button', { type: 'button', className: 'btn btn-icon', title: `${x.from === null ? t('My location') : nameOf(x.from)} → ${nameOf(x.to)}`, onclick: () => goNamed(x) }, ico('from'), h('span', {}, x.name)))) : null;
+const note = h('p', { className: 'p-note muted' }, t('Kept in this browser only. Tap the star in the panel of a station, a bus stop or a bus line and its next trains or buses are here when the app opens.'));
 liveEl = h('div', { className: 'my-live' });
 wayEl = h('div', { className: 'my-way' });
 lastEl = h('div');
@@ -87,9 +93,9 @@ box.className = 'my-places on';
 box.replaceChildren(...[
 h('div', { className: 'my-head' }, h('h3', {}, t('My places')),
 h('button', { type: 'button', className: 'link-button', ariaPressed: String(editing), onclick: () => { editing = !editing; fill(); } }, editing ? t('Done') : t('Edit'))),
-wayEl, actions, settingBox(), editing ? editList() : null, editing ? fileLinks() : null,
+wayEl, actions, named, settingBox(), editing ? editList() : null, editing ? fileLinks() : null,
 editing ? h('p', { className: 'p-note muted' }, t('The file says where you live and work: keep it to yourself.')) : null, lastEl, liveEl,
-saved.stations().length ? null : note,
+stars() ? null : note,
 ].filter(Boolean));
 live();
 }
@@ -98,8 +104,12 @@ if (!liveEl) return;
 if (KINDS.every((k) => saved.get(k))) patch(wayEl, [commute()]);
 patch(lastEl, [lastWays()]);
 const list = saved.stations().map((id) => stations.get(id)).filter(Boolean);
-patch(liveEl, list.length
-? [h('ul', { className: 'near-list' }, list.map((st) => h('li', {}, h('span', { className: 'my-station' }, stationLink(st)), departures(st)))), simNote()]
+const bus = (kind, ids) => ids.map((id) => {
+const [name, next] = nextOfStar(kind, id);
+return h('li', { key: `${kind} ${id}` }, h('span', { className: 'my-station' }, name, h('span', { className: 'muted' }, ` · ${kind === 'stop' ? t('Bus stop') : t('from its first stops')}`)), next);
+});
+patch(liveEl, stars()
+? [h('ul', { className: 'near-list' }, list.map((st) => h('li', { key: `station ${st.id}` }, h('span', { className: 'my-station' }, stationLink(st)), departures(st))), bus('stop', saved.stops()), bus('bus', saved.buses())), simNote()]
 : []);
 }
 return {

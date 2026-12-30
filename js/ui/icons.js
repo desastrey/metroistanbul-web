@@ -33,6 +33,7 @@ live: svg('<path d="M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8M8.5 15.
 home: svg('<path d="M4 11.2 12 4.5l8 6.7M6.2 9.6V19a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1V9.6M10 20v-5.5h4V20"/>'),
 work: svg('<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5v-2A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5v2M3.5 12.5h17"/>'),
 star: svg('<path d="m12 3.5 2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z"/>'),
+trips: svg('<path d="M5 20V11M12 20V5M19 20v-6"/>'),
 recent: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
 parking: svg('<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M10 17V7.5h3a2.8 2.8 0 0 1 0 5.6h-3"/>'),
 chevron: svg('<path d="m6 9 6 6 6-6"/>'),

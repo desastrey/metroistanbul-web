@@ -1,5 +1,5 @@
 const RELEASE = true;
-const VERSION = 'metroistanbul-v123-efcf1bc2c6';
+const VERSION = 'metroistanbul-v124-d194b3cd06';
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
 const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;
@@ -59,6 +59,7 @@ const APP_FILES = [
 'js/data/parks.js',
 'js/data/placeIndex.js',
 'js/data/saved.js',
+'js/data/trips.js',
 'js/data/loader.js',
 'js/data/scenario.js',
 'js/data/timetables.js',
@@ -94,6 +95,7 @@ const APP_FILES = [
 'js/app/view3d.js',
 'js/ui/panel/draw.js',
 'js/ui/panel/lastWays.js',
+'js/ui/panel/leaveWhen.js',
 'js/ui/panel/line.js',
 'js/ui/panel/fleet.js',
 'js/ui/panel/meet.js',
@@ -211,6 +213,7 @@ const APP_FILES = [
 'js/ui/lineLegend.js',
 'js/ui/marey.js',
 'js/ui/myPlaces.js',
+'js/ui/myTrips.js',
 'js/ui/holidayPanel.js',
 'js/ui/busPanel.js',
 'js/ui/busSearch.js',
@@ -227,6 +230,7 @@ const APP_FILES = [
 'js/ui/sidePanel.js',
 'js/ui/timeline.js',
 'js/ui/topbar.js',
+'js/ui/welcome.js',
 'js/ui/palette.js',
 'js/ui/sheet.js',
 'manifest.webmanifest',

@@ -13,7 +13,19 @@ if (LANGS.includes(saved)) return saved;
 return langFor(navigator.languages?.length ? navigator.languages : [navigator.language]);
 })();
 export const STORE_TEXT = 'metroistanbul.text';
+export const STORE_TIPS = 'metroistanbul.tips';
+export const firstVisit = (() => {
+try {
+if (location.hash) return false;
+const tips = localStorage.getItem(STORE_TIPS);
+return tips ? tips === 'open' : !Object.keys(localStorage).some((k) => k.startsWith('metroistanbul.'));
+} catch {
+return false;
+}
+})();
 export const TEXT_SIZES = ['normal', 'large', 'largest'];
+export const MAP_TEXT = { normal: 1, large: 1.17, largest: 1.35 };
+export const mapText = () => MAP_TEXT[document.documentElement.dataset.text] ?? 1;
 export function sizeText(size) {
 if (size === undefined) {
 try {

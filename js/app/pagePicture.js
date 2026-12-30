@@ -55,7 +55,7 @@ const made = new Map();
 async function pictureOf(inside, html) {
 const [w, h] = [wrap.clientWidth, wrap.clientHeight];
 const out = document.createElementNS(SVG_NS, 'svg');
-for (const [k, v] of Object.entries({ width: w, height: h, viewBox: `0 0 ${w} ${h}`, class: root.className, 'data-theme': root.dataset.theme ?? (dark.matches ? 'dark' : 'light') })) out.setAttribute(k, v);
+for (const [k, v] of Object.entries({ width: w, height: h, viewBox: `0 0 ${w} ${h}`, class: root.className, 'data-theme': root.dataset.theme ?? (dark.matches ? 'dark' : 'light'), 'data-text': root.dataset.text ?? 'normal' })) out.setAttribute(k, v);
 const body = getComputedStyle(document.body);
 out.setAttribute('style', `${root.getAttribute('style') ?? ''}; font: ${body.font}; line-height: ${parseFloat(body.lineHeight) / parseFloat(body.fontSize) || 1.4}; color: ${body.color}`);
 let box;
