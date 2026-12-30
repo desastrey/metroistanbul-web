@@ -52,7 +52,7 @@ same ? t('It takes about as long all along') : t('Quickest: {time} ({n} min)', {
 }
 function rows() {
 const ways = job?.ways ?? [];
-if (!ways.length) return h('p', { className: 'muted' }, job?.done ? t('No way found in the next two hours.') : t('Working it out…'));
+if (!ways.length) return h('p', { className: job?.done ? 'muted' : 'muted skeleton', ariaBusy: String(!job?.done) }, job?.done ? t('No way found in the next two hours.') : t('Working it out…'));
 for (const w of ways) w.crowd ??= hub.crowdOn(w.plan, (leg) => crowdScale(leg.svc, job.base, leg.board));
 const longest = Math.max(...ways.map(secs));
 const { when, plan } = hub.route;

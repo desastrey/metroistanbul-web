@@ -58,6 +58,8 @@ import { formatClock } from './sim/clock.js';
 import { midMonthDay, sunTimes } from './sim/sun.js';
 import { createColumns } from './render/columns.js';
 import { createLinesMenu } from './ui/topbar.js';
+import { ICONS } from './ui/icons.js';
+import { h } from './ui/dom.js';
 import { createSheet } from './ui/sheet.js';
 import { createBasemap } from './render/basemap.js';
 import { createStreets } from './render/streets.js';
@@ -858,19 +860,19 @@ return [(w - right) / 2 / w, (top + (h - top - bottom) / 2) / h];
 function centerOn(x, y) {
 viewport.centerOn(x, y, ...freeMiddle());
 }
-const REVEAL_FROM = 3;
 const REVEAL_ZOOM = 5;
-function revealPoint(px, py) {
+function revealPoint(px, py, station = false) {
 if (viewport.isTilted()) return;
 const [fx, fy] = freeMiddle();
-if (viewport.getView().zoom < REVEAL_FROM) {
-viewport.flyTo(px, py, REVEAL_ZOOM, fx, fy, 900, { smooth: true });
+const zoom = viewport.getView().zoom;
+if (zoom < (station ? REVEAL_ZOOM : 3)) {
+viewport.flyTo(px, py, REVEAL_ZOOM, fx, fy, zoom < 3 ? 820 : 480, { smooth: true });
 return;
 }
 const { w, h } = viewport.size();
 const { top, right, bottom } = coveredEdges();
 const at = viewport.toScreen(px, py);
-const m = 48;
+const m = station ? Math.max(24, Math.min(88, (w - right) / 4, (h - top - bottom) / 4)) : 48;
 if (at.x < m || at.x > w - right - m || at.y < top + m || at.y > h - bottom - m) viewport.centerOn(px, py, fx, fy);
 }
 let focusedLine = null;
@@ -959,6 +961,13 @@ vehicle: (id) => hub.trainList.find((x) => x.unit === id || x.id === id) ?? hub.
 fleet: sim.fleet,
 depots,
 preview: hub.trains.preview,
+lineFocused: (code) => focusedLine === code,
+focusLine(code) {
+focusedLine = code;
+showFocus(code);
+hub.trains.redraw();
+},
+frameLine: (code) => frameLine(code),
 dispatchable, dispatch, orders, repairs, dwell,
 toggleDwell(code) {
 if (dwell.has(code)) dwell.delete(code);
@@ -1195,7 +1204,20 @@ onClose: () => {
 hub.showOverview();
 setPanelOpen(false);
 },
-onChange: () => onPanelLayout?.(),
+onBack() {
+if (history.state?.before) history.back();
+else if (panel.view().kind !== 'overview') hub.showOverview();
+else setPanelOpen(false);
+},
+onChange(snap) {
+onPanelLayout?.();
+const view = panel.view();
+if (snap === 'full' || !panel.isOpen()) return;
+if (view.kind === 'station') {
+const p = hub.baseGeometry().pos.get(view.station.id) ?? view.station;
+revealPoint(p.x, p.y, true);
+} else if (view.kind === 'line' && stillFitted()) frameLine(view.code);
+},
 });
 hub.showOverview();
 setPanelOpen(wrap.clientWidth > NARROW && wrap.clientHeight > LOW);
@@ -1204,6 +1226,50 @@ panelToggle.addEventListener('click', () => {
 hub.showOverview();
 setPanelOpen(true);
 });
+const trainTip = h('div', { className: 'tooltip train-tip', role: 'tooltip' });
+wrap.append(trainTip);
+let hoverPoint = null;
+let hoverTimer;
+function clearPreview() {
+clearTimeout(hoverTimer);
+hoverPoint = null;
+trainTip.classList.remove('show');
+}
+function previewTrain() {
+if (!hoverPoint || viewport.isDragging() || viewport.isAnimating() || hub.drawMode?.active() ||
+hub.routePicking() || hub.meetPicking() || svg.classList.contains('reach-mode')) return clearPreview();
+const { x, y } = hoverPoint;
+const p = viewport.toWorld(x, y);
+const train = hub.trains.hitTest(p.x, p.y, TRAIN_HIT_PX * viewport.unitsPerPixel());
+if (!train?.service || train.idle || train.bus || !train.terminus || (focusedLine && train.line.code !== focusedLine)) return clearPreview();
+hideTooltip();
+const capacity = passengers.capacityOf(train.service);
+const load = capacity ? Math.round(100 * passengers.loadOf(train.id) / capacity) : null;
+const info = [
+Number.isFinite(train.speed) ? tr('{n} km/h', { n: Math.round(train.speed * 3.6) }) : null,
+load == null ? null : tr('{n}% full', { n: load }),
+];
+trainTip.replaceChildren(
+h('strong', {}, lineLabel(train.line.code) + ' → ' + train.terminus.name),
+h('div', {}, train.next ? tr('Next') + ' · ' + train.next.name : tr('Last stop')),
+h('div', { className: 'muted' }, info.filter(Boolean).join(' · ')));
+trainTip.style.borderLeftColor = train.line.color;
+const box = wrap.getBoundingClientRect();
+const right = panel.isOpen() && box.width > NARROW ? panelEl.offsetWidth + 24 : 8;
+trainTip.style.left = Math.max(8, Math.min(x - box.left + 16, box.width - right - trainTip.offsetWidth)) + 'px';
+const above = y - box.top - trainTip.offsetHeight - 16;
+trainTip.style.top = (above > 8 ? above : y - box.top + 16) + 'px';
+trainTip.classList.add('show');
+}
+svg.addEventListener('pointermove', (e) => {
+if (e.pointerType === 'touch' || e.buttons || e.target.closest('.station, .site-gate, .depot-mark')) return clearPreview();
+if (hoverPoint && Math.hypot(e.clientX - hoverPoint.x, e.clientY - hoverPoint.y) < 4) return;
+clearPreview();
+hoverPoint = { x: e.clientX, y: e.clientY };
+hoverTimer = setTimeout(previewTrain, 140);
+});
+for (const type of ['pointerleave', 'pointerdown', 'wheel']) svg.addEventListener(type, clearPreview, { passive: true });
+window.addEventListener('blur', clearPreview);
 svg.addEventListener(
 'click',
 (e) => {
@@ -1392,7 +1458,10 @@ let toastTimer = null;
 const canHover = window.matchMedia('(hover: hover)');
 function showToast(text, action = null) {
 const had = document.activeElement;
-toast.replaceChildren(text);
+const warning = text.startsWith('⚠');
+const icon = h('span', { className: 'toast-icon', ariaHidden: 'true', innerHTML: ICONS[action ? 'check' : 'info'] });
+toast.replaceChildren(...(warning ? [] : [icon]), h('span', {}, text));
+toast.classList.toggle('warning', warning);
 if (action) {
 const button = document.createElement('button');
 button.type = 'button';
@@ -1413,7 +1482,10 @@ if (list) toast.style.top = `${list.getBoundingClientRect().bottom - wrap.getBou
 });
 toast.classList.add('show');
 clearTimeout(toastTimer);
-toastTimer = setTimeout(hideToast, action ? 8000 : Math.max(2200, text.length * 65));
+const duration = action ? 8000 : Math.max(2200, text.length * 65);
+toast.style.setProperty('--duration', duration + 'ms');
+toast.append(h('span', { className: 'toast-progress', ariaHidden: 'true' }));
+toastTimer = setTimeout(hideToast, duration);
 }
 function hideToast(now = false) {
 clearTimeout(toastTimer);
@@ -1525,6 +1597,7 @@ reminders.tick();
 hub.weather.draw(film ? film.now : now);
 if (film ? film.count % film.slowEvery === 0 : now - lastSlowUpdate > PANEL_REFRESH_MS) {
 lastSlowUpdate = now;
+if (trainTip.classList.contains('show')) previewTrain();
 updateCrowding();
 updateDepots();
 hub.sampleHistory();

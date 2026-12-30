@@ -26,7 +26,7 @@ get myTrips() { return myTrips; },
 get simNote() { return simNote; },
 });
 const {
-badge, busBadge, count, ctx, dirLabel, disruptions, equipment, facilities, fillLiveTile, handlers, header, lineByCode, liveBadge, liveNow,
+badge, busBadge, ctx, dirLabel, disruptions, equipment, facilities, fillLiveTile, handlers, header, lineByCode, liveBadge, liveNow,
 liveSection, passengers, root, seaRiskOf, setRoot, spark, stat, stationLink, stations,
 } = hub;
 function demandLabel(time) {
@@ -144,6 +144,133 @@ h('span', {}, h('i', { className: 'sw-line', style: { background: color } }), t(
 ),
 );
 }
+const cardLabels = {
+spawned: t('Passengers total'), arrived: t('Arrived'), onBoard: t('On board'),
+waiting: t('Waiting'), travel: t('Avg trip time'), trains: t('Trains running'),
+};
+const ids = Object.keys(cardLabels);
+const storageKey = 'metroistanbul.overviewCards';
+let saved;
+try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
+const known = (list) => Array.isArray(list) ? list.filter((id) => ids.includes(id)) : [];
+const layout = {
+order: [...new Set([...known(saved?.order), ...ids])],
+pinned: known(saved?.pinned), hidden: known(saved?.hidden),
+};
+const pinned = (id) => layout.pinned.includes(id);
+const ordered = () => [...layout.order].sort((a, b) => Number(pinned(b)) - Number(pinned(a)));
+let editing = false;
+let editor;
+function editCards() {
+const list = h('div', { className: 'card-list' });
+function update(focus) {
+const order = ordered();
+list.replaceChildren(...order.map((id, i) => {
+const label = cardLabels[id];
+const toggle = (group) => {
+layout[group] = layout[group].includes(id) ? layout[group].filter((x) => x !== id) : [...layout[group], id];
+};
+const action = (name, content, title, run, pressed, disabled = false) =>
+h('button', { type: 'button', className: 'card-' + name, title, ariaLabel: title + ' · ' + label,
+ariaPressed: pressed == null ? null : String(pressed), disabled,
+onclick: () => { run(); save(id, name); } }, content);
+const canMove = (j) => Boolean(order[j]) && pinned(id) === pinned(order[j]);
+return h('div', { className: 'card-row', dataset: { card: id } },
+h('span', { className: 'card-grip', title: t('Drag to reorder'), ariaHidden: 'true' }, '⠿'),
+h('label', {}, h('input', { type: 'checkbox', checked: !layout.hidden.includes(id),
+onchange: () => { toggle('hidden'); save(id); } }), label),
+action('pin', ico('star'), pinned(id) ? t('Unpin card') : t('Pin to top'), () => toggle('pinned'), pinned(id)),
+action('up', '↑', t('Move up'), () => move(id, order[i - 1]), null, !canMove(i - 1)),
+action('down', '↓', t('Move down'), () => move(id, order[i + 1]), null, !canMove(i + 1)));
+}));
+if (focus) {
+const row = list.querySelector('[data-card="' + focus.id + '"]');
+const button = row.querySelector('.card-' + focus.name + ':enabled') ?? row.querySelector('input');
+button.focus({ preventScroll: true });
+}
+}
+function move(id, target) {
+const order = ordered();
+const index = order.indexOf(target);
+order.splice(order.indexOf(id), 1);
+order.splice(index, 0, id);
+layout.order = order;
+}
+function save(id, name) {
+try { localStorage.setItem(storageKey, JSON.stringify(layout)); } catch {}
+update(id && { id, name });
+patchOverview();
+}
+let drag;
+list.onpointerdown = (e) => {
+if (!e.target.closest('.card-grip') || e.button || drag) return;
+list.setPointerCapture(e.pointerId);
+drag = { pointer: e.pointerId, row: e.target.closest('.card-row') };
+drag.row.classList.add('dragging');
+};
+list.onpointermove = (e) => {
+if (drag?.pointer !== e.pointerId) return;
+const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.card-row');
+drag.target?.classList.remove('drop');
+drag.target = target && list.contains(target) && pinned(target.dataset.card) === pinned(drag.row.dataset.card) ? target : null;
+drag.target?.classList.add('drop');
+};
+list.onlostpointercapture = (e) => {
+if (drag?.pointer !== e.pointerId) return;
+drag.row.classList.remove('dragging');
+drag.target?.classList.remove('drop');
+drag = null;
+};
+list.onpointerup = (e) => {
+if (drag?.pointer !== e.pointerId || !drag.target) return;
+move(drag.row.dataset.card, drag.target.dataset.card);
+save();
+};
+update();
+return h('section', { className: 'card-editor', hidden: !editing }, h('h3', {}, t('Customize cards')), list,
+h('div', { className: 'card-actions' },
+h('button', { className: 'btn', type: 'button', onclick: () => {
+Object.assign(layout, { order: ids.slice(), pinned: [], hidden: [] });
+save();
+} }, t('Restore defaults')),
+h('button', { className: 'btn primary', type: 'button', onclick: () => {
+toggleEditor();
+hub.liveEl.querySelector('.edit-cards')?.focus();
+} }, t('Done'))));
+}
+function toggleEditor() {
+editing = !editing;
+editor.hidden = !editing;
+patchOverview();
+if (editing) {
+editor.scrollIntoView({ block: 'nearest' });
+editor.querySelector('input').focus({ preventScroll: true });
+}
+}
+let counterFrame;
+function animateCounts(previous) {
+cancelAnimationFrame(counterFrame);
+if (!root.classList.contains('open') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+const changes = [];
+for (const card of hub.liveEl.querySelectorAll('[data-total]')) {
+const start = previous.get(card.dataset.metric);
+const end = Number(card.dataset.total);
+if (start != null && start !== end) changes.push({ node: card.querySelector('.stat-value'), start, end });
+}
+if (!changes.length) return;
+const began = performance.now();
+function step(now) {
+const progress = Math.min(1, Math.max(0, (now - began) / 210));
+for (const { node, start, end } of changes) {
+if (!node.isConnected) return;
+const value = Math.round(end + (start - end) * (1 - progress) ** 2);
+const text = formatCount(value);
+if (node.textContent !== text) node.textContent = text;
+}
+if (progress < 1) counterFrame = requestAnimationFrame(step);
+}
+step(began);
+}
 function renderOverviewLive() {
 const s = passengers.stats;
 const now0 = ctx.now();
@@ -185,6 +312,8 @@ h(
 'div',
 { className: 'p-demand' },
 h('span', {}, t('Demand: '), h('strong', {}, demandLabel(now0))),
+h('button', { type: 'button', className: 'edit-cards', title: t('Customize cards'), ariaLabel: t('Customize cards'),
+ariaExpanded: String(editing), onclick: toggleEditor }, ico('sliders')),
 h('button', { type: 'button', className: 'p-info', dataset: { notes: '' }, ariaExpanded: String(hub.notesOpen), ariaLabel: t('About these figures'), title: t('About these figures'), innerHTML: ICONS.info }),
 ),
 tripMixNote(now0),
@@ -192,12 +321,18 @@ hub.notesOpen ? ridershipNote(now0) : null,
 h(
 'div',
 { className: 'stats-grid overview-stats' },
-stat(t('Passengers total'), count('spawned', s.spawned), spark('spawned', 'rate'), 'passengers'),
-stat(t('Arrived'), count('arrived', s.arrived), spark('arrived', 'rate'), 'check'),
-stat(t('On board'), count('onBoard', s.onBoard), spark('onBoard'), 'rail'),
-stat(t('Waiting'), count('waiting', s.waiting), spark('waiting'), 'clock'),
-stat(t('Avg trip time'), s.arrived ? t('{n} min', { n: Math.round(s.travelTimeSum / s.arrived / 60) }) : '–', spark('travel', 'trip'), 'recent'),
-stat(t('Trains running'), count('trains', trains.length), spark('trains'), 'board'),
+ordered().filter((id) => !layout.hidden.includes(id)).map((id) => {
+const n = id === 'trains' ? trains.length : s[id];
+const value = id === 'travel' ? (s.arrived ? t('{n} min', { n: Math.round(s.travelTimeSum / s.arrived / 60) }) : '–') : formatCount(n);
+const icons = { spawned: 'passengers', arrived: 'check', onBoard: 'rail', waiting: 'clock', travel: 'recent', trains: 'board' };
+const kind = { spawned: 'rate', arrived: 'rate', travel: 'trip' }[id];
+const card = stat(cardLabels[id], value, spark(id, kind), icons[id], id);
+card.dataset.metric = id;
+if (id !== 'travel') card.dataset.total = n;
+card.classList.toggle('pinned', pinned(id));
+return card;
+}),
+ids.every((id) => layout.hidden.includes(id)) ? h('button', { type: 'button', className: 'btn cards-empty', onclick: toggleEditor }, t('All cards hidden')) : null,
 ),
 s.gaveUp
 ? h('p', { className: 'p-note muted' }, t('{n} gave up waiting after the last train (counted in the total).', { n: formatCount(s.gaveUp) }))
@@ -300,7 +435,12 @@ stat(t('Average occupancy'), totals.capacity ? pct(totals.load * 100 / totals.ca
 function patchOverview() {
 updateControl();
 const { top, ranks } = renderOverviewLive();
+const previous = new Map();
+for (const card of hub.liveEl.querySelectorAll('[data-total]')) {
+previous.set(card.dataset.metric, Number(card.querySelector('.stat-value').textContent.replace(/\D/g, '')));
+}
 patch(hub.liveEl, top);
+animateCounts(previous);
 patch(ranksEl, ranks);
 }
 let syncTiles = () => {};
@@ -459,7 +599,8 @@ controlRows = h('div');
 const control = ctx.dispatchable.size ? h('details', { className: 'metro-control', open: controlOpen, ontoggle: updateControl },
 h('summary', {}, ico('sliders'), t('Control Center'), ico('chevron')),
 h('p', { className: 'muted' }, t('Running trains, delays of 1 min or more and occupancy. Select a line to add trips.')), controlRows) : null;
-setRoot(header({ title: t('Overview'), sub: t('Whole network') }), hub.liveEl, control, hub.closuresSection(), tools, ranksEl, chartsEl);
+editor = editCards();
+setRoot(header({ title: t('Overview'), sub: t('Whole network') }), editor, hub.liveEl, control, hub.closuresSection(), tools, ranksEl, chartsEl);
 fillLiveTile();
 patchOverview();
 renderCharts();

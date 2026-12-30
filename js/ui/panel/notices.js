@@ -436,7 +436,7 @@ const on = ctx.saved.has(id, kind);
 const label = kind === 'station' ? (on ? t('Take off my stations') : t('Add to my stations')) : on ? t('Take off my places') : t('Add to my places');
 return h('button', { type: 'button', className: 'p-close p-star', ariaPressed: String(on), ariaLabel: label, title: label, onclick: () => ctx.saved.toggle(id, kind) }, ico('star'));
 }
-const stat = (label, value, extra, icon) => h('div', { className: 'stat' }, icon ? ico(icon) : null, h('div', { className: 'stat-value' }, value), h('div', { className: 'stat-label' }, label), extra);
+const stat = (label, value, extra, icon, key) => h('div', { className: 'stat', key }, icon ? ico(icon) : null, h('div', { className: 'stat-value' }, value), h('div', { className: 'stat-label' }, label), extra);
 const SPARK_SPAN = 120;
 const SPARK_STEP = 5;
 function spark(key, kind = 'level') {

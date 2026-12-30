@@ -208,7 +208,10 @@ map.setSelected(station.id);
 clearOverlays();
 hub.panel.show({ kind: 'station', station });
 setPanelOpen(true);
-if (reveal) revealPoint(station.x, station.y);
+if (reveal) {
+const p = hub.baseGeometry().pos.get(station.id) ?? station;
+revealPoint(p.x, p.y, true);
+}
 hub.scheduleUrlUpdate();
 }
 function selectTrain(id) {

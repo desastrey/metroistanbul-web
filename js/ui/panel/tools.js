@@ -456,7 +456,7 @@ h('button', { type: 'button', className: 'btn', onclick: () => (c.ready() ? rend
 );
 } else if (run.status === 'running') {
 set(
-h('p', { className: 'muted' }, t('Working out every neighborhood’s reach… {p}', { p: pct(run.progress * 100) })),
+h('p', { className: 'muted skeleton', ariaBusy: 'true' }, t('Working out every neighborhood’s reach… {p}', { p: pct(run.progress * 100) })),
 h('div', { className: 'bar', ariaHidden: 'true' }, h('div', { className: 'bar-fill', style: { width: `${(run.progress * 100).toFixed(1)}%`, background: 'var(--acc-2)' } })),
 );
 } else if (run.status === 'failed' || !run.result) {

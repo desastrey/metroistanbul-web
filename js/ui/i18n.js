@@ -33,6 +33,19 @@ export const monthName = (m) => MONTHS[lang][m - 1];
 export const monthShort = (m) => MONTHS[lang][m - 1].slice(0, 3);
 export const weekdayName = (i) => WEEKDAY_NAMES[lang][i];
 export const TR = {
+'Focus on this line': 'Hatta odaklan',
+'Fit line': 'Hattı sığdır',
+'Customize cards': 'Kartları düzenle',
+'Restore defaults': 'Varsayılana dön',
+'Move up': 'Yukarı taşı',
+'Move down': 'Aşağı taşı',
+'Pin to top': 'Başa sabitle',
+'Unpin card': 'Sabitlemeyi kaldır',
+'Drag to reorder': 'Sıralamak için sürükle',
+'All cards hidden': 'Tüm kartlar gizli',
+'Last stop': 'Son durak',
+'{n} km/h': '{n} km/sa',
+'{n}% full': '%{n} dolu',
 ...PAGE_TR,
 'Travel times from {name}': '{name} istasyonundan seyahat süreleri',
 'İstanbul’s trains, boats and buses, live on a map': 'İstanbul’un trenleri, vapurları ve otobüsleri haritada canlı',

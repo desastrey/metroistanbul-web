@@ -217,7 +217,7 @@ const now0 = ctx.now();
 const stop = kind === 'stop' ? net?.stopOf(id) : undefined;
 const line = kind === 'bus' ? net?.lineOf(id) : undefined;
 const name = kind === 'bus' ? busBadge(id, line !== undefined) : stop !== undefined ? stopLink(stop) : h('span', {}, starName(kind, id));
-if (!net) return [name, h('span', { className: 'muted' }, t('Loading İETT’s bus lines…'))];
+if (!net) return [name, h('span', { className: 'muted skeleton', ariaBusy: 'true' }, t('Loading İETT’s bus lines…'))];
 if (stop === undefined && line === undefined) return [name, h('span', { className: 'muted' }, t('Not in İETT’s schedule'))];
 const key = Math.floor(now0 / 10);
 let kept = starRows.get(`${kind} ${id}`);

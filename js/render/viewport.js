@@ -296,6 +296,8 @@ onInteract?.();
 });
 const pointers = new Map();
 let lastPinch = null;
+let tap = null;
+let zoomAnchor = null;
 const pinchState = () => {
 const [a, b] = [...pointers.values()];
 return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, dist: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
@@ -306,6 +308,9 @@ if (pointers.size === 0) moved = false;
 cancelAnimation();
 measure();
 const [lx, ly] = toLocal(e.clientX, e.clientY);
+zoomAnchor = !pointers.size && tap && e.pointerType === 'touch' && e.timeStamp - tap.at < 320 &&
+Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 28 ? { x: lx, y: ly } : null;
+tap = null;
 pointers.set(e.pointerId, { x: lx, y: ly, startX: e.clientX, startY: e.clientY });
 if (pointers.size === 2) lastPinch = pinchState();
 });
@@ -320,11 +325,12 @@ p.y = ly;
 if (pointers.size === 1) {
 if (!dragging && Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > 3) {
 dragging = moved = true;
-svg.setPointerCapture(e.pointerId);
+if (e.isTrusted) svg.setPointerCapture(e.pointerId);
 svg.classList.add('dragging');
 onInteract?.();
 }
-if (dragging) panBy(dx, dy);
+if (dragging && zoomAnchor) zoomAt(zoomAnchor.x, zoomAnchor.y, Math.exp(dy / 145));
+else if (dragging) panBy(dx, dy);
 } else if (pointers.size === 2 && lastPinch) {
 const now = pinchState();
 panBy(now.cx - lastPinch.cx, now.cy - lastPinch.cy);
@@ -336,6 +342,11 @@ onInteract?.();
 });
 const release = (e) => {
 if (!pointers.delete(e.pointerId)) return;
+if (lastPinch) moved = true;
+if (!pointers.size && !moved && !zoomAnchor && e.type === 'pointerup' && e.pointerType === 'touch') {
+tap = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+}
+zoomAnchor = null;
 if (pointers.size < 2) lastPinch = null;
 if (pointers.size === 0) {
 dragging = false;

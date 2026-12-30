@@ -1,7 +1,7 @@
 export const SHEET_SNAPS = { low: 0.26, half: 0.45, full: 1 };
 const ORDER = ['low', 'half', 'full'];
 const NARROW = '(max-width: 700px)';
-export function createSheet(panel, { onClose, onChange }) {
+export function createSheet(panel, { onClose, onChange, onBack }) {
 const narrow = window.matchMedia(NARROW);
 let snap = 'half';
 panel.dataset.sheet = snap;
@@ -33,7 +33,7 @@ const grip = e.target.closest('.sheet-grip');
 const head = e.target.closest('.p-head');
 if (!grip && !(head && !e.target.closest('button, a, input, select, label'))) return;
 const h0 = panel.getBoundingClientRect().height;
-drag = { id: e.pointerId, y0: e.clientY, h0, max: fullPx(), last: [[e.timeStamp, e.clientY]], moved: false, grip: !!grip };
+drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, h0, max: fullPx(), last: [[e.timeStamp, e.clientY]], moved: false, grip: !!grip };
 try {
 panel.setPointerCapture(e.pointerId);
 } catch {}
@@ -41,10 +41,16 @@ panel.setPointerCapture(e.pointerId);
 panel.addEventListener('pointermove', (e) => {
 if (!drag || e.pointerId !== drag.id) return;
 const dy = e.clientY - drag.y0;
-if (!drag.moved && Math.abs(dy) < 5) return;
+const dx = e.clientX - drag.x0;
+if (!drag.moved && Math.max(Math.abs(dy), Math.abs(dx)) < 7) return;
 if (!drag.moved) {
+drag.sideways = !drag.grip && Math.abs(dx) > Math.abs(dy) * 1.4;
 drag.moved = true;
 panel.classList.add('sheet-dragging');
+}
+if (drag.sideways) {
+panel.style.transform = 'translateX(' + Math.max(0, dx * .65) + 'px)';
+return;
 }
 const h = Math.max(60, Math.min(drag.max, drag.h0 - dy));
 panel.style.maxHeight = `${h}px`;
@@ -56,6 +62,11 @@ if (!drag || e.pointerId !== drag.id) return;
 const d = drag;
 drag = null;
 panel.classList.remove('sheet-dragging');
+if (d.sideways) {
+panel.style.transform = '';
+if (e.clientX - d.x0 > Math.min(110, panel.clientWidth * .24)) onBack?.();
+return;
+}
 if (!d.moved) {
 if (d.grip) set(snap === 'low' ? 'half' : snap === 'half' ? 'full' : 'half');
 return;
@@ -78,6 +89,7 @@ set(ORDER[best]);
 panel.addEventListener('pointerup', end);
 const cancel = () => {
 drag = null;
+panel.style.transform = '';
 panel.classList.remove('sheet-dragging');
 panel.style.maxHeight = '';
 };

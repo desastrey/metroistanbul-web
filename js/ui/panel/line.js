@@ -129,6 +129,13 @@ hub.newsBox = h('section', { className: 'line-news' });
 fillLineNews(code);
 setRoot(
 header({ title: line.name, color: line.color, badges: [badge(code)], sub: tn(line.stationIds.length, '{n} station', '{n} stations') + (line.loop ? t(' · one-way loop') : ''), back: true }),
+h('div', { className: 'line-actions' },
+h('button', { type: 'button', className: 'btn line-focus', ariaPressed: String(ctx.lineFocused(code)),
+onclick: (e) => {
+ctx.focusLine(ctx.lineFocused(code) ? null : code);
+e.currentTarget.ariaPressed = String(ctx.lineFocused(code));
+} }, t('Focus on this line')),
+h('button', { type: 'button', className: 'btn', onclick: () => ctx.frameLine(code) }, t('Fit line'))),
 ctx.draw?.isDrawn(code)
 ? h(
 'div',
