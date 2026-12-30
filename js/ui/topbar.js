@@ -412,6 +412,16 @@ announce(note === 'meant' ? `${tr('Did you mean:')} ${matches[0].s?.name ?? matc
 }, 700);
 }
 function render() {
+if (!matches.length && !note) {
+input.setAttribute('aria-expanded', 'false');
+input.removeAttribute('aria-activedescendant');
+if (results.hidden) return;
+results.hidden = true;
+Promise.allSettled(results.getAnimations().map((a) => a.finished)).then(() => {
+if (results.hidden) results.replaceChildren();
+});
+return;
+}
 results.replaceChildren(
 ...matches.map((m, i) => {
 const li = document.createElement('li');
@@ -472,7 +482,7 @@ li.textContent = note === 'meant' ? tr('Did you mean:') : tr('Nothing found');
 li.addEventListener('pointerdown', (e) => e.preventDefault());
 results.prepend(li);
 }
-results.hidden = matches.length === 0 && !note;
+results.hidden = false;
 input.setAttribute('aria-expanded', String(matches.length > 0));
 if (matches[active]) input.setAttribute('aria-activedescendant', `${results.id}-${active}`);
 else input.removeAttribute('aria-activedescendant');

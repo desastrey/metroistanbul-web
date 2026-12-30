@@ -31,7 +31,10 @@ ctx.scale(2, 2);
 dialog.append(header, el('div', 'rv-note', subtitle), canvas);
 document.body.append(dialog);
 dialog.onkeydown = (e) => e.stopPropagation();
-dialog.onclose = () => dialog.remove();
+dialog.onclose = async () => {
+await Promise.allSettled(dialog.getAnimations().map((a) => a.finished));
+dialog.remove();
+};
 let told = ['', ''];
 function says(text, where = '') {
 const words = text.replace(/(^|\s)\d[\d.,:]*(%| (min|s|dk|sn)(?=\s|$))?(?=\s|$)/g, '$1');
