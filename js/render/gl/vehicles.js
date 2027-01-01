@@ -132,11 +132,19 @@ const front = i === look.carX.length - 1;
 const c = loads ? rgba(loads[i]) : body;
 bodies.add(x, y, cos, sin, {
 along: (cx + look.len / 2) * k, half: (look.len * k) / 2, wide, r: (look.r ?? 1.2) * k, nose: front ? look.nose * k : 0, foot: 0.7 * k, top: tall,
-color: loads ? c : color, side: loads ? darker(c, 0.85) : c, alpha, kind: 1, bevel: 1.1 * k,
+color: loads ? c : color, side: loads ? darker(c, 0.85) : c, alpha, kind: 1 + (t.doors || 0), bevel: 1.1 * k,
 pitch: (look.len / look.doorsACar) * k, door: look.doorW * k,
 roof: roof && [roof[0] + ((roof[2] - roof[0]) * (cx - x0)) / look.length, roof[1], roof[0] + ((roof[2] - roof[0]) * (cx + look.len - x0)) / look.length, roof[3]],
 });
 });
+if (!t.bus && !loaded) {
+for (const end of [-1, 1]) for (const side of [-1, 1]) {
+const lamp = end > 0 ? [1, .95, .73, 1] : [1, .14, .08, 1];
+bodies.add(x, y, cos, sin, { along: end * (half - .1 * k), aside: side * wide * .45,
+half: .5 * k, wide: .58 * k, r: .25 * k, foot: tall * .31, top: tall * .49,
+color: lamp, side: lamp, alpha, own: 1 });
+}
+}
 bodies.add(x, y, cos, sin, { half: half - 1.2 * k, wide: wide - 0.9 * k, r: 0.5 * k, foot: 0.2 * k, top: tall * 0.86, color: DARK, alpha });
 }
 function nightLights(q, scene, x, y) {

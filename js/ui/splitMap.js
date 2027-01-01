@@ -1,7 +1,7 @@
 import { h } from './dom.js';
 import { t } from './i18n.js';
 import { formatClock } from '../sim/clock.js';
-export function splitMap(box, hub) {
+export function splitMap(box, hub, quad = false) {
 const { network, bounds } = hub;
 const stations = [...network.stations.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 const coast = new Path2D();
@@ -11,7 +11,7 @@ coast.closePath();
 }
 const clock = h('strong');
 box.append(clock);
-const panes = h('div', { className: 'dual-map' });
+const panes = h('div', { className: quad ? 'dual-map quad' : 'dual-map' });
 box.append(panes);
 function pane(id, n) {
 const select = h('select', { ariaLabel: t('Station') + ' ' + n });
@@ -122,6 +122,7 @@ observer.observe(canvas);
 return { render, stop: () => observer.disconnect() };
 }
 const views = [pane('taksim', 1), pane('kadikoy', 2)];
+if (quad) views.push(pane('yenikapi', 3), pane('levent', 4));
 const tick = () => {
 clock.textContent = formatClock(hub.clock.time);
 views.forEach((v) => v.render());

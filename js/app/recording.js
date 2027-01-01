@@ -1,3 +1,4 @@
+import { develop } from '../ui/studio.js';
 import { formatClock } from '../sim/clock.js';
 import { WEEKDAYS } from '../sim/config.js';
 import { t as tr, weekdayShort } from '../ui/i18n.js';
@@ -63,15 +64,17 @@ hub.scene.copyTo(g, 0, 0, w, h, now);
 const weather = document.getElementById('weather');
 if (weather.width && weather.offsetParent) g.drawImage(weather, 0, 0, w, h);
 }
-async function takePhoto() {
+async function takePhoto(options = null) {
 showToast(tr('Preparing the picture…'));
 try {
 const skip = ['side-panel', 'line-legend', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'welcome-tips'];
-const scale = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+skip.push('studio-tools', 'map-widgets', 'compare-card', 'trip-card');
+const scale = options?.scale ?? Math.min(3, Math.max(2, window.devicePixelRatio || 1));
 const layers = await pageLayers(skip, scale);
 if (layers.inScene !== Boolean(hub.scene)) throw new Error('The view changed meanwhile');
 const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(wrap.clientWidth * scale), height: Math.round(wrap.clientHeight * scale) });
 drawLayers(canvas.getContext('2d'), canvas.width, canvas.height, scale, layers);
+if (options) develop(canvas, options);
 const day = weekdayShort(((Math.floor(clock.time / DAY) % 7) + 7) % 7);
 const caption = `MetroIstanbul · ${day} ${formatClock(clock.time).slice(0, 5)}`;
 const g = canvas.getContext('2d');
@@ -98,7 +101,8 @@ console.warn('Picture failed:', err);
 showToast(tr('Could not make the picture. Try again.'));
 }
 }
-document.getElementById('photo').addEventListener('click', takePhoto);
+hub.takePhoto = takePhoto;
+document.getElementById('photo').addEventListener('click', () => takePhoto());
 const RECORD_FPS = 30;
 const RECORD_BITS = 8_000_000;
 const LAYERS_PICTURES = 15;

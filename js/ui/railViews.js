@@ -1,3 +1,4 @@
+import { onboardScreen, tap } from './travelKit.js';
 import { architecture } from '../render/stationWalls.js';
 import { nextArrivals } from '../sim/scheduler.js';
 import { formatClock } from '../sim/clock.js';
@@ -382,7 +383,9 @@ speeds.append(b);
 rate(1);
 v.dialog.addEventListener('close', () => clock(), { once: true });
 v.canvas.before(choose, dest);
-v.dialog.append(board, ticket, action, speeds);
+const display = onboardScreen();
+v.dialog.append(display.box, board, ticket, action, speeds);
+let settle;
 let station = origin, options, svc, index, target, trip, ready, phase, boarded, walkStart;
 let boardingView = null;
 function destinations() {
@@ -397,6 +400,7 @@ target = index + 1;
 }
 function platform() {
 phase = 'gate';
+display.box.hidden = true;
 choose.disabled = dest.disabled = false;
 choose.replaceChildren();
 const locations = [{ st: station, seconds: 0 }];
@@ -418,7 +422,9 @@ ticket.textContent = origin.name + '   ·   ' + tn(legs.length, '{n} ride', '{n}
 function alight(i) {
 const stops = svc.profile.stops.slice(index, i + 1);
 station = stops.at(-1).station;
-legs.push({ kind: 'ride', line: svc.line, from: stops[0].station.id, to: station.id, stops, board: boarded });
+const leg = { kind: 'ride', line: svc.line, from: stops[0].station.id, to: station.id, stops, board: boarded };
+settle(leg);
+legs.push(leg);
 rate(1);
 platform();
 }
@@ -457,6 +463,7 @@ if (!tr || tr.stopIndex > target || (tr.stopIndex === target && tr.doors > 0)) {
 alight(target);
 return;
 }
+display.update(tr, svc);
 const ratio = ctx.passengers.loadOf(tr.id) / ctx.passengers.capacityOf(svc);
 const progress = boardingView ? (now-boarded)/boardingView.duration : 1;
 if (progress < 1 && tr.doors > 0 && !reducedMotion.matches) {
@@ -488,6 +495,13 @@ if (ready <= now && tr?.stopIndex === index && tr.doors > 0) {
 const room = ctx.passengers.capacityOf(svc) - ctx.passengers.loadOf(tr.id) + ctx.passengers.alightingAt(tr.id, st.id);
 if (room <= count) status = t('Full train · waiting for the next one');
 else {
+const stops = svc.profile.stops.slice(index, target + 1);
+settle = tap(legs, { kind: 'ride', line: svc.line, from: st.id, to: stops.at(-1).station.id, stops, board: now }, ctx);
+if (!settle) {
+platform();
+ticket.textContent = t('Insufficient balance. Top up in the İstanbulkart menu.');
+return;
+}
 phase = 'ride';
 trip = tr.id;
 boarded = now;

@@ -31,23 +31,24 @@ const THEMES = [
 export function createThemeToggle(button) {
 let current = load(STORE_THEME, 'auto');
 if (!THEMES.some((t) => t.id === current)) current = 'auto';
+const nextTheme = () => THEMES[(THEMES.findIndex((x) => x.id === current) + 1) % THEMES.length];
 function apply() {
-const t = THEMES.find((x) => x.id === current);
+const next = nextTheme();
+const action = next.id === 'auto' ? tr('Use system theme') : next.id === 'light' ? tr('Switch to light theme') : tr('Switch to dark theme');
 if (current === 'auto') delete document.documentElement.dataset.theme;
 else document.documentElement.dataset.theme = current;
 button.replaceChildren(
-Object.assign(document.createElement('span'), { className: 'icon', innerHTML: ICONS[t.id] }),
-Object.assign(document.createElement('span'), { className: 'label', textContent: tr(t.label) }),
+Object.assign(document.createElement('span'), { className: 'icon', innerHTML: ICONS[next.id] }),
+Object.assign(document.createElement('span'), { className: 'label', textContent: action }),
 );
-button.title = tr('Theme: {name} (click to change)', { name: tr(t.label) });
-button.setAttribute('aria-label', tr('Theme: {name}', { name: tr(t.label) }));
+button.title = action;
+button.setAttribute('aria-label', action);
 }
 button.addEventListener('click', () => {
-const i = THEMES.findIndex((t) => t.id === current);
-current = THEMES[(i + 1) % THEMES.length].id;
+current = nextTheme().id;
 save(STORE_THEME, current);
 apply();
-announce(button.getAttribute('aria-label'));
+announce(tr('Theme: {name}', { name: tr(THEMES.find((item) => item.id === current).label) }));
 });
 apply();
 }

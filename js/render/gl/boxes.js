@@ -90,6 +90,10 @@ void main() {
       vec3 glass = mix(vec3(.13, .16, .2), vec3(1., .86, .58), hour.x * .92);
       vec3 body = mix(c, v_top.rgb, step(v_p.y, .26) * step(.12, v_p.y));
       vec3 near_ = mix(mix(body, glass, band), mix(v_top.rgb, glass, band * .8), door);
+      // Rail vehicles use the fractional opening from the stop profile.
+      float openWidth = max(0., kind - 1.) * v_look.y * .48;
+      float gap = (1. - smoothstep(openWidth, openWidth + .18, t)) * step(.01, openWidth);
+      near_ = mix(near_, vec3(.055,.085,.11), gap * door * step(v_p.y, .88));
       vec3 far = mix(body, glass, band * .8);
       c = mix(far, near_, fine);
       own = max(own, band * hour.x * .9);

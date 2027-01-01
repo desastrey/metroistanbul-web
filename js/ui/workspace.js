@@ -3,6 +3,8 @@ import { t } from './i18n.js';
 import { ICONS } from './icons.js';
 import { formatClock } from '../sim/clock.js';
 import { formatCount, textOn } from './labels.js';
+import { wallet, passport } from './travelKit.js';
+import { createStudio } from './studio.js';
 import { splitMap } from './splitMap.js';
 const button = (text, onclick, props) => h('button', { type: 'button', onclick, ...props }, text);
 const icon = (name) => h('span', { ariaHidden: 'true', innerHTML: ICONS[name] });
@@ -78,10 +80,18 @@ try {
 const items = JSON.parse(localStorage.getItem(prefs));
 if (Array.isArray(items)) pinned = items;
 } catch {}
+const studio = createStudio(hub);
+hub.refreshWidgets = studio.refresh;
 const tools = [
 ['ops', t('Operations'), 'board', operations],
 ['split', t('Split map'), 'rail', (box) => { cleanup = splitMap(box, hub); }],
 ['events', t('Notifications'), 'recent', notices],
+['quad', t('Command screen'), 'dashboard', (box) => { cleanup = splitMap(box, hub, true); }],
+['wallet', t('Simulated İstanbulkart'), 'board', wallet],
+['passport', t('Discovery passport'), 'star', passport],
+['widgets', t('Map widgets'), 'sliders', studio.widgets],
+['drone', t('Drone camera'), 'rail', studio.drone],
+['photo', t('Photo mode'), 'dashboard', studio.photo],
 ['layout', t('Customize toolbar'), 'sliders', customize],
 ];
 function open([id, label, , render]) {
@@ -90,6 +100,7 @@ const b = document.getElementById(toggle);
 if (b.getAttribute('aria-expanded') === 'true') b.click();
 }
 stop();
+if (id === 'drone' || id === 'photo') return render();
 const body = h('div', { className: 'ws-content' });
 dialog.dataset.tool = id;
 dialog.setAttribute('aria-label', label);
@@ -113,7 +124,7 @@ window.dispatchEvent(new Event('resize'));
 }
 if (pinned.length) updatePins();
 function customize(box) {
-for (const [id, label] of tools.slice(0, 3)) {
+for (const [id, label] of tools.slice(0, -1)) {
 box.append(h('label', {}, h('input', { type: 'checkbox', checked: pinned.includes(id), onchange(e) {
 pinned = pinned.filter((x) => x !== id);
 if (e.target.checked) pinned.push(id);

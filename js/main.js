@@ -1617,6 +1617,7 @@ hub.watchSea();
 hub.watchClosures();
 updateWeatherLook();
 panel.refresh();
+hub.refreshWidgets();
 hub.updateReachMap();
 hub.updateTimeMap();
 if (board.isOpen()) board.refresh();

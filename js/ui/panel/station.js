@@ -1,3 +1,4 @@
+import { floorPlan } from '../travelKit.js';
 import { metresBetween } from '../../sim/points.js';
 import { nextArrivals } from '../../sim/scheduler.js';
 import { lang, t } from '../i18n.js';
@@ -256,6 +257,7 @@ tabs.station.pane.append(...[
 h(
 'div',
 { className: 'p-tools' },
+tool('station', t('Station map'), () => floorPlan(station, ctx, handlers.onSelectLine), ' rv-floor'),
 tool('reach', t('Travel times'), () => handlers.onReach?.(station)),
 tool('meet', t('Meet up'), () => handlers.onMeet?.({ ids: [station.id, null] })),
 tool('board', t('Departure board'), () => handlers.onBoard?.(station)),

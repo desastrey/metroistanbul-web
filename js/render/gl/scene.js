@@ -603,6 +603,7 @@ delete el.dataset.away;
 }
 let steady = false;
 return {
+cameraChanged: stageMoves,
 canvas,
 pictures,
 start() {
