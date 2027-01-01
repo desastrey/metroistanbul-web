@@ -33,6 +33,20 @@ export const monthName = (m) => MONTHS[lang][m - 1];
 export const monthShort = (m) => MONTHS[lang][m - 1].slice(0, 3);
 export const weekdayName = (i) => WEEKDAY_NAMES[lang][i];
 export const TR = {
+Appearance: 'Görünüm',
+'Tool drawer': 'Araç menüsü',
+'Passenger tools': 'Yolcu araçları',
+'Views and cameras': 'Görünümler ve kameralar',
+'Wallpaper mode': 'Duvar kâğıdı modu',
+'Tap or press Escape to leave wallpaper mode': 'Çıkmak için dokunun veya Esc tuşuna basın',
+'Airport traffic': 'Havalimanı trafiği',
+'Simulated approaches to IST and SAW': 'İstanbul ve Sabiha Gökçen’e temsili inişler',
+'Connection estimate': 'Aktarma tahmini',
+'{p}% chance · {s} s spare': '%{p} yetişme olasılığı · {s} sn pay',
+'Assumes an extra delay uniformly distributed from 0 to 120 seconds. Not a live prediction.': '0–120 saniye arasındaki her ek gecikme eşit olasılıklı varsayılır. Canlı tahmin değildir.',
+'Next departure at {time}': 'Sonraki sefer {time}',
+'No later departure found': 'Sonraki sefer bulunamadı',
+'Open related details': 'İlgili ayrıntıları aç',
 'No mapped entrance': 'Kayıtlı giriş yok',
 'Top up': 'Bakiye yükle',
 'Simulated İstanbulkart': 'Sanal İstanbulkart',

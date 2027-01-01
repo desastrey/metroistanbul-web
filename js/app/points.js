@@ -22,14 +22,34 @@ const pointsHere = () => !svg.classList.contains('schematic') && !svg.classList.
 function openMapMenu(clientX, clientY, target) {
 const station = target?.closest?.('.station')?.dataset.id;
 if (drawMode?.active() || (!station && !pointsHere())) return false;
-return showMapMenu(clientX, clientY, station ?? pointAt(clientX, clientY));
+return showMapMenu(clientX, clientY, station ?? pointAt(clientX, clientY), !!station);
 }
 function openMenuAt(point, end = point) {
 const box = wrap.getBoundingClientRect();
 const s = hub.viewport.toScreen(point.x, point.y);
 showMapMenu(box.left + s.x, box.top + s.y, end);
 }
-function showMapMenu(clientX, clientY, end) {
+const more = h('button', { type: 'button', role: 'menuitem', className: 'point-more', hidden: true }, tr('More'));
+const details = h('button', { type: 'button', role: 'menuitem', className: 'point-details', hidden: true }, tr('Details'));
+const name = h('strong', { className: 'wheel-title' });
+menuBox.append(details, more, name);
+function radial(on) {
+mapMenu.classList.toggle('radial', on);
+details.hidden = more.hidden = !on;
+}
+more.onclick = () => {
+radial(false);
+fitMenu();
+menuBox.querySelector('button').focus();
+};
+details.onclick = () => {
+const station = hub.network.stations.get(menuEnd);
+closeMapMenu();
+hub.selectStation(station, { open: true });
+};
+function showMapMenu(clientX, clientY, end, wheel = false) {
+name.textContent = wheel ? hub.network.stations.get(end)?.name ?? '' : '';
+radial(wheel && Math.min(innerWidth, innerHeight) >= 320);
 menuEnd = end;
 if (!menuEnd) return false;
 menuFrom = document.activeElement;
@@ -72,7 +92,7 @@ if (hub.panel.view().kind === 'route') hub.panel.setRouteEnd(b.dataset.end, end)
 else openRoute({ [b.dataset.end]: end });
 });
 menuBox.addEventListener('keydown', (e) => {
-const items = [...menuBox.querySelectorAll('button')].filter((b) => !b.closest('[hidden]'));
+const items = [...menuBox.querySelectorAll('button')].filter((b) => b.offsetWidth);
 const i = items.indexOf(document.activeElement);
 const to = { ArrowDown: (i + 1) % items.length, ArrowUp: (i + items.length - 1) % items.length, Home: 0, End: items.length - 1 }[e.key];
 if (to === undefined) return;
@@ -140,6 +160,13 @@ true,
 function fitMenu() {
 mapMenu.classList.remove('flip-x', 'flip-y');
 menuBox.style.translate = '';
+if (mapMenu.classList.contains('radial')) {
+const x = parseFloat(mapMenu.style.left), y = parseFloat(mapMenu.style.top);
+const r = menuBox.offsetWidth / 2;
+const center = (v, edge) => Math.min(edge - r - 6, Math.max(r + 6, v)) - v - r;
+menuBox.style.translate = center(x, innerWidth) + 'px ' + center(y, innerHeight) + 'px';
+return;
+}
 if (innerWidth <= 540) {
 menuBox.style.translate = (innerWidth / 2 - parseFloat(mapMenu.style.left) - menuBox.offsetWidth / 2 - 14) + 'px ' +
 (innerHeight - menuBox.offsetHeight - parseFloat(mapMenu.style.top) - 30) + 'px';
@@ -159,6 +186,7 @@ async function pointAction(action, end) {
 const station = typeof end === 'string';
 const point = station ? hub.network.stations.get(end) : end;
 if (action === 'near') {
+radial(false);
 nearby.hidden = !nearby.hidden;
 nearButton.ariaExpanded = String(!nearby.hidden);
 if (!nearby.hidden) {

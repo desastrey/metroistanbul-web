@@ -68,7 +68,7 @@ async function takePhoto(options = null) {
 showToast(tr('Preparing the picture…'));
 try {
 const skip = ['side-panel', 'line-legend', 'zoom-controls', 'phone-bar', 'sim-controls', 'toast', 'tooltip', 'panel-toggle', 'follow-banner', 'scenario-banner', 'intro', 'welcome-tips'];
-skip.push('studio-tools', 'map-widgets', 'compare-card', 'trip-card');
+skip.push('tool-drawer', 'studio-tools', 'map-widgets', 'compare-card', 'trip-card');
 const scale = options?.scale ?? Math.min(3, Math.max(2, window.devicePixelRatio || 1));
 const layers = await pageLayers(skip, scale);
 if (layers.inScene !== Boolean(hub.scene)) throw new Error('The view changed meanwhile');

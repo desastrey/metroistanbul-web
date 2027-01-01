@@ -62,6 +62,7 @@ createViewMenu(
 { id: 'fog', label: 'Fog', hint: 'A mist that fades the far districts, strongest in the 3D view', on: false },
 { id: 'flow', label: 'Passenger flow', hint: 'Close up, dots running along the busy stretches each way, closer together and quicker the more people ride there', on: extras.flow },
 { id: 'walkers', label: 'People changing on foot', hint: 'Close up, a dot for each passenger walking from one station to another', on: true },
+{ id: 'aircraft', label: 'Airport traffic', hint: 'Simulated approaches to IST and SAW', on: true },
 { id: 'ships', label: 'Ships and gulls', hint: 'Close up, tankers and cargo ships passing through the Bosphorus, and gulls over the ferries', on: true },
 { id: 'busStops', label: 'Bus stops', hint: 'İETT’s bus stops, close up; click one for its next buses', on: true },
 { id: 'buses', label: 'Bus routes', hint: 'Every street İETT’s buses take, stronger the more of them go there, and the buses on their way now, by its schedule', on: false },
@@ -87,6 +88,7 @@ trains.redraw();
 map.setPlacesVisible(on);
 basemap.setNames(on);
 }
+else if (id === 'aircraft') { extras.aircraft = on; trains.redraw(); }
 else if (id === 'landmarks') map.setLandmarksVisible(on);
 else if (id === 'pulses') trains.setPulses(on);
 else if (id === 'columns') columns?.setVisible(on);

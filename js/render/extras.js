@@ -360,3 +360,51 @@ each(env, (x, y, color) => env.put.rings.add(...env.at(x, y), { r: 4, fill: env.
 },
 };
 }
+export function aircraftLayer(network, bounds, time, visible) {
+const approaches = [['istanbul-havalimani', .28, 172], ['sabiha-gokcen', 2.42, 215]]
+.map(([id, angle, period]) => ({ st: network.stations.get(id), angle, period }));
+function each(env, paint) {
+if (!visible()) return;
+for (const { st, angle, period } of approaches) {
+if (!st) continue;
+for (const offset of [0, .5]) {
+const f = (time() / period + offset) % 1;
+const distance = (1 - f) * 14500 / bounds.metresPerUnit;
+const [x,y] = env.toScreen(st.x - Math.cos(angle) * distance, st.y - Math.sin(angle) * distance);
+if (x < -30 || x > env.width + 30 || y < -30 || y > env.height + 30) continue;
+paint(x, y, angle, env.alpha * Math.min(1, f * 12, (1 - f) * 12), 1 - f);
+}
+}
+}
+const plane = new Path2D('M16 0Q15 -2 10 -2L4 -2 -4 -13 -7 -13 -4 -2 -11 -1.5 -14 -5 -16 -5 -14 0 -16 5 -14 5 -11 1.5 -4 2 -7 13 -4 13 4 2 10 2Q15 2 16 0Z');
+return {
+over: true,
+draw(env) {
+const c = env.ctx;
+each(env, (x, y, a, alpha, height) => {
+c.save();
+c.translate(x, y); c.rotate(a);
+const scale = .65 + height * .35;
+c.scale(scale, scale);
+c.globalAlpha = alpha;
+c.strokeStyle = '#133451'; c.lineWidth = 2.6; c.lineJoin = 'round';
+c.fillStyle = '#f3fbff';
+c.stroke(plane); c.fill(plane);
+c.fillStyle = '#dc394f';
+c.fillRect(-12, -1.5, 5, 3);
+c.restore();
+});
+},
+solid(env) {
+each(env, (x, y, a, alpha, height) => {
+const dir = [Math.cos(a), Math.sin(a)];
+for (const [offset, half, r] of [[0,14,2],[-2,12,1.6],[-12,4,1.3]]) {
+env.put.rings.add(...env.at(x + dir[0] * offset, y + dir[1] * offset), {
+r, half, dir: offset ? [-dir[1],dir[0]] : dir, alpha, up: height * 62 + 4,
+fill: [1,1,1,1], edge: [.08,.18,.3,1], line: 1,
+});
+}
+});
+},
+};
+}

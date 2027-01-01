@@ -1,3 +1,4 @@
+import { changeSeconds } from '../data/loader.js';
 import { BUS, CHANGE_TIME, liftSeconds } from './config.js';
 import { busesInHour } from './buses.js';
 import { busNet } from './busnet.js';
@@ -91,6 +92,21 @@ if (a.kind === 'ride' && b.kind === 'ride' && a.line === b.line && a.line.loop &
 legs.splice(k - 1, 2, { ...a, to: b.to, stops: [...a.stops, ...b.stops.slice(1)], arrive: b.arrive, late: b.late, svc: b.svc, then: { trip: b.trip, at: b.board } });
 }
 }
+let ridden = false;
+legs.forEach((leg, i) => {
+if (onOwn(leg)) return;
+const prev = legs[i - 1];
+if (ridden && leg.kind === 'ride') {
+let change = 0;
+if (prev.kind === 'ride') {
+change = prev.svc.dirKey !== leg.svc.dirKey
+? changeSeconds(network.stations.get(leg.from), prev.line.code, leg.line.code, changeTime)
+: prev.svc.profile.stops.at(-1).station.id === prev.to ? 0 : SAME_LINE_CHANGE;
+}
+leg.spare = Math.max(0, leg.wait - change);
+}
+ridden = true;
+});
 const rides = legs.filter((l) => !onOwn(l));
 const firstBoard = onOwn(legs[0]) ? legs[0].start : legs[0].board;
 const first = rides[0];

@@ -29,7 +29,7 @@ import { busNet } from './sim/busnet.js';
 import { loadWalkGraph } from './sim/walkgraph.js';
 import { loadRoadGraph } from './sim/roadgraph.js';
 import { configureDispatch } from './sim/dispatch.js';
-import { signalLayer, flowLayer, gullLayer, shipLayer, walkerLayer } from './render/extras.js';
+import { aircraftLayer, signalLayer, flowLayer, gullLayer, shipLayer, walkerLayer } from './render/extras.js';
 import { createSimulation } from './sim/simulation.js';
 import { buildServices, insideWindow, nightMetroAfter } from './sim/scheduler.js';
 import { dateOf, dayKey, dayOf, hasDates, holidayOf, mondayOf, setCalendar, setCalendarMonth, setDaysApart } from './sim/calendar.js';
@@ -320,7 +320,8 @@ const text = kind === 'station' ? tr('{name} taken off your stations', { name: n
 : kind === 'home' ? tr('Home taken off')
 : kind === 'work' ? tr('Work taken off')
 : kind === 'routes' ? tr('Last journeys cleared') : tr('Recent searches cleared');
-showToast(text, { label: tr('Undo'), run: undo });
+showToast(text, { label: tr('Undo'), run: undo }, kind === 'station' && network.stations.has(id)
+? () => hub.selectStation(network.stations.get(id), { open: true }) : null);
 });
 const trips = createTrips(() => panel?.tripsChanged());
 let pressedEnd = null;
@@ -589,6 +590,7 @@ signalLayer(sim.services.filter((s) => s.dispatch), () => clock.time, (s) => !hi
 flowLayer({ network, services: sim.services, passengers, scale: passengers.ridership?.scale ?? 1, time: () => clock.time, visible: () => extras.flow && !player?.playing(), motion: () => motionMs }),
 shipLayer({ project: bounds.project, time: () => clock.time, visible: () => extras.ships && geoMap() && !player?.playing(), metresPerUnit: () => bounds.metresPerUnit, closed: (t) => Boolean(hub.sea.at(t)?.kind.ships) }),
 walkerLayer({ network, passengers, time: () => clock.time, visible: () => extras.walkers && !player?.playing() }),
+aircraftLayer(network, bounds, () => clock.time, () => extras.aircraft && geoMap() && !hub.timeOrigin && !player?.playing() && !pastYear),
 gullLayer({ vehicles: () => hub.trainList, visible: () => extras.ships && !player?.playing(), motion: () => motionMs }),
 hub.riderLayer,
 playerLayer,
@@ -1148,7 +1150,7 @@ const tr = hub.trainList.find((x) => x.id === tripId);
 const inc = tr && incidents.breakDown(tr, clock.time, seconds);
 if (!inc) return;
 incidentsChanged();
-showToast(`⚠ ${lineLabel(inc.line.code)} · ${incidentLabel(inc.kind)} · ${incidentPlace(inc)}`);
+showToast(`⚠ ${lineLabel(inc.line.code)} · ${incidentLabel(inc.kind)} · ${incidentPlace(inc)}`, null, incidentTarget(inc));
 },
 resolve(id) {
 const inc = incidents.byId(id);
@@ -1462,8 +1464,17 @@ createBack(hub);
 const toast = document.getElementById('toast');
 let toastTimer = null;
 const canHover = window.matchMedia('(hover: hover)');
-function showToast(text, action = null) {
-hub.notify?.(text);
+function incidentTarget(inc) {
+return () => {
+const train = inc.tripId && hub.vehicleById(inc.tripId);
+if (train) { hub.selectTrain(inc.tripId); centerOn(train.x, train.y); }
+else if (inc.at) hub.selectStation(inc.at, { open: true });
+else selectLine(inc.line.code);
+};
+}
+function showToast(text, action = null, go = null) {
+hub.notify?.(text, go);
+if (go && !action) action = { label: tr('Details'), run: go };
 const had = document.activeElement;
 const warning = text.startsWith('⚠');
 const icon = h('span', { className: 'toast-icon', ariaHidden: 'true', innerHTML: ICONS[action ? 'check' : 'info'] });
@@ -1589,9 +1600,9 @@ last = now;
 incidents.ensure(clock.time);
 const started = incidents.startedIn(before, clock.time);
 if (started.length) {
-for (const other of started.slice(1)) hub.notify(`⚠ ${lineLabel(other.line.code)} · ${incidentLabel(other.kind)} · ${incidentPlace(other)}`);
+for (const other of started.slice(1)) hub.notify(`⚠ ${lineLabel(other.line.code)} · ${incidentLabel(other.kind)} · ${incidentPlace(other)}`, incidentTarget(other));
 const inc = started[0];
-showToast(`⚠ ${lineLabel(inc.line.code)} · ${incidentLabel(inc.kind)} · ${incidentPlace(inc)}`);
+showToast(`⚠ ${lineLabel(inc.line.code)} · ${incidentLabel(inc.kind)} · ${incidentPlace(inc)}`, null, incidentTarget(inc));
 incidentsChanged({ redraw: false });
 }
 runPassengers(now, Boolean(film));

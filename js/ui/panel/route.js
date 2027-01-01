@@ -9,7 +9,7 @@ import { emptiestCars } from '../../model/train.js';
 import { fromPark, PARK } from '../../sim/parkRide.js';
 import { END, START } from '../../sim/planner.js';
 import { isPoint, onOwn, walkLinks } from '../../sim/points.js';
-import { DAY } from '../../sim/scheduler.js';
+import { DAY, nextArrivals } from '../../sim/scheduler.js';
 import { busStopId, stopOfId } from '../../sim/search.js';
 import { lang, t, tn, tp } from '../i18n.js';
 import { formatTL, lineLabel } from '../labels.js';
@@ -623,6 +623,17 @@ plan.legs.some((l) => l.kind === 'bus')
 dock ? h('div', { className: 'p-dock-room', ariaHidden: 'true' }) : null,
 ];
 }
+function connection(leg) {
+if (leg.spare == null) return null;
+const i = leg.svc.stopIndex.get(leg.from);
+if (i == null) return null;
+const next = nextArrivals(leg.svc, i, leg.board + .01, 2).find((a) => a.tripId !== leg.trip);
+const chance = Math.floor(100 * Math.min(1, leg.spare / 120));
+return h('details', { className: 'connection' },
+h('summary', {}, t('Connection estimate'), ' · ', t('{p}% chance · {s} s spare', { p: chance, s: Math.floor(leg.spare) })),
+h('b', {}, next ? t('Next departure at {time}', { time: hhmm(leg.board + .01 + next.departIn) }) : t('No later departure found')),
+h('p', {}, t('Assumes an extra delay uniformly distributed from 0 to 120 seconds. Not a live prediction.')));
+}
 function stepsOf(plan) {
 const byLift = (s) => (s ? ` · ${t('about {n} min in elevators', { n: (s / 60).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: 1 }) })}` : '');
 const steps = [];
@@ -699,6 +710,7 @@ h('div', { className: 'step-meta' },
 tn(leg.stops.length - 1, '{n} stop · {m} min', '{n} stops · {m} min', { m: mins(leg.arrive - leg.board) }) + (leg.wait >= 60 ? t(' · wait {n} min', { n: mins(leg.wait) }) : '') + byLift(leg.lift),
 crowd ? h('span', { className: `crowd-chip ${crowd[1]}`, title: t('How full it has been over the last half hour') }, t(crowd[2])) : null,
 ),
+connection(leg),
 crowd ? carTip(leg) : null,
 leg.late >= 60 ? h('div', { className: 'step-late' }, signed(t('⚠ {n} min late (breakdown on the line)', { n: mins(leg.late) }))) : null,
 h('div', { className: 'step-row' },

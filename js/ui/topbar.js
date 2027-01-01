@@ -264,6 +264,7 @@ rain: '<path d="M11 10l-4 8m14-10-4 8m14-7-4 8m-10 5-3 6m13-6-3 6" stroke="#9ce5
 fog: '<path d="M4 11h27M10 18h26M5 25h24" opacity=".7"/>',
 flow: '<path d="M5 14h28l-5-5m6 13H6l5 5" stroke-width="2"/>',
 walkers: '<path d="M6 28Q7 11 33 10" stroke-dasharray="1 5"/><circle cx="6" cy="28" r="3" fill="#ffd970"/>',
+aircraft: '<path d="M20 3l3 12 12 7v3l-12-3-1 7 4 3H14l4-3-1-7-12 3v-3l12-7Z" fill="white"/>',
 ships: '<path d="M6 21h28l-5 6H11zM18 6v12H9zM21 9v9h9z" fill="white"/>',
 busStops: '<path d="M20 29V15"/><rect x="11" y="7" width="18" height="13" rx="4" fill="#ffd25d"/>',
 buses: '<path d="M3 30l13-12h8L36 6" stroke="#ffd25d"/><circle cx="16" cy="18" r="3" fill="white"/>',

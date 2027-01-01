@@ -9,12 +9,29 @@ import { splitMap } from './splitMap.js';
 const button = (text, onclick, props) => h('button', { type: 'button', onclick, ...props }, text);
 const icon = (name) => h('span', { ariaHidden: 'true', innerHTML: ICONS[name] });
 const desktop = matchMedia('(min-width: 701px)');
+export function snapEdge(value, size, limit, spans, start = 0) {
+const targets = [start + 8, limit - size - 8];
+for (const [a,b] of spans) targets.push(a, b - size, b + 8, a - size - 8);
+let nearest = value, distance = 15;
+for (const at of targets) {
+if (Math.abs(at - value) >= distance) continue;
+nearest = at;
+distance = Math.abs(at - value);
+}
+return nearest;
+}
 function movable(box) {
 let drag;
 function position(x, y) {
 const parent = box.parentElement.getBoundingClientRect();
 const r = box.getBoundingClientRect();
 const top = document.querySelector('.topbar').getBoundingClientRect().bottom - parent.top;
+if (drag) {
+const others = [...box.parentElement.querySelectorAll('#sim-controls, .side-panel.open, .compare-card:not([hidden])')]
+.filter((el) => el !== box && el.offsetWidth).map((el) => el.getBoundingClientRect());
+x = snapEdge(x, r.width, parent.width, others.map((b) => [b.left - parent.left, b.right - parent.left]));
+y = snapEdge(y, r.height, parent.height, others.map((b) => [b.top - parent.top, b.bottom - parent.top]), top);
+}
 box.style.left = Math.max(0, Math.min(x, parent.width - r.width)) + 'px';
 box.style.top = Math.max(top, Math.min(y, parent.height - r.height)) + 'px';
 box.style.right = box.style.bottom = 'auto';
@@ -92,15 +109,40 @@ const tools = [
 ['widgets', t('Map widgets'), 'sliders', studio.widgets],
 ['drone', t('Drone camera'), 'rail', studio.drone],
 ['photo', t('Photo mode'), 'dashboard', studio.photo],
+['wallpaper', t('Wallpaper mode'), 'dashboard', wallpaper],
 ['layout', t('Customize toolbar'), 'sliders', customize],
 ];
+function wallpaper() {
+const root = document.documentElement;
+const playing = hub.clock.playing;
+const shield = h('button', { type: 'button', className: 'wall-exit', ariaLabel: t('Tap or press Escape to leave wallpaper mode') },
+h('span', {}, t('Tap or press Escape to leave wallpaper mode')));
+function exit() {
+root.classList.remove('wallpaper');
+shield.remove();
+window.removeEventListener('keydown', key, true);
+hub.clock.playing = playing;
+launcher.focus({ preventScroll: true });
+}
+function key(e) {
+if (e.key === 'Tab') { e.preventDefault(); return; }
+if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); exit(); }
+}
+shield.onclick = exit;
+root.classList.add('wallpaper');
+document.body.append(shield);
+hub.clock.playing = true;
+shield.focus();
+window.addEventListener('keydown', key, true);
+}
 function open([id, label, , render]) {
+expand(false);
 for (const toggle of ['more-toggle', 'menu-toggle']) {
 const b = document.getElementById(toggle);
 if (b.getAttribute('aria-expanded') === 'true') b.click();
 }
 stop();
-if (id === 'drone' || id === 'photo') return render();
+if (id === 'drone' || id === 'photo' || id === 'wallpaper') return render();
 const body = h('div', { className: 'ws-content' });
 dialog.dataset.tool = id;
 dialog.setAttribute('aria-label', label);
@@ -111,11 +153,43 @@ render(body);
 }
 const shortcuts = h('div', { className: 'ws-pins' });
 menu.parentElement.before(shortcuts);
+const drawer = h('nav', { className: 'tool-drawer', id: 'tool-drawer', ariaLabel: t('Tool drawer'), hidden: true });
+const launcher = button(icon('drawer'), () => expand(drawer.hidden), {
+className: 'drawer-toggle', title: t('Tool drawer'), ariaLabel: t('Tool drawer'), ariaExpanded: 'false', 'aria-controls': drawer.id,
+});
+const mobile = button([icon('drawer'), t('Tool drawer')], () => {
+for (const id of ['more-toggle', 'menu-toggle']) {
+const toggle = document.getElementById(id);
+if (toggle.getAttribute('aria-expanded') === 'true') toggle.click();
+}
+expand(true);
+}, { className: 'tb-button mobile-drawer' });
+menu.prepend(mobile);
+function expand(on) {
+drawer.hidden = !on;
+launcher.ariaExpanded = String(on);
+if (on) drawer.querySelector('button').focus({ preventScroll: true });
+}
+drawer.append(h('header', {}, t('Tool drawer'), button('×', () => expand(false), { ariaLabel: t('Close') })));
+const sections = [t('Simulation'), t('Views and cameras'), t('Passenger tools'), t('Appearance')]
+.map((name) => h('section', {}, h('h3', {}, name)));
+drawer.append(...sections);
+document.getElementById('tools-toggle').before(launcher);
+document.getElementById('map-wrap').append(drawer);
+document.addEventListener('pointerdown', (e) => {
+if (!drawer.hidden && !drawer.contains(e.target) && !launcher.contains(e.target)) expand(false);
+}, true);
+window.addEventListener('keydown', (e) => {
+if (!drawer.hidden && e.key === 'Escape') {
+e.preventDefault(); e.stopImmediatePropagation(); expand(false); launcher.focus();
+}
+}, true);
 for (const tool of tools) {
 const [id, label, glyph] = tool;
 const item = button(null, () => open(tool), { className: 'tb-button', id: 'ws-' + id });
 item.append(icon(glyph), h('span', { className: 'label' }, label));
-menu.prepend(item);
+const category = { ops: 0, events: 0, split: 1, quad: 1, drone: 1, photo: 1, wallpaper: 1, wallet: 2, passport: 2, widgets: 3, layout: 3 };
+sections[category[id]].append(item);
 }
 function updatePins() {
 shortcuts.replaceChildren(...tools.filter(([id]) => pinned.includes(id)).map((tool) =>
@@ -142,8 +216,9 @@ dialog.close();
 function notices(box) {
 const list = h('ol', { className: 'ws-events' });
 function draw() {
-patch(list, events.length ? events.map(({ time, text }) =>
-h('li', {}, h('time', {}, time), h('span', {}, text))) : [h('li', {}, t('No notifications yet'))]);
+patch(list, events.length ? events.map(({ time, text, go }) =>
+h('li', {}, h('time', {}, time), go ? button(text + '  →', () => { dialog.close(); go(); },
+{ title: t('Open related details') }) : h('span', {}, text))) : [h('li', {}, t('No notifications yet'))]);
 }
 box.append(button(t('Clear notifications'), () => { events.length = 0; draw(); }), list);
 draw();
@@ -188,8 +263,8 @@ search.oninput = sort.onchange = draw;
 draw();
 timer = setInterval(draw, 1000);
 }
-return (text) => {
-events.unshift({ time: formatClock(hub.clock.time), text });
+return (text, go) => {
+events.unshift({ time: formatClock(hub.clock.time), text, go });
 if (events.length > 150) events.pop();
 };
 }
