@@ -21,6 +21,13 @@ setFollow, visibleFraction,
 let following = null;
 let followAt = null;
 const followBanner = document.getElementById('follow-banner');
+const details = followBanner.querySelector('.f-text');
+details.setAttribute('aria-label', tr('Trip details'));
+details.addEventListener('click', () => {
+const compact = followBanner.classList.toggle('compact');
+details.setAttribute('aria-expanded', String(!compact));
+placeFollowBanner();
+});
 const followParts = {
 badge: followBanner.querySelector('.f-badge'),
 now: followBanner.querySelector('.f-now'),
@@ -119,6 +126,7 @@ const nextText = net ? tr('Next: {name} · {eta}', { name: stopName(t.i), eta: f
 let changed = false;
 if (followParts.now.textContent !== nowText) changed = followParts.now.textContent = nowText;
 if (followParts.next.textContent !== nextText) changed = followParts.next.textContent = nextText;
+if (changed) details.setAttribute('aria-label', [nowText, nextText].filter(Boolean).join('. '));
 if (changed) placeFollowBanner();
 const at = net ? t.i - 1 : t.at?.id;
 if (t.state === 'dwelling' && at !== undefined && at !== followAt) {

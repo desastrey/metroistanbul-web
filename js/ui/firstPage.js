@@ -38,6 +38,8 @@ else document.documentElement.dataset.text = size;
 return size;
 }
 export const PAGE_TR = {
+Map: 'Harita',
+Favorites: 'Favoriler',
 'Go to the map': 'Haritaya geç',
 'Go to the details': 'Ayrıntılara geç',
 'Find a station or a place': 'İstasyon ya da yer',

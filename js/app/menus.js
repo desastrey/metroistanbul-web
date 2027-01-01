@@ -142,6 +142,22 @@ const noteCredit = () => wrap.classList.toggle('tile-credited', !tileCredit.hidd
 new MutationObserver(noteCredit).observe(tileCredit, { attributes: true, attributeFilter: ['hidden'] });
 noteCredit();
 (function phoneBar() {
+const more = bar.querySelector('[data-does="more"]');
+const extra = bar.querySelector('#phone-more');
+const expand = (open) => {
+extra.hidden = !open;
+more.setAttribute('aria-expanded', String(open));
+};
+document.addEventListener('pointerdown', (e) => {
+if (!extra.hidden && !bar.contains(e.target)) expand(false);
+});
+bar.addEventListener('keydown', (e) => {
+if (e.key === 'Escape' && !extra.hidden) {
+e.stopPropagation();
+expand(false);
+more.focus();
+}
+});
 let desktopOpen = hub.lineLegend.isOpen();
 const resize = () => {
 if (phone.matches) desktopOpen = hub.lineLegend.isOpen();
@@ -153,6 +169,14 @@ bar.addEventListener('click', (e) => {
 const does = e.target.closest('button')?.dataset.does;
 if (!does) return;
 showLines(does === 'lines' && !hub.lineLegend.isOpen());
+expand(does === 'more' && extra.hidden);
+if (does === 'map') document.getElementById('focus-map').click();
+if (does === 'favorites') {
+panelToggle.click();
+const places = document.querySelector('#side-panel .my-places');
+if (places?.querySelector(':scope > details:not([open])')) document.querySelector('#side-panel .tile-home')?.click();
+places?.scrollIntoView({ block: 'start' });
+}
 if (does === 'route') document.getElementById('route-toggle').click();
 if (does === 'near') nearMe();
 if (does === 'overview') panelToggle.click();

@@ -246,6 +246,30 @@ onChange?.(new Set(hidden));
 sync(false);
 }
 const STORE_VIEW = 'metroistanbul.view';
+function layerPicture(id) {
+const shapes = {
+occupancy: '<path d="M6 29L34 6" stroke-width="4"/><path d="M10 26l5-4" stroke="#63e4bd"/><path d="M19 19l5-4" stroke="#ffd040"/><path d="M28 12l4-3" stroke="#fa5846"/>',
+heat: '<circle cx="19" cy="17" r="13" fill="#ff943256"/><circle cx="19" cy="17" r="9" fill="#ffac43"/><circle cx="19" cy="17" r="5" fill="#f43f43"/>',
+daylight: '<circle cx="15" cy="13" r="7" fill="#ffd34a"/><path d="M24 11a8 8 0 1 0 9 10q-9 1-9-10" fill="#fff"/>',
+seasons: '<path d="M9 26l7-19 7 19z" fill="#7bd593"/><path d="M14 15l2-8 3 8z" fill="white"/><circle cx="28" cy="11" r="2" fill="white"/>',
+cars: '<path d="M1 31L39 5" stroke-width="10" stroke="#283245"/><path d="M6 28l7-5" stroke="#ffaa48"/><path d="M22 17l6-4"/>',
+buildings: '<path d="M7 26V11l7-4 8 4v15l-8 4zM14 30V15l8-4M7 11l7 4M25 18l6-3 4 3v7l-6 3" stroke-width="1.6"/>',
+places: '<rect x="6" y="10" width="28" height="16" rx="4" fill="white"/><path d="M12 22l4-8 4 8m-6-3h4m9-1a3 3 0 1 0 0 3v-4" stroke="#263646" stroke-width="2"/>',
+landmarks: '<path d="M3 24h34M10 28V9m20 19V9M3 18l7-7q10 19 20 0l7 7" stroke-width="2"/>',
+pulses: '<circle cx="20" cy="18" r="11" stroke-width="1"/><circle cx="20" cy="18" r="6" stroke-width="2"/><circle cx="20" cy="18" r="2" fill="#fff"/>',
+columns: '<path d="M10 28V18m10 10V7m10 21V12" stroke="#ffbd62" stroke-width="5"/>',
+sky: '<path d="M12 23a6 6 0 0 1 0-12 8 8 0 0 1 15 2 5 5 0 0 1 0 10Z" fill="#cde1eb"/>',
+rain: '<path d="M11 10l-4 8m14-10-4 8m14-7-4 8m-10 5-3 6m13-6-3 6" stroke="#9ce5ff"/>',
+fog: '<path d="M4 11h27M10 18h26M5 25h24" opacity=".7"/>',
+flow: '<path d="M5 14h28l-5-5m6 13H6l5 5" stroke-width="2"/>',
+walkers: '<path d="M6 28Q7 11 33 10" stroke-dasharray="1 5"/><circle cx="6" cy="28" r="3" fill="#ffd970"/>',
+ships: '<path d="M6 21h28l-5 6H11zM18 6v12H9zM21 9v9h9z" fill="white"/>',
+busStops: '<path d="M20 29V15"/><rect x="11" y="7" width="18" height="13" rx="4" fill="#ffd25d"/>',
+buses: '<path d="M3 30l13-12h8L36 6" stroke="#ffd25d"/><circle cx="16" cy="18" r="3" fill="white"/>',
+incidents: '<path d="M20 5L35 30H5z" fill="#ffc861"/><path d="M20 14v6m0 5v.1" stroke="#333"/>',
+};
+return `<svg viewBox="0 0 40 36" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">${shapes[id] ?? ''}</svg>`;
+}
 export function createViewMenu({ toggle, panel }, options, onChange) {
 const state = { ...Object.fromEntries(options.map((o) => [o.id, o.on])), ...load(STORE_VIEW, {}) };
 const list = document.createElement('ul');
@@ -264,7 +288,11 @@ hint.textContent = tr(o.hint);
 text.append(strong, hint);
 const eye = document.createElement('span');
 eye.className = 'eye';
-btn.append(text, eye);
+const preview = document.createElement('span');
+preview.className = 'layer-preview layer-' + o.id;
+preview.setAttribute('aria-hidden', 'true');
+preview.innerHTML = layerPicture(o.id);
+btn.append(preview, text, eye);
 const sync = () => btn.setAttribute('aria-pressed', String(Boolean(state[o.id])));
 btn.addEventListener('click', () => {
 state[o.id] = !state[o.id];

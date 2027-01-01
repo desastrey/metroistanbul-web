@@ -3,7 +3,7 @@ import { announce } from './keyboard.js';
 const TIPS = [
 { title: 'The city’s trains, live', text: 'Everything on the map moves by the timetable. Press a station for its next trains, or a train to follow it.' },
 { title: 'Find your way', text: 'Press Route and say where you are going: the steps, the fare, how crowded it is and when to set off.', where: ['#route-toggle', '.phone-bar [data-does="route"]'] },
-{ title: 'Make it yours', text: 'Say where home and work are, and star your stations, bus stops and lines: they wait for you in My places.', where: ['.side-panel .tile-home', '.phone-bar [data-does="overview"]'] },
+{ title: 'Make it yours', text: 'Say where home and work are, and star your stations, bus stops and lines: they wait for you in My places.', where: ['.side-panel .tile-home', '.phone-bar [data-does="favorites"]'] },
 ];
 export function createWelcome({ wrap, t, focusMap }) {
 let card = null;

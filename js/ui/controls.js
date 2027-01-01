@@ -54,6 +54,7 @@ onMonth?.(Number(monthSelect.value));
 });
 const time = document.createElement('div');
 time.className = 'sim-time';
+const focusClock = document.querySelector('.focus-clock');
 time.setAttribute('aria-live', 'off');
 const play = document.createElement('button');
 play.type = 'button';
@@ -365,7 +366,10 @@ sync();
 }
 drawDay();
 const clockText = formatClock(clock.time);
-if (time.textContent !== clockText) time.textContent = clockText;
+if (time.textContent !== clockText) {
+time.textContent = clockText;
+if (focusClock) focusClock.textContent = clockText;
+}
 if (!dragging) {
 const v = String(Math.floor((((clock.time % DAY) + DAY) % DAY) / 60) * 60);
 if (slider.value !== v) {

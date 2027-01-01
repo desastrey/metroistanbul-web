@@ -316,6 +316,7 @@ h('button', { type: 'button', className: 'edit-cards', title: t('Customize cards
 ariaExpanded: String(editing), onclick: toggleEditor }, ico('sliders')),
 h('button', { type: 'button', className: 'p-info', dataset: { notes: '' }, ariaExpanded: String(hub.notesOpen), ariaLabel: t('About these figures'), title: t('About these figures'), innerHTML: ICONS.info }),
 ),
+ctx.history?.().length >= 3 ? h('div', { className: 'trend-caption' }, t('Last 30 min')) : null,
 tripMixNote(now0),
 hub.notesOpen ? ridershipNote(now0) : null,
 h(

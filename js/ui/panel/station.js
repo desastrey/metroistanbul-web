@@ -6,7 +6,7 @@ import { insideStation, passengerMode, railWays } from '../railViews.js';
 import { h, hhmm, ico, loadColor, patch, shortName, signed } from './parts.js';
 export function createStationView(hub) {
 Object.assign(hub, {
-patchStation, sharedStation, showStation, siteSection,
+renderNext, patchStation, sharedStation, showStation, siteSection,
 });
 const {
 badge, ctx, facilitiesSection, faultsAt, handlers, header, lineByCode, lineEnd, liveNotice, network, passengers, ridershipSection, seaNotice, services,
@@ -120,13 +120,16 @@ const waits = t('{n} waiting', { n: formatCount(queue) });
 rows.push(
 h(
 'li',
-{ className: 'arr' },
+{ className: 'arr', style: { '--route-color': firstSvc.line.color } },
+firstLoad === null ? null : h('span', { className: 'arr-meter', title: full, ariaHidden: 'true' },
+h('i', { style: { width: Math.min(100, firstLoad * 100) + '%', background: loadColor(firstLoad) } })),
 h('span', { className: 'arr-line' }, badge(code)),
 h('div', { className: 'arr-dir', title: firstSvc.loop ? undefined : goesTo.name }, signed(firstSvc.loop ? t('↻ loop') : `→ ${shortName(goesTo.name)}`)),
 h(
 first.running ? 'button' : 'div',
 { type: first.running ? 'button' : undefined, className: `arr-when${soon ? ' soon' : ''}${first.late >= 60 ? ' late' : ''}`, title: firstTitle || undefined, ...trip(first) },
-h('span', { className: 'arr-eta' }, atPlatform ? h('i', { className: 'arr-dot', ariaHidden: 'true' }) : null, when(first)),
+h('span', { className: 'arr-eta' }, atPlatform ? h('i', { className: 'arr-dot', ariaHidden: 'true' })
+: first.arriveIn <= 300 ? h('i', { className: 'eta-ring', ariaHidden: 'true', style: { '--remaining': first.arriveIn / 3 + '%' } }) : null, when(first)),
 ' ',
 first.extra && first.late < 60 ? h('span', { className: 'arr-cap' }, t('Extra trip')) : cap,
 ),
@@ -162,7 +165,7 @@ if (i < n - 1) neighbors.push([t('Next'), stations.get(ids[i + 1])]);
 return h(
 'div',
 { className: 'p-line' },
-h('div', { className: 'p-line-head' }, badge(code), h('span', { className: 'p-line-name' }, line.name)),
+h('div', { className: 'p-line-head' }, h('button', { type: 'button', className: 'line-open', dataset: { line: code } }, badge(code)), h('span', { className: 'p-line-name' }, line.name)),
 h('div', { className: 'p-meta' }, t('Station {i} of {n}', { i: i + 1, n: ids.length })),
 h('div', { className: 'p-neighbors' }, neighbors.map(([label, st]) => h('span', {}, `${label}: `, stationLink(st)))),
 );

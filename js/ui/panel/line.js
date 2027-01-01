@@ -14,7 +14,7 @@ import { SVG_NS, h, hhmm, howOften, loadColor, money, patch, pct, rankBar, servi
 import { expose } from '../../share.js';
 export function createLineView(hub) {
 Object.assign(hub, {
-fleetCard, periodSpan, renderLineLive, showLine, updateLoad,
+fleetCard, periodSpan, lineStats, forecast, renderLineLive, showLine, updateLoad,
 });
 expose(hub, {
 get updateMarey() { return updateMarey; },
@@ -93,7 +93,7 @@ h('b', {}, pct(value * 100)),
 ]);
 }), h('small', {}, note));
 }
-function renderLineLive(line) {
+function lineStats(line) {
 const trains = ctx.trains().filter((tr) => tr.line === line);
 let load = 0;
 let cap = 0;
@@ -103,6 +103,10 @@ cap += passengers.capacityOf(tr.service);
 }
 const waiting = line.stationIds.reduce((sum, id) => sum + (passengers.waitingCount.get(id) ?? 0), 0);
 const ratio = cap ? load / cap : 0;
+return { trains, load, cap, waiting, ratio };
+}
+function renderLineLive(line) {
+const { trains, load, cap, waiting, ratio } = lineStats(line);
 const now0 = ctx.now();
 const main = services.find((s) => s.line === line);
 const ways = main.timetabled || main.when ? services.filter((s) => s.line === line && (s.timetabled || s.part || s === main)) : [main];

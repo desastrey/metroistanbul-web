@@ -1,3 +1,4 @@
+import { createMapCards } from './mapCards.js';
 import { busNet } from '../sim/busnet.js';
 import { onOwn } from '../sim/points.js';
 import { findSign, signOf } from './dom.js';
@@ -169,6 +170,7 @@ const deep = view.kind !== 'overview';
 if (deep) handlers.onOverview?.();
 if (inside && (cameFrom || !deep)) giveBack();
 }
+const cards = createMapCards(hub);
 function show(next) {
 leave(next);
 const ghost = ghostOf(next);
@@ -197,6 +199,7 @@ else if (view.kind === 'meet') hub.showMeet(view);
 else if (view.kind === 'near') hub.showNear(view);
 else if (view.kind === 'rider') hub.showRider();
 else hub.showOverview();
+cards.show();
 root.scrollTop = 0;
 root.classList.remove('view-enter');
 root.classList.toggle('view-move', !!ghost);
@@ -212,6 +215,7 @@ arrive();
 handlers.onShow?.();
 }
 function refresh() {
+cards.refresh();
 hub.updateCrossMap();
 if (!root.classList.contains('open') || !liveEl) return;
 if (view.kind === 'overview' && hub.seaBox) patch(hub.seaBox, hub.seaContent());

@@ -33,6 +33,11 @@ export const monthName = (m) => MONTHS[lang][m - 1];
 export const monthShort = (m) => MONTHS[lang][m - 1].slice(0, 3);
 export const weekdayName = (i) => WEEKDAY_NAMES[lang][i];
 export const TR = {
+'Vehicles in service': 'Seferdeki araç',
+'Pin to map': 'Haritaya sabitle',
+'Unpin from map': 'Haritadan kaldır',
+'Trip details': 'Yolculuk ayrıntıları',
+'Last 30 min': 'Son 30 dk',
 'Mini map': 'Mini harita',
 'Move the map here': 'Haritayı buraya taşı',
 'Straight line': 'Kuş uçuşu',
