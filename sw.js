@@ -1,5 +1,5 @@
 const RELEASE = true;
-const VERSION = 'metroistanbul-v129-29b0afc3c9';
+const VERSION = 'metroistanbul-v130-a08ff6f3b1';
 const PREFIX = `metroistanbul:${self.registration.scope}:`;
 const CACHE = PREFIX + VERSION;
 const legacy = /^metroistanbul-v\d+(-[a-f0-9]{10})?$/;
@@ -228,6 +228,8 @@ const APP_FILES = [
 'js/ui/keyboard.js',
 'js/ui/labels.js',
 'js/ui/railViews.js',
+'js/ui/workspace.js',
+'js/ui/splitMap.js',
 'js/ui/mapCards.js',
 'js/ui/sidePanel.js',
 'js/ui/timeline.js',

@@ -33,6 +33,23 @@ export const monthName = (m) => MONTHS[lang][m - 1];
 export const monthShort = (m) => MONTHS[lang][m - 1].slice(0, 3);
 export const weekdayName = (i) => WEEKDAY_NAMES[lang][i];
 export const TR = {
+'Compact clock': 'Küçük saat',
+Operations: 'Operasyon merkezi',
+'Split map': 'Bölünmüş harita',
+Notifications: 'Bildirimler',
+'Customize toolbar': 'Araç çubuğunu düzenle',
+'Drag a panel header or the clock on desktop. Double-click to reset.': 'Masaüstünde panel başlığını veya saati sürükleyin. Sıfırlamak için çift tıklayın.',
+'Reset layout': 'Yerleşimi sıfırla',
+'Clear notifications': 'Bildirimleri temizle',
+'No notifications yet': 'Henüz bildirim yok',
+'Sort by': 'Sıralama ölçütü',
+Delays: 'Gecikmeler',
+'Overhead view': 'Üstten görünüm',
+'Station cameras': 'İstasyon kameraları',
+'Platform entrance': 'Peron girişi',
+'Platform exit': 'Peron çıkışı',
+'Full line profile': 'Tüm hattın kesiti',
+'Platform overview': 'Genel görünüm',
 'Vehicles in service': 'Seferdeki araç',
 'Pin to map': 'Haritaya sabitle',
 'Unpin from map': 'Haritadan kaldır',

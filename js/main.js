@@ -66,6 +66,7 @@ import { createStreets } from './render/streets.js';
 import { createRider } from './app/rider.js';
 import { createTimeMap } from './app/timeMap.js';
 import { createReachMap } from './app/reachMap.js';
+import { workspace } from './ui/workspace.js';
 import { createLocator } from './app/locator.js';
 import { createPoints } from './app/points.js';
 import { createMenus } from './app/menus.js';
@@ -1291,6 +1292,7 @@ svg.addEventListener('click', (e) => {
 if (viewport.didMove() || hub.fillRouteAt(e)) return;
 if (panel.view().kind !== 'overview') hub.showOverview();
 });
+hub.notify = workspace(hub);
 const updateLocator = createLocator(hub);
 createPoints(hub);
 const board = createBoard({ services: sim.services, passengers, now: () => clock.time });
@@ -1461,6 +1463,7 @@ const toast = document.getElementById('toast');
 let toastTimer = null;
 const canHover = window.matchMedia('(hover: hover)');
 function showToast(text, action = null) {
+hub.notify?.(text);
 const had = document.activeElement;
 const warning = text.startsWith('⚠');
 const icon = h('span', { className: 'toast-icon', ariaHidden: 'true', innerHTML: ICONS[action ? 'check' : 'info'] });
@@ -1586,6 +1589,7 @@ last = now;
 incidents.ensure(clock.time);
 const started = incidents.startedIn(before, clock.time);
 if (started.length) {
+for (const other of started.slice(1)) hub.notify(`⚠ ${lineLabel(other.line.code)} · ${incidentLabel(other.kind)} · ${incidentPlace(other)}`);
 const inc = started[0];
 showToast(`⚠ ${lineLabel(inc.line.code)} · ${incidentLabel(inc.kind)} · ${incidentPlace(inc)}`);
 incidentsChanged({ redraw: false });

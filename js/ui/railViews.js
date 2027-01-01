@@ -211,7 +211,50 @@ const i = svc.stopIndex.get(station.id);
 return i !== undefined && svc.profile.stops[i].meters > 0;
 });
 }
-export function insideStation(station, ways, ctx) {
+function overhead(c, svc, time, count, arrival, since, room) {
+rect(c, '#273743', 0, 0, 800, 320);
+for (let x = 0; x < 800; x += 28) rect(c, '#13202a', x, 10, 12, 85);
+for (const y of [23, 79]) rect(c, '#7d919f', 0, y, 800, 5);
+for (let x = 0; x < 800; x += 40) {
+for (let y = 104; y < 320; y += 40) rect(c, '#a4b4bb', x, y, 39, 39);
+}
+rect(c, '#efbb45', 0, 113, 800, 9);
+const leaving = since >= 0 && since < 8;
+if (leaving || arrival?.arriveIn <= 10) {
+const offset = leaving ? 800 * (since / 8) ** 2 : -800 * (Math.max(0, arrival.arriveIn) / 10) ** 2;
+for (let i = 0; i < 4; i++) {
+const x = offset + i * 200;
+rect(c, '#e3e9ed', x, 8, 196, 90);
+rect(c, svc.line.color, x, 87, 196, 10);
+for (const dx of [17, 128]) {
+rect(c, '#8296a6', x + dx, 24, 50, 48);
+for (let j = 4; j < 46; j += 6) rect(c, '#546774', x + dx + j, 28, 3, 40);
+}
+if (!leaving && arrival.arriveIn < 0 && arrival.departIn > 1) rect(c, '#13343b', x + 79, 65, 38, 34);
+}
+}
+const size = Math.min(count, 60);
+const boarding = Math.min(size, Math.max(0, room));
+for (let i = 0; i < size; i++) {
+const row = Math.floor(i / 4);
+const p = i < boarding && !leaving ? boardingProgress(arrival, row, Math.ceil(boarding / 4)) : 0;
+if (p >= 1) continue;
+const f = reducedMotion.matches ? 0 : p * p * (3 - 2 * p);
+const x = 98 + 200 * (i % 4) + (row % 3 - 1) * 32 * (1 - f);
+const y = 150 + Math.floor(row / 3) * 31;
+c.save();
+c.translate(x, y + (79 - y) * f);
+c.rotate(.12 * Math.sin(i + (reducedMotion.matches ? 0 : time * 8 * f)));
+c.fillStyle = '#10252f45';
+c.beginPath(); c.ellipse(3, 5, 14, 9, 0, 0, Math.PI * 2); c.fill();
+c.fillStyle = jackets[i % jackets.length];
+c.beginPath(); c.roundRect(-13, -6, 26, 14, 6); c.fill();
+c.fillStyle = i % 2 ? '#422d24' : '#222733';
+c.beginPath(); c.arc(0, -3, 7, 0, Math.PI * 2); c.fill();
+c.restore();
+}
+}
+export function insideStation(station, ways, ctx, camera = 0) {
 const v = view(station.name, t('Illustrative layout · counts and arrivals from the simulation'));
 const select = el('select', 'rv-select');
 select.setAttribute('aria-label', t('Direction'));
@@ -227,13 +270,23 @@ select.add(new Option(group[0].line.code + ' → ' + names.join(' / '), key));
 const board = el('div', 'rv-board');
 const gates = el('div', 'rv-note');
 let current;
+const angles = el('div', 'rv-switches rv-cameras');
+const labels = [t('Platform overview'), t('Platform entrance'), t('Platform exit'), t('Overhead view')];
+function switchTo(i) {
+camera = i;
+last = null;
+[...angles.children].forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
+}
+labels.forEach((text, i) => angles.append(button('', text, () => switchTo(i))));
 v.canvas.before(select);
+if (camera) v.canvas.before(angles);
 const ride = button('rv-ride', t('Passenger mode'), () => {
 v.dialog.close();
 passengerMode(station, ctx, select.value);
 });
 v.dialog.append(board, gates, ride);
 let last, departure, direction;
+switchTo(camera);
 v.start(() => {
 const now = ctx.now();
 if (last === now && current?.dirKey === select.value) return;
@@ -246,7 +299,23 @@ const count = ctx.passengers.waitingByService(station.id).find((q) => q.svcId ==
 if (direction !== select.value) departure = undefined;
 direction = select.value;
 if (first?.arriveIn <= 0) departure = now + first.departIn;
-cutaway(v.ctx, station, current, now, count, first, now - departure, availableRoom(ctx,current,station,first));
+const c = v.ctx;
+const room = availableRoom(ctx, current, station, first);
+if (camera === 3) overhead(c, current, now, count, first, now - departure, room);
+else {
+c.save();
+if (camera) {
+c.scale(2, 2);
+c.translate(camera === 1 ? 0 : -400, -160);
+}
+cutaway(c, station, current, now, count, first, now - departure, room);
+c.restore();
+}
+if (camera) {
+rect(c, '#061320e6', 12, 10, 260, 34);
+label(c, 'CAM 0' + camera + '   ·   ' + formatClock(now), 25, 34, 20);
+rect(c, '#ff615e', 250, 21, 10, 10);
+}
 const status = !first ? t('No departures') : first.arriveIn > 0 ? t('Arrives in {eta}', { eta: formatEta(first.arriveIn) })
 : t('Departs in {eta}', { eta: formatEta(first.departIn) });
 board.textContent = formatClock(now) + '   ·   ' + t('{n} waiting', { n: count }) + '   ·   ' + status;
@@ -448,7 +517,21 @@ const next = button('', '→', () => { select.selectedIndex++; });
 prev.setAttribute('aria-label', t('Previous station'));
 next.setAttribute('aria-label', t('Next station'));
 controls.append(prev, select, next);
-v.canvas.before(controls);
+const profile = el('canvas', 'rv-line-profile');
+profile.width = 1600;
+profile.height = 160;
+profile.setAttribute('aria-label', t('Full line profile'));
+profile.title = t('Full line profile');
+const g = profile.getContext('2d');
+g.scale(2, 2);
+const dx = 750 / Math.max(1, ids.length - 1);
+const X = (i) => 25 + dx * i;
+const Y = (i) => 10 + depth[i] * 1.55;
+profile.onclick = (e) => {
+const x = e.offsetX * 800 / profile.clientWidth;
+select.selectedIndex = Math.max(0, Math.min(ids.length - 1, Math.round((x - 25) / dx)));
+};
+v.canvas.before(controls, profile);
 const board = el('div', 'rv-board');
 v.dialog.append(board);
 const c = v.ctx;
@@ -492,10 +575,25 @@ label(c, '−' + depth[i] + ' m', x(i), y(i) + 56, 21);
 c.restore();
 }
 const trains = ctx.trains().filter((tr) => tr.line === line);
+rect(g, '#101d2b', 0, 0, 800, 80);
+rect(g, '#ffffff1a', X(index) - dx / 2, 0, dx, 80);
+g.strokeStyle = line.color;
+g.lineWidth = 4;
+g.beginPath();
+ids.forEach((id, i) => g.lineTo(X(i), Y(i)));
+g.stroke();
+ids.forEach((id, i) => {
+g.fillStyle = i === index ? '#ffce68' : '#e1edf5';
+g.beginPath(); g.arc(X(i), Y(i), i === index ? 7 : 4, 0, Math.PI * 2); g.fill();
+});
 for (const tr of trains) {
 const a = ids.indexOf(tr.at.id), b = tr.next ? ids.indexOf(tr.next.id) : a;
-if (a < 0 || b < 0 || Math.max(a, b) < lo || Math.min(a, b) > hi) continue;
+if (a < 0 || b < 0) continue;
 const f = tr.fraction ?? 0;
+const pos = X(a) + (X(b) - X(a)) * f;
+const level = Y(a) + (Y(b) - Y(a)) * f;
+rect(g, tr.dir ? '#55e5cc' : '#ff9757', pos - 5, level + (tr.dir ? -12 : 6), 10, 6);
+if (Math.max(a, b) < lo || Math.min(a, b) > hi) continue;
 const px = x(a) + (x(b) - x(a)) * f;
 const py = y(a) + (y(b) - y(a)) * f + (tr.dir ? -10 : 10);
 for (let j = -1; j <= 1; j++) rect(c, '#eef7fb', px + j * 15 - 7, py - 5, 13, 10);
