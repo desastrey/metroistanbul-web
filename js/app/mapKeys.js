@@ -113,7 +113,7 @@ preview();
 function showNote() {
 const s = station();
 placeRing();
-if (s) showTooltip(s, ring, colorOf, hub.reachNote(s) ?? hub.accessNote(s));
+if (s) showTooltip(s, ring, colorOf, hub.reachNote(s) ?? hub.accessNote(s), hub.stationPreview);
 else hideTooltip();
 }
 function placeMapKeys() {

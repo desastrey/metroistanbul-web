@@ -18,7 +18,12 @@ export const PANEL_REFRESH_MS = 250;
 export const PANEL_WIDTH = 340;
 export const NARROW = 700;
 export const LOW = 500;
-export function showTooltip(station, dot, colorOf, note) {
+let updatePreview;
+export function refreshTooltip() {
+updatePreview?.();
+}
+export function showTooltip(station, dot, colorOf, note, preview) {
+updatePreview = null;
 const name = document.createElement('div');
 name.className = 't-name';
 name.textContent = station.name;
@@ -33,6 +38,33 @@ b.textContent = lineLabel(code);
 badges.append(b);
 }
 tooltip.replaceChildren(name, badges);
+if (preview) {
+const details = document.createElement('div');
+details.className = 't-preview';
+tooltip.append(details);
+let previous;
+updatePreview = () => {
+const { summary, rows } = preview(station);
+const key = JSON.stringify([summary, rows]);
+if (previous === key) return;
+previous = key;
+const head = document.createElement('strong');
+head.textContent = summary;
+details.replaceChildren(head);
+if (!rows.length) details.append(document.createTextNode(tr('No departures within an hour')));
+for (const [direction, eta] of rows) {
+const row = document.createElement('div');
+const route = document.createElement('span');
+route.textContent = direction;
+const time = document.createElement('b');
+time.textContent = eta;
+row.append(route, time);
+details.append(row);
+}
+moveTooltip(dot);
+};
+updatePreview();
+}
 if (note) {
 const n = document.createElement('div');
 n.className = 't-note';
@@ -56,12 +88,17 @@ const tw = tooltip.offsetWidth;
 const th = tooltip.offsetHeight;
 const gap = 10;
 let top = d.top - box.top - th - gap;
-if (top < 8) top = d.bottom - box.top + gap;
-const left = Math.min(Math.max(cx - tw / 2, 8), box.width - tw - 8);
+const left = Math.max(8, Math.min(cx - tw / 2, box.width - tw - 8));
+const below = d.bottom - box.top + gap;
+const clock = document.getElementById('sim-controls').getBoundingClientRect();
+const overlapsClock = left + tw > clock.left - box.left && left < clock.right - box.left &&
+top + th > clock.top - box.top && top < clock.bottom - box.top;
+if (top < 8 || (overlapsClock && below + th + 8 <= box.height)) top = below;
 tooltip.style.left = `${left}px`;
-tooltip.style.top = `${top}px`;
+tooltip.style.top = `${Math.max(8, Math.min(top, box.height - th - 8))}px`;
 }
 export function hideTooltip() {
+updatePreview = null;
 tooltip.classList.remove('show');
 }
 export function showError(err) {

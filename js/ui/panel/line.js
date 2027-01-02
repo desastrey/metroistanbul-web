@@ -9,7 +9,6 @@ import { t, tn, weekdayShort } from '../i18n.js';
 import { formatCount, vehicleName, vehicleOf, vehiclesName } from '../labels.js';
 import { createMarey } from '../marey.js';
 import { chartKeys, readable } from '../chartKeys.js';
-import { underground } from '../railViews.js';
 import { SVG_NS, h, hhmm, howOften, loadColor, money, patch, pct, rankBar, serviceHoursText, signed } from './parts.js';
 import { expose } from '../../share.js';
 export function createLineView(hub) {
@@ -181,7 +180,6 @@ h('button', { type: 'button', className: 'btn', onclick: () => ctx.draw.remove(c
 )
 : null,
 fleetCard(line),
-['metro', 'marmaray'].includes(line.type) ? h('button', { className: 'btn rv-underground', onclick: () => underground(line, ctx) }, t('Underground view')) : null,
 ctx.dispatchable.has(code) ? hub.repairSection(line) : null,
 ctx.dispatchable.has(code) ? h('div', { className: 'dispatch-controls' },
 h('button', { type: 'button', className: 'btn rv-dwell', ariaPressed: String(ctx.dwell.has(code)), onclick: () => ctx.toggleDwell(code) },

@@ -49,7 +49,7 @@ import { createControls } from './ui/controls.js';
 import { createSidePanel } from './ui/sidePanel.js';
 import { starName } from './ui/busSearch.js';
 import { firstVisit, mapText } from './ui/firstPage.js';
-import { lineLabel, opensAt, registerLineLabels } from './ui/labels.js';
+import { formatCount, formatEta, lineLabel, opensAt, registerLineLabels } from './ui/labels.js';
 import { lang, t as tr } from './ui/i18n.js';
 import { createBoard } from './ui/board.js';
 import { typing } from './ui/keyboard.js';
@@ -88,7 +88,7 @@ import { createLink } from './app/link.js';
 import { createBack } from './app/back.js';
 import { createTimelineView } from './app/timeline.js';
 import { createMapKeys } from './app/mapKeys.js';
-import { DAY, hideTooltip, keepForOffline, LOW, NARROW, PANEL_REFRESH_MS, PANEL_WIDTH, panelEl, panelToggle, readLink, showError, showTooltip, svg, TRAIN_HIT_PX, wrap } from './app/page.js';
+import { DAY, hideTooltip, keepForOffline, LOW, NARROW, PANEL_REFRESH_MS, PANEL_WIDTH, panelEl, panelToggle, readLink, refreshTooltip, showError, showTooltip, svg, TRAIN_HIT_PX, wrap } from './app/page.js';
 async function main() {
 const hub = {
 berthOf, clearFocus, closureName, coveredEdges, draw, drawCity, frame, frameBox, frameLine, frameRoute, freeMiddle, goRealTime, incidentsChanged, isRealTime, jumpTo,
@@ -344,7 +344,7 @@ if (!viewport.didMove()) panel?.pinLoad(seg);
 project: bounds.project,
 onHover: (station, dot) => {
 if (!station || viewport.isDragging()) hideTooltip();
-else showTooltip(station, dot, colorOf, hub.reachNote(station) ?? hub.accessNote(station));
+else showTooltip(station, dot, colorOf, hub.reachNote(station) ?? hub.accessNote(station), stationPreview);
 },
 onClick: (station) => {
 if (!viewport.didMove()) hub.selectStation(station, { end: pressedEnd });
@@ -436,6 +436,12 @@ let initialView = null;
 const [limitX0, limitY0] = bounds.project(HILLSHADE.west, HILLSHADE.north);
 const [limitX1, limitY1] = bounds.project(HILLSHADE.east, HILLSHADE.south);
 let routeFrame = 0;
+let restoreTimer;
+function restoreControls() {
+if (viewport.isDragging() || viewport.isAnimating()) {
+restoreTimer = setTimeout(restoreControls, 120);
+} else wrap.classList.remove('navigating');
+}
 viewport = createViewport(svg, {
 metresPerUnit: bounds.metresPerUnit,
 panLimit: { minX: limitX0, minY: limitY0, maxX: limitX1, maxY: limitY1 },
@@ -461,6 +467,9 @@ initialView();
 return true;
 },
 onInteract: () => {
+wrap.classList.add('navigating');
+clearTimeout(restoreTimer);
+restoreTimer = setTimeout(restoreControls, 400);
 userMoved = true;
 clearTimeout(routeFrame);
 hideTooltip();
@@ -1373,6 +1382,7 @@ lineLegend?.setHidden(hidden);
 (code) => showFocus(code ?? focusedLine),
 );
 createMenus(hub);
+hub.stationPreview = stationPreview;
 createMapKeys(hub);
 function updateWeatherLook() {
 const now = hub.sea.at(clock.time);
@@ -1558,7 +1568,7 @@ panel.timeChanged();
 if (redraw) draw();
 }
 let stationServices;
-function nextLabel(station) {
+function servicesAt(station) {
 if (!stationServices) {
 stationServices = new Map();
 for (const svc of sim.services) for (const [id, i] of svc.stopIndex) {
@@ -1567,8 +1577,26 @@ if (!stationServices.has(id)) stationServices.set(id, []);
 stationServices.get(id).push([svc, i]);
 }
 }
+return stationServices.get(station.id) || [];
+}
+function stationPreview(station) {
+const level = passengers.crowdLevel(station.id);
+const crowd = level >= 1 ? tr('Crowded') : level >= 0.5 ? tr('Busy') : tr('Quiet');
+const waiting = tr('{n} waiting', { n: formatCount(passengers.waitingCount.get(station.id) ?? 0) });
+const trips = new Map();
+for (const [svc, i] of servicesAt(station)) {
+if (hiddenNow.has(svc.line.code)) continue;
+for (const a of nextArrivals(svc, i, clock.time, 3)) {
+if (a.departIn <= 3600 && !trips.has(a.tripId)) trips.set(a.tripId, { svc, seconds: a.departIn });
+}
+}
+const rows = [...trips.values()].sort((a, b) => a.seconds - b.seconds).slice(0, 3)
+.map(({ svc, seconds }) => [lineLabel(svc.line.code) + ' → ' + svc.terminus.name, formatEta(seconds)]);
+return { summary: crowd + ' · ' + waiting, rows };
+}
+function nextLabel(station) {
 let first = Infinity, code;
-for (const [svc, i] of stationServices.get(station.id) || []) {
+for (const [svc, i] of servicesAt(station)) {
 if (hiddenNow.has(svc.line.code)) continue;
 const a = nextArrivals(svc, i, clock.time, 1)[0];
 if (a && a.departIn < first) { first = a.departIn; code = svc.line.code; }
@@ -1644,6 +1672,7 @@ if (film ? film.count % film.slowEvery === 0 : now - lastSlowUpdate > PANEL_REFR
 lastSlowUpdate = now;
 updateLocator();
 hub.drawMeasure?.();
+refreshTooltip();
 if (trainTip.classList.contains('show')) previewTrain();
 updateCrowding();
 updateDepots();
