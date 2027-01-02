@@ -123,6 +123,8 @@ const nowText = net ? (t.state === 'dwelling' ? tr('Now at {name}', { name: stop
 const nextText = net ? tr('Next: {name} · {eta}', { name: stopName(t.i), eta: formatEta(t.nextIn) }) : t.idle
 ? t.until && t.idle !== 'in' ? tr('Leaves for {name} · {eta}', { name: t.terminus.name, eta: formatEta(t.until - hub.clock.time) }) : ''
 : t.next ? tr('Next: {name} · {eta}', { name: t.next.name, eta: formatEta(t.nextIn) }) : '';
+followBanner.classList.toggle('approaching', !t.idle && t.state !== 'dwelling' && t.nextIn <= 30);
+followBanner.classList.toggle('at-stop', t.state === 'dwelling');
 let changed = false;
 if (followParts.now.textContent !== nowText) changed = followParts.now.textContent = nowText;
 if (followParts.next.textContent !== nextText) changed = followParts.next.textContent = nextText;

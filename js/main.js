@@ -31,7 +31,7 @@ import { loadRoadGraph } from './sim/roadgraph.js';
 import { configureDispatch } from './sim/dispatch.js';
 import { aircraftLayer, signalLayer, flowLayer, gullLayer, shipLayer, walkerLayer } from './render/extras.js';
 import { createSimulation } from './sim/simulation.js';
-import { buildServices, insideWindow, nightMetroAfter } from './sim/scheduler.js';
+import { nextArrivals, buildServices, insideWindow, nightMetroAfter } from './sim/scheduler.js';
 import { dateOf, dayKey, dayOf, hasDates, holidayOf, mondayOf, setCalendar, setCalendarMonth, setDaysApart } from './sim/calendar.js';
 import { holidayOn, holidaysFrom } from './data/holidays.js';
 import { createClock } from './sim/clock.js';
@@ -1198,6 +1198,7 @@ onDrawEnd: () => {
 hub.drawMode.stop();
 document.getElementById('draw-toggle').setAttribute('aria-pressed', 'false');
 },
+onMinimize: () => hub.minimize(),
 onClose: () => {
 hub.showOverview();
 setPanelOpen(false);
@@ -1494,6 +1495,13 @@ if (byKey) (had?.isConnected ? had : panelEl.querySelector('.p-name'))?.focus({ 
 toast.append(button);
 }
 toast.style.top = '';
+if (wrap.clientWidth > NARROW) {
+const controls = document.getElementById('sim-controls').getBoundingClientRect();
+const rect = toast.getBoundingClientRect();
+if (rect.left < controls.right && rect.right > controls.left && rect.top < controls.bottom && rect.bottom > controls.top) {
+toast.style.top = (controls.bottom - wrap.getBoundingClientRect().top + 8) + 'px';
+}
+}
 if (action && wrap.clientWidth <= NARROW) requestAnimationFrame(() => {
 const list = document.querySelector('.topbar .search-results:not([hidden])');
 if (list) toast.style.top = `${list.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top + 8}px`;
@@ -1549,10 +1557,28 @@ hub.updateReachMap();
 panel.timeChanged();
 if (redraw) draw();
 }
+let stationServices;
+function nextLabel(station) {
+if (!stationServices) {
+stationServices = new Map();
+for (const svc of sim.services) for (const [id, i] of svc.stopIndex) {
+if (i >= svc.profile.stops.length - 1) continue;
+if (!stationServices.has(id)) stationServices.set(id, []);
+stationServices.get(id).push([svc, i]);
+}
+}
+let first = Infinity, code;
+for (const [svc, i] of stationServices.get(station.id) || []) {
+if (hiddenNow.has(svc.line.code)) continue;
+const a = nextArrivals(svc, i, clock.time, 1)[0];
+if (a && a.departIn < first) { first = a.departIn; code = svc.line.code; }
+}
+return first > 3600 ? '' : code + ' · ' + (first < 30 ? tr('now') : tr('{n} min', { n: Math.ceil(first / 60) }));
+}
 function updateCrowding() {
 const levels = new Map();
 for (const id of network.stations.keys()) levels.set(id, passengers.crowdLevel(id));
-map.setCrowding(passengers.waitingCount, levels);
+map.setCrowding(passengers.waitingCount, levels, nextLabel);
 }
 function vehicles() {
 return hub.trainList.concat(hub.idleList, hub.busesNow(viewport.visibleBox(0.15)));

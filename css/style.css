@@ -4219,3 +4219,62 @@ text-align: center; white-space: normal; background: var(--fill); border-radius:
 .wall-exit { position: fixed; inset: 0; border: none; outline: none; background: transparent; z-index: 40; cursor: none; }
 .wall-exit span { background: var(--glass-solid); color: var(--ink); padding: 10px 16px; border-radius: 24px; font-size: var(--f13); animation: wall-hint 3s forwards; }
 @keyframes wall-hint { 0%,70% { opacity: 1; } 100% { opacity: 0; } }
+:root[data-theme="dark"][data-oled] {
+--surface: #000; --glass: #000; --glass-solid: #000; --land: #0c0c0e;
+--water: #000; --border: #343438; --glass-border: #ffffff35;
+}
+.ws-pins { max-width: 22vw; overflow-x: auto; scrollbar-width: thin; }
+.ws-pins .tb-button { flex: none; }
+.ws-choice { display: flex; gap: 6px; align-items: center; margin-block: 8px; }
+.ws-choice label, .ws-choice strong { flex: 1; margin: 0; }
+.ws-choice[draggable=true] label { cursor: grab; }
+.ws-choice[draggable=true] label::before { content: '⠿'; color: var(--ink-muted); }
+.ws-choice button { min-height: 38px; min-width: 36px; }
+.ws-choice button:disabled { opacity: .4; }
+.p-minimize, .ws-tabs button {
+background: transparent; color: var(--ink); border: 0; cursor: pointer; font: inherit;
+min-height: 34px; min-width: 30px; border-radius: 12px;
+}
+.p-minimize { flex: none; font-size: var(--f20); }
+.ws-tabs {
+position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 5;
+display: flex; gap: 6px; max-width: 68%; overflow-x: auto; padding: 4px; scrollbar-width: thin;
+}
+.ws-tabs:empty { display: none; }
+.ws-tabs > div { display: flex; flex: none; background: var(--glass-solid); border: 1px solid var(--glass-border); border-radius: 14px; }
+.ws-tabs button:first-child { font-size: var(--f13); font-weight: 650; max-width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 12px; }
+.p-minimize:hover, .ws-tabs button:hover { background: var(--fill); }
+@media (max-width: 700px) {
+.ws-tabs { bottom: calc(var(--dock) + 10px); max-width: 82%; }
+.panel-open .ws-tabs { display: none; }
+.ws-choice button { font-size: var(--f12); }
+}
+.map-wrap .toast, .map-wrap .follow-banner {
+background: #08090b; color: #fff; border-radius: 28px; border: 1px solid #ffffff30;
+box-shadow: 0 5px 18px #0003; bottom: auto;
+}
+.map-wrap .toast { top: calc(var(--bar-h) + 14px); transform: translate(-50%, -10px) scale(.95); }
+.map-wrap .toast.show { transform: translate(-50%, 0); }
+.map-wrap .toast.show ~ .follow-banner:not(:focus-within) { visibility: hidden; }
+.map-wrap .toast.warning { border-color: #e38921; }
+.map-wrap .follow-banner { width: max-content; }
+.follow-banner .f-next { color: #c8cad2; }
+.follow-banner .f-stop { background: #26272a; color: white; }
+.follow-banner.approaching .f-next { color: #ffcc66; font-weight: 700; }
+.follow-banner.at-stop { border-color: #48d8a4; }
+.follow-banner.at-stop .f-now { color: #80edc9; }
+@media (max-width: 700px) {
+.map-wrap .toast, .map-wrap .follow-banner { top: calc(var(--bar-h) + 74px); bottom: auto; }
+}
+.map.focus-mode :is(.places,.landmarks,.landcover,.hillshade,.station-sites,.water-label) { opacity: .12; }
+.map.focus-mode .station:not(.on-focus) { opacity: .09; }
+.board:has(.board-filter:not([hidden])) { grid-template-rows: auto auto minmax(0, 1fr); }
+.board-filter { justify-self: start; max-width: 100%; margin-top: 10px; padding: 8px 12px; font: 600 14px system-ui; background: #1c1b18; border: 1px solid #ffc23a70; color: #ffc23a; border-radius: 8px; }
+.board-title { min-width: 0; overflow-wrap: anywhere; }
+.board-clock { font-size: clamp(18px, 4vw, 48px); }
+.exit-car:not([hidden]) { background: var(--fill); color: var(--ink); padding: 8px 12px; border-radius: 10px; font-weight: 600; }
+.follow-banner .f-camera { color: white; background: #26272a; }
+.follow-banner .f-camera[aria-pressed=true] { background: #1767c6; }
+.drawer-pins { display: flex; flex-wrap: wrap; gap: 6px; }
+.drawer-pins:not(:empty) { margin: 10px; }
+.drawer-pins button { color: var(--ink); background: var(--fill); border: 1px solid var(--border); border-radius: 16px; padding: 8px 10px; font: inherit; cursor: pointer; }

@@ -1,4 +1,5 @@
 import { onboardScreen, tap } from './travelKit.js';
+import { carCount } from '../render/trainRenderer.js';
 import { architecture } from '../render/stationWalls.js';
 import { nextArrivals } from '../sim/scheduler.js';
 import { formatClock } from '../sim/clock.js';
@@ -359,6 +360,29 @@ c.restore();
 rect(c, '#152a3c', 0, 0, 800, 42);
 label(c, tr.line.code + '   ' + tr.at.name + (tr.next ? '   →   ' + tr.next.name : ''), 20, 30, 23);
 }
+export function exitCar(site, previous, stop, cars) {
+if (cars < 2 || site?.platforms.length !== 1 || !site.entrances.length) return null;
+const local = ([lng, lat]) => [(lng - stop.lng) * 84000, (lat - stop.lat) * 111000];
+const [x, y] = local([previous.lng, previous.lat]);
+const length = Math.hypot(x, y);
+if (!(length > 0)) return null;
+const along = ([a, b]) => -(a*x + b*y) / length;
+const across = ([a, b]) => (a*y - b*x) / length;
+const points = site.platforms[0].map(local);
+const lo = Math.min(...points.map(along)), hi = Math.max(...points.map(along));
+const side = points.map(across);
+if (hi - lo < cars * 10 || hi - lo > cars * 38 || Math.max(...side) - Math.min(...side) > (hi - lo) * 0.6) return null;
+let best;
+for (const gate of site.entrances) {
+const p = local(gate);
+const at = Math.max(lo, Math.min(hi, along(p)));
+const distance = Math.hypot(at - along(p), across(p));
+if (distance > 120 || (best && best.distance <= distance)) continue;
+const car = Math.min(cars, 1 + Math.floor(cars * (hi - at) / (hi - lo)));
+best = { car, gate: gate[2] || gate[3], distance };
+}
+return best;
+}
 export function passengerMode(origin, ctx, preferred) {
 const v = view(t('Passenger mode'), t('Simulated İstanbulkart · follows the network clock'));
 const clock = ctx.passengerClock();
@@ -382,7 +406,16 @@ speeds.append(b);
 }
 rate(1);
 v.dialog.addEventListener('close', () => clock(), { once: true });
-v.canvas.before(choose, dest);
+const tip = el('div', 'rv-note exit-car');
+v.canvas.before(choose, dest, tip);
+function suggest() {
+const stops = svc.profile.stops;
+const stop = stops[target].station;
+const result = exitCar(ctx.siteOf(stop.id), stops[target - 1].station, stop, carCount(svc.line));
+tip.hidden = !result;
+tip.textContent = result ? t('Exit estimate · car {n} from the front', { n: result.car }) +
+(result.gate ? ' · ' + result.gate : '') : '';
+}
 const display = onboardScreen();
 v.dialog.append(display.box, board, ticket, action, speeds);
 let settle;
@@ -397,6 +430,7 @@ svc.profile.stops.forEach((s, i) => {
 if (i > index) dest.add(new Option('↓ ' + s.station.name, String(i)));
 });
 target = index + 1;
+suggest();
 }
 function platform() {
 phase = 'gate';
@@ -413,6 +447,7 @@ options = locations.flatMap(({ st, seconds }) => railWays(ctx.services, st).map(
 options.forEach((o, i) => choose.add(new Option((o.seconds ? '↗ ' + o.st.name + ' · ' : '') + o.svc.line.code + ' → ' + o.svc.terminus.name, String(i))));
 if (preferred) choose.selectedIndex = Math.max(0, options.findIndex((o) => o.svc.dirKey === preferred));
 preferred = null;
+tip.hidden = true;
 if (options.length) destinations();
 action.textContent = legs.length ? t('Transfer · tap card') : t('Tap İstanbulkart');
 action.disabled = !options.length;
@@ -448,11 +483,12 @@ if (tr?.doors && tr.stopIndex > index) alight(tr.stopIndex);
 else if (tr?.next) {
 target = tr.stopIndex + 1;
 dest.value = String(target);
+suggest();
 }
 }
 }
 choose.onchange = destinations;
-dest.onchange = () => { target = +dest.value; };
+dest.onchange = () => { target = +dest.value; suggest(); };
 platform();
 v.start(() => {
 const now = ctx.now();

@@ -110,6 +110,7 @@ const tools = [
 ['drone', t('Drone camera'), 'rail', studio.drone],
 ['photo', t('Photo mode'), 'dashboard', studio.photo],
 ['wallpaper', t('Wallpaper mode'), 'dashboard', wallpaper],
+['spaces', t('Workspaces'), 'dashboard', spaces],
 ['layout', t('Customize toolbar'), 'sliders', customize],
 ];
 function wallpaper() {
@@ -173,7 +174,8 @@ if (on) drawer.querySelector('button').focus({ preventScroll: true });
 drawer.append(h('header', {}, t('Tool drawer'), button('×', () => expand(false), { ariaLabel: t('Close') })));
 const sections = [t('Simulation'), t('Views and cameras'), t('Passenger tools'), t('Appearance')]
 .map((name) => h('section', {}, h('h3', {}, name)));
-drawer.append(...sections);
+const quick = h('div', { className: 'drawer-pins' });
+drawer.append(quick, ...sections);
 document.getElementById('tools-toggle').before(launcher);
 document.getElementById('map-wrap').append(drawer);
 document.addEventListener('pointerdown', (e) => {
@@ -188,31 +190,131 @@ for (const tool of tools) {
 const [id, label, glyph] = tool;
 const item = button(null, () => open(tool), { className: 'tb-button', id: 'ws-' + id });
 item.append(icon(glyph), h('span', { className: 'label' }, label));
-const category = { ops: 0, events: 0, split: 1, quad: 1, drone: 1, photo: 1, wallpaper: 1, wallet: 2, passport: 2, widgets: 3, layout: 3 };
+const category = { ops: 0, events: 0, split: 1, quad: 1, drone: 1, photo: 1, wallpaper: 1, wallet: 2, passport: 2, widgets: 3, spaces: 3, layout: 3 };
 sections[category[id]].append(item);
 }
+const available = tools.slice(0, -1);
+const byId = new Map(available.map((tool) => [tool[0], tool]));
 function updatePins() {
-shortcuts.replaceChildren(...tools.filter(([id]) => pinned.includes(id)).map((tool) =>
-button(icon(tool[2]), () => open(tool), { className: 'tb-button', title: tool[1], ariaLabel: tool[1] })));
+pinned = [...new Set(pinned)].filter((id) => byId.has(id));
+try { localStorage.setItem(prefs, JSON.stringify(pinned)); } catch {}
+quick.replaceChildren(...pinned.map((id) => {
+const tool = byId.get(id);
+return button(tool[1], () => open(tool));
+}));
+shortcuts.replaceChildren(...pinned.map((id) => {
+const tool = byId.get(id);
+return button(icon(tool[2]), () => open(tool), { className: 'tb-button', title: tool[1], ariaLabel: tool[1] });
+}));
 window.dispatchEvent(new Event('resize'));
 }
 if (pinned.length) updatePins();
-function customize(box) {
-for (const [id, label] of tools.slice(0, -1)) {
-box.append(h('label', {}, h('input', { type: 'checkbox', checked: pinned.includes(id), onchange(e) {
-pinned = pinned.filter((x) => x !== id);
-if (e.target.checked) pinned.push(id);
-try { localStorage.setItem(prefs, JSON.stringify(pinned)); } catch {}
+const boxes = [panel, clock, document.querySelector('.compare-card')];
+const props = ['top', 'left', 'right', 'bottom', 'width', 'height'];
+const spaceKey = 'metroistanbul.spaces';
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(spaceKey)) || {}; } catch {}
+function spaces(box) {
+const status = h('p', { role: 'status' });
+box.append(h('p', {}, t('Save toolbar order, clock size and panel positions.')), status);
+for (const [id, name, pins] of [
+['ride', t('Passenger mode'), ['wallet', 'events', 'passport']],
+['watch', t('Observer'), ['drone', 'photo', 'wallpaper']],
+['ops', t('Operations'), ['ops', 'quad', 'events', 'widgets']],
+]) {
+const use = button(saved[id] ? t('Restore') : t('Apply preset'), () => {
+const state = saved[id];
+pinned = state?.pins || pins;
+resets.forEach((reset, i) => {
+reset();
+if (desktop.matches && state) for (const key of props) boxes[i].style[key] = state.layout[i][key];
+});
+if (clock.classList.contains('mini-clock') !== (state?.mini ?? id !== 'ops')) mini.click();
 updatePins();
-} }), label));
+dialog.close();
+});
+box.append(h('div', { className: 'ws-choice' }, h('strong', {}, name), use,
+button(t('Save here'), () => {
+saved[id] = { pins: [...pinned], mini: clock.classList.contains('mini-clock'),
+layout: boxes.map((el) => Object.fromEntries(props.map((key) => [key, el.style[key]]))) };
+try {
+localStorage.setItem(spaceKey, JSON.stringify(saved));
+use.textContent = t('Restore');
+status.textContent = name + ' · ' + t('Layout saved');
+} catch { status.textContent = t('Storage unavailable'); }
+})));
 }
-box.append(h('p', {}, t('Drag a panel header or the clock on desktop. Double-click to reset.')),
-button(t('Reset layout'), () => {
+}
+function customize(box) {
+const list = h('div');
+box.append(button(t('Reset layout'), () => {
 resets.forEach((reset) => reset());
 if (clock.classList.contains('mini-clock')) mini.click();
+pinned = [];
+updatePins();
 dialog.close();
-}));
+}), h('p', {}, t('Drag a panel header or the clock on desktop. Double-click to reset.')),
+h('p', {}, t('Check tools to pin them. Drag pinned rows or use the arrows to reorder.')), list);
+function move(from, to) {
+if (from < 0 || to < 0 || to >= pinned.length || from === to) return;
+pinned.splice(to, 0, ...pinned.splice(from, 1));
+updatePins();
+draw();
+list.children[to].querySelector('input').focus();
 }
+function draw() {
+list.replaceChildren();
+for (const id of new Set([...pinned, ...byId.keys()])) {
+const label = byId.get(id)[1];
+const i = pinned.indexOf(id);
+const row = h('div', { className: 'ws-choice', draggable: i >= 0 },
+h('label', {}, h('input', { type: 'checkbox', checked: i >= 0, onchange(e) {
+if (e.target.checked) pinned.push(id);
+else pinned.splice(i, 1);
+updatePins();
+draw();
+list.querySelectorAll('input')[[...new Set([...pinned, ...byId.keys()])].indexOf(id)].focus({ preventScroll: true });
+} }), label));
+if (i >= 0) {
+row.ondragstart = (e) => e.dataTransfer.setData('text/plain', id);
+row.ondragover = (e) => e.preventDefault();
+row.ondrop = (e) => { e.preventDefault(); move(pinned.indexOf(e.dataTransfer.getData('text/plain')), i); };
+row.append(button('↑', () => move(i, i - 1), { disabled: !i, ariaLabel: t('Move up') + ' · ' + label }),
+button('↓', () => move(i, i + 1), { disabled: i === pinned.length - 1, ariaLabel: t('Move down') + ' · ' + label }));
+}
+list.append(row);
+}
+}
+draw();
+}
+const tabs = h('nav', { className: 'ws-tabs', ariaLabel: t('Minimized panels') });
+document.getElementById('map-wrap').append(tabs);
+hub.minimize = () => {
+const v = hub.panel.view();
+const route = v.kind === 'route' && hub.panel.route();
+const restore = {
+station: () => hub.selectStation(v.station, { open: true }),
+line: () => hub.selectLine(v.code),
+train: () => hub.selectTrain(v.vehicle),
+route: () => hub.openRoute(route),
+overview: () => { hub.showOverview(); hub.setPanelOpen(true); },
+bus: () => hub.selectBus(v.code, v.busId),
+depot: () => hub.selectDepot(v.depot),
+stop: () => hub.selectStop(v.stop),
+}[v.kind];
+const title = panel.querySelector('.p-name').textContent;
+const key = v.kind + ':' + title;
+for (const child of tabs.children) if (child.dataset.key === key) child.remove();
+const tab = h('div', { dataset: { key } }, button(title, () => {
+tab.remove();
+if (hub.panel.view() === v) hub.setPanelOpen(true);
+else if (restore) restore();
+else { hub.panel.show(v); hub.setPanelOpen(true); }
+}, { title }), button('×', () => tab.remove(), { ariaLabel: t('Close') + ' · ' + title }));
+tabs.append(tab);
+tabs.scrollLeft = tabs.scrollWidth;
+hub.setPanelOpen(false);
+};
 function notices(box) {
 const list = h('ol', { className: 'ws-events' });
 function draw() {

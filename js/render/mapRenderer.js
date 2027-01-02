@@ -949,7 +949,7 @@ d.label.setAttribute('text-anchor', d.countAt.anchor);
 d.label.setAttribute('font-size', LABEL_FONT * textScale * upp);
 }
 const countShows = (d) =>
-d.count > 0 &&
+(d.count > 0 || (zoom >= 24 && d.departure)) &&
 !stationHidden(d.s) &&
 ((d.level >= 1 && zoom >= ZOOM.crowdedCounts) || (d.level >= BUSY_LEVEL && zoom >= LABEL_ZOOM) || zoom >= ZOOM.allCounts);
 function updateCount(d) {
@@ -962,7 +962,8 @@ if (!d.label) {
 d.label = haloText({ class: 'crowd-label' });
 labelLayer.append(d.label.node);
 }
-const text = String(d.count);
+const text = zoom >= 24 && d.departure
+? tr('{n} waiting', { n: d.count }) + ' · ' + d.departure : String(d.count);
 if (d.label.textContent !== text) {
 if (d.label.textContent?.length !== text.length) d.countAt = null;
 d.label.textContent = text;
@@ -1817,11 +1818,16 @@ tileLayers: { under: tilesUnder, mid: tilesMid, over: tilesOver },
 setPlacesVisible(on) {
 placeLayer.classList.toggle('is-hidden', !on);
 },
-setCrowding(counts, levels) {
+setCrowding(counts, levels, nextLabel) {
+const box = zoom >= 24 && nextLabel ? svg.viewBox.baseVal : null;
 for (const d of dots) {
 const count = counts.get(d.s.id) ?? 0;
 const level = levels.get(d.s.id) ?? 0;
-if (count === d.count && level === d.level) continue;
+const departure = box && d.s.x >= box.x && d.s.x <= box.x + box.width &&
+d.s.y >= box.y && d.s.y <= box.y + box.height && (!focusCode || d.s.lines.includes(focusCode))
+? nextLabel(d.s) : '';
+if (count === d.count && level === d.level && departure === d.departure) continue;
+d.departure = departure;
 d.count = count;
 d.level = level;
 counted++;

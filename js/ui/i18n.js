@@ -33,6 +33,23 @@ export const monthName = (m) => MONTHS[lang][m - 1];
 export const monthShort = (m) => MONTHS[lang][m - 1].slice(0, 3);
 export const weekdayName = (i) => WEEKDAY_NAMES[lang][i];
 export const TR = {
+'OLED': 'OLED',
+'Switch to OLED black': 'OLED siyaha geç',
+'Line and direction': 'Hat ve yön',
+'All departures': 'Tüm kalkışlar',
+'Show all lines': 'Tüm hatları göster',
+'Workspaces': 'Çalışma alanları',
+'Save toolbar order, clock size and panel positions.': 'Araç sırasını, saat boyutunu ve panel konumlarını kaydet.',
+'Observer': 'Gözlemci',
+'Restore': 'Geri yükle',
+'Apply preset': 'Düzeni uygula',
+'Save here': 'Buraya kaydet',
+'Layout saved': 'Düzen kaydedildi',
+'Storage unavailable': 'Depolama alanına erişilemiyor',
+'Check tools to pin them. Drag pinned rows or use the arrows to reorder.': 'Sabitlemek istediğin araçları işaretle. Sıralamak için satırları sürükle veya okları kullan.',
+'Minimized panels': 'Küçültülmüş paneller',
+'Minimize panel': 'Paneli küçült',
+'Exit estimate · car {n} from the front': 'Çıkışa yakın vagon tahmini · önden {n}. vagon',
 Appearance: 'Görünüm',
 'Tool drawer': 'Araç menüsü',
 'Passenger tools': 'Yolcu araçları',

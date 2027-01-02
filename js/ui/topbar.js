@@ -27,6 +27,7 @@ const THEMES = [
 { id: 'auto', label: 'Auto' },
 { id: 'light', label: 'Light' },
 { id: 'dark', label: 'Dark' },
+{ id: 'oled', label: 'OLED' },
 ];
 export function createThemeToggle(button) {
 let current = load(STORE_THEME, 'auto');
@@ -34,11 +35,12 @@ if (!THEMES.some((t) => t.id === current)) current = 'auto';
 const nextTheme = () => THEMES[(THEMES.findIndex((x) => x.id === current) + 1) % THEMES.length];
 function apply() {
 const next = nextTheme();
-const action = next.id === 'auto' ? tr('Use system theme') : next.id === 'light' ? tr('Switch to light theme') : tr('Switch to dark theme');
+const action = next.id === 'auto' ? tr('Use system theme') : next.id === 'light' ? tr('Switch to light theme') : next.id === 'oled' ? tr('Switch to OLED black') : tr('Switch to dark theme');
 if (current === 'auto') delete document.documentElement.dataset.theme;
-else document.documentElement.dataset.theme = current;
+else document.documentElement.dataset.theme = current === 'oled' ? 'dark' : current;
+document.documentElement.toggleAttribute('data-oled', current === 'oled');
 button.replaceChildren(
-Object.assign(document.createElement('span'), { className: 'icon', innerHTML: ICONS[next.id] }),
+Object.assign(document.createElement('span'), { className: 'icon', innerHTML: ICONS[next.id === 'oled' ? 'dark' : next.id] }),
 Object.assign(document.createElement('span'), { className: 'label', textContent: action }),
 );
 button.title = action;

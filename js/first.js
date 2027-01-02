@@ -105,7 +105,10 @@ const svg = document.getElementById('map');
 if (svg) {
 try {
 const theme = JSON.parse(localStorage.getItem('metroistanbul.theme'));
-if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+if (theme === 'oled') {
+document.documentElement.dataset.theme = 'dark';
+document.documentElement.toggleAttribute('data-oled', true);
+} else if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
 } catch {}
 sizeText();
 translatePage();

@@ -10,17 +10,20 @@ let station = null;
 const title = h('h2', { className: 'board-title', id: 'board-title' });
 const clock = h('div', { className: 'board-clock' });
 const close = h('button', { type: 'button', className: 'board-close', title: t('Close the board (Esc)'), ariaLabel: t('Close the board (Esc)'), onclick: () => root.close() }, '×');
+const direction = h('select', { className: 'board-filter', ariaLabel: t('Line and direction'), onchange: render });
 const table = h('div', { className: 'board-rows', role: 'table', 'aria-labelledby': 'board-title' });
-const root = h('dialog', { className: 'board', 'aria-labelledby': 'board-title' }, h('header', { className: 'board-head' }, title, clock, close), table);
+const root = h('dialog', { className: 'board', 'aria-labelledby': 'board-title' }, h('header', { className: 'board-head' }, title, clock, close), direction, table);
 root.addEventListener('close', () => (station = null));
 root.addEventListener('keydown', (e) => e.stopPropagation());
 document.body.append(root);
+const way = (svc) => lineLabel(svc.line.code) + '  →  ' + svc.terminus.name;
 function rows() {
 const now = ctx.now();
 const out = [];
 for (const svc of ctx.services) {
 const i = svc.stopIndex.get(station.id);
 if (i === undefined || i === svc.profile.stops.length - 1) continue;
+if (direction.value && direction.value !== way(svc)) continue;
 for (const a of nextArrivals(svc, i, now, 3)) {
 if (a.departIn > 3 * 3600) continue;
 const load = a.running && i > 0 ? ctx.passengers.loadOf(a.tripId) / ctx.passengers.capacityOf(svc) : null;
@@ -43,7 +46,7 @@ const cell = (className, ...of) => h('span', { className, role: 'cell' }, ...of)
 const COLUMNS = ['Line', 'Toward', 'Departs', 'Load'];
 function render() {
 if (!station) return;
-clock.textContent = formatClock(ctx.now()).slice(0, 5);
+clock.textContent = formatClock(ctx.now());
 const list = rows();
 patch(table, [
 h('div', { className: 'board-row board-cols', role: 'row' }, COLUMNS.map((c) => h('span', { role: 'columnheader' }, t(c)))),
@@ -69,6 +72,9 @@ link.href = FONT_URL;
 document.head.append(link);
 }
 station = st;
+const ways = new Set(ctx.services.filter((s) => s.stopIndex.get(st.id) < s.profile.stops.length - 1).map(way));
+direction.replaceChildren(new Option(t('All departures'), ''), ...[...ways].sort().map((w) => new Option(w, w)));
+direction.hidden = ways.size < 2;
 title.textContent = st.name;
 render();
 root.showModal();

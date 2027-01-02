@@ -169,7 +169,8 @@ h('button', { type: 'button', className: 'btn line-focus', ariaPressed: String(c
 onclick: (e) => {
 ctx.focusLine(ctx.lineFocused(code) ? null : code);
 e.currentTarget.ariaPressed = String(ctx.lineFocused(code));
-} }, t('Focus on this line')),
+e.currentTarget.textContent = ctx.lineFocused(code) ? t('Show all lines') : t('Focus on this line');
+} }, ctx.lineFocused(code) ? t('Show all lines') : t('Focus on this line')),
 h('button', { type: 'button', className: 'btn', onclick: () => ctx.frameLine(code) }, t('Fit line'))),
 ctx.draw?.isDrawn(code)
 ? h(

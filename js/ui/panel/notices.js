@@ -426,6 +426,7 @@ sub ? h('div', { className: 'p-sub' }, sub) : null,
 ),
 share ? shareButton(() => share, { word: false }) : null,
 star ? starButton('station', star.id) : mark ? starButton(mark.kind, mark.id) : null,
+h('button', { type: 'button', className: 'p-minimize', ariaLabel: t('Minimize panel'), title: t('Minimize panel'), onclick: () => handlers.onMinimize?.() }, '−'),
 h('button', { type: 'button', className: 'p-close', ariaLabel: t('Close panel'), title: t('Close'), onclick: () => handlers.onClose?.() }, ico('close')),
 );
 }
